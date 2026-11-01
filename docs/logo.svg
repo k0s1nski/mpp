@@ -1,0 +1,85 @@
+<svg xmlns="http://w3.org" viewBox="0 0 800 500" width="100%" height="100%">
+  <defs>
+    <!-- Dégradé Néon Électrique -->
+    <linearGradient id="neonGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00f0ff" />
+      <stop offset="100%" stop-color="#0072ff" />
+    </linearGradient>
+    
+    <!-- Dégradé Vert/Trading pour la flèche -->
+    <linearGradient id="tradeGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#00ff87" />
+      <stop offset="100%" stop-color="#60efff" />
+    </linearGradient>
+
+    <!-- Effet de lueur néon (Glow) -->
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="6" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Fond sombre Style Application Nuit -->
+  <rect width="100%" height="100%" fill="#0a1128" />
+
+  <g transform="translate(0, -20)">
+    <!-- LA PIÈCE / JETON DE TRADING -->
+    <circle cx="400" cy="110" r="45" fill="none" stroke="url(#neonGrad)" stroke-width="4" filter="url(#glow)"/>
+    <circle cx="400" cy="110" r="37" fill="none" stroke="url(#neonGrad)" stroke-width="1" stroke-dasharray="4 4" opacity="0.7"/>
+    
+    <!-- Graphique & Flèche dans la pièce -->
+    <path d="M 375 125 L 390 110 L 400 118 L 423 93" fill="none" stroke="url(#tradeGrad)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
+    <path d="M 413 93 L 423 93 L 423 103" fill="none" stroke="url(#tradeGrad)" stroke-width="4" stroke-linecap="round"/>
+
+    <!-- CORPS DU COCHON (Lignes minimalistes) -->
+    <!-- Fente de la tirelire -->
+    <path d="M 370 185 Q 400 180 430 185" fill="none" stroke="#0a1128" stroke-width="6" stroke-linecap="round" />
+    
+    <!-- Silhouette principale -->
+    <path d="M 365 185 
+             C 310 185, 270 220, 270 280 
+             C 270 340, 310 380, 370 380 
+             L 380 380" 
+          fill="none" stroke="url(#neonGrad)" stroke-width="5" stroke-linecap="round" filter="url(#glow)"/>
+          
+    <path d="M 435 185 
+             C 470 190, 490 210, 500 240
+             C 515 240, 530 250, 530 265
+             C 530 280, 515 285, 505 285
+             C 495 330, 460 380, 410 380" 
+          fill="none" stroke="url(#neonGrad)" stroke-width="5" stroke-linecap="round" filter="url(#glow)"/>
+
+    <!-- Les petites pattes -->
+    <path d="M 320 378 L 320 405 C 320 412, 340 412, 340 405 L 340 379" fill="none" stroke="url(#neonGrad)" stroke-width="5" stroke-linecap="round" filter="url(#glow)"/>
+    <path d="M 415 378 L 415 405 C 415 412, 435 412, 435 405 L 435 379" fill="none" stroke="url(#neonGrad)" stroke-width="5" stroke-linecap="round" filter="url(#glow)"/>
+
+    <!-- Oreille stylisée -->
+    <polygon points="445,182 475,145 480,195" fill="none" stroke="url(#neonGrad)" stroke-width="5" stroke-linejoin="round" filter="url(#glow)"/>
+
+    <!-- Queue en tire-bouchon humoristique -->
+    <path d="M 271 270 Q 250 260 255 245 Q 265 235 250 230" fill="none" stroke="url(#neonGrad)" stroke-width="4" stroke-linecap="round" filter="url(#glow)"/>
+
+    <!-- Œil malicieux (Souriant / Arc de cercle pour l'humour) -->
+    <path d="M 460 235 Q 470 225 480 235" fill="none" stroke="url(#neonGrad)" stroke-width="4" stroke-linecap="round" filter="url(#glow)"/>
+
+    <!-- LES BARRES DE TRADING (Intégrées au flanc du cochon) -->
+    <g fill="url(#tradeGrad)" opacity="0.85" filter="url(#glow)">
+      <!-- Barre 1 (Basse) -->
+      <rect x="315" y="290" width="10" height="35" rx="3" />
+      <!-- Barre 2 -->
+      <rect x="335" y="270" width="10" height="60" rx="3" />
+      <!-- Barre 3 -->
+      <rect x="355" y="240" width="10" height="95" rx="3" />
+      <!-- Barre 4 (Haute) -->
+      <rect x="375" y="220" width="10" height="120" rx="3" />
+    </g>
+  </g>
+
+  <!-- TEXTE / TYPOGRAPHIE -->
+  <text x="400" y="425" text-anchor="middle" font-family="'Montserrat', 'Helvetica', sans-serif" font-weight="300" font-size="28" fill="#ffffff" letter-spacing="6">MON PETIT</text>
+  <text x="400" y="470" text-anchor="middle" font-family="'Montserrat', 'Helvetica', sans-serif" font-weight="900" font-size="40" fill="#ffffff" letter-spacing="4">PÉCULE</text>
+</svg>
+

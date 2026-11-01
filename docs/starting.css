@@ -1,0 +1,22 @@
+:root {
+  /* Arrière-plans */
+  --bg-main: #0a1128;
+  --bg-card: #111c3a;
+  --border-color: #1f2d5a;
+
+  /* Identité (Néons) */
+  --brand-primary: #00f0ff;
+  --brand-secondary: #0072ff;
+  --brand-gradient: linear-gradient(135deg, #00f0ff 0%, #0072ff 100%);
+
+  /* Marché (Trading) */
+  --stock-up: #00ff87;
+  --stock-down: #ff2a6d;
+  --stock-up-gradient: linear-gradient(135deg, #00ff87 0%, #60efff 100%);
+
+  /* Textes */
+  --text-primary: #ffffff;
+  --text-secondary: #8f9bb3;
+  --text-muted: #576585;
+}
+

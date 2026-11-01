@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=65","wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "trading-back"
+version = "0.1.0"
+description = "Trading backend using FastAPI and WebSocket support"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.111.0",
+  "uvicorn[standard]>=0.23.0",
+  "SQLAlchemy>=2.0.0",
+  "psycopg[binary]>=3.2.0",
+  "python-dotenv>=1.0.0",
+  "langchain>=0.1.0",
+  "langchain-openai>=0.1.0",
+  "langchain-ollama>=0.1.0",
+  "langchain-community>=0.4.1",
+  "pydantic-extra-types>=2.11.1",
+  "pycountry>=26.2.16",
+  "requests>=2.26.0",
+  "openai>=1.0.0",
+  "pydantic>=2.0.0",
+  "jinja2>=3.0.0",
+  "alembic>=1.20.1",
+  "cryptography>=42.0.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.3",
+]
+
+[tool.setuptools]
+py-modules = ["agents", "config", "main", "runtime_settings"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["agent*", "api*", "database*", "jobs*", "models*", "services*", "utils*"]

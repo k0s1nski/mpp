@@ -1,0 +1,60 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: trading-back-daily-collection
+spec:
+  schedule: "0 2 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 21600
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: daily-collection
+              image: ghcr.io/your-org/trading-back:latest
+              imagePullPolicy: IfNotPresent
+              command: ["python", "-m", "jobs.daily_collection"]
+              envFrom:
+                - secretRef:
+                    name: trading-back-collector-secrets
+              env:
+                - name: HTTP_MAX_ATTEMPTS
+                  value: "3"
+                - name: HTTP_BACKOFF_SECONDS
+                  value: "1"
+                - name: ALPHA_VANTAGE_REQUEST_INTERVAL_SECONDS
+                  value: "12"
+                - name: MARKETAUX_REQUEST_INTERVAL_SECONDS
+                  value: "1"
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                limits:
+                  cpu: "1"
+                  memory: 1Gi
+              volumeMounts:
+                - name: temporary-files
+                  mountPath: /tmp
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+          volumes:
+            - name: temporary-files
+              emptyDir: {}
