@@ -406,3 +406,57 @@ def test_a_failed_background_price_fetch_does_not_break_the_purchase(monkeypatch
 
     monkeypatch.setattr(portfolio_api, "collect_historical_stock_prices", explode)
     portfolio_api.fetch_prices_for_stock(1)  # logs, does not raise
+
+
+def test_company_name_from_the_form_names_the_stock(portfolio_db):
+    lot = create_purchase_lot(portfolio_db, ticker="SOP.PA", purchase_date=date(2026, 11, 27), purchase_price=Decimal("170"), quantity=Decimal("1"), currency="EUR", company_name="  Sopra Steria Group  ")
+    assert get_portfolio(portfolio_db)["positions"][0]["name"] == "Sopra Steria Group"
+
+    # A later purchase with another name does not rename a stock that already has one.
+    create_purchase_lot(portfolio_db, ticker="SOP.PA", purchase_date=date(2026, 11, 28), purchase_price=Decimal("171"), quantity=Decimal("1"), currency="EUR", company_name="Something else")
+    stock = portfolio_db.get(Stock, lot.stock_id)
+    assert stock.company_name == "Sopra Steria Group"
+
+
+def test_ticker_named_stock_gets_its_company_name_on_a_later_purchase(portfolio_db):
+    lot = create_purchase_lot(portfolio_db, ticker="SOP.PA", purchase_date=date(2026, 11, 27), purchase_price=Decimal("170"), quantity=Decimal("1"), currency="EUR")
+    assert portfolio_db.get(Stock, lot.stock_id).company_name == "SOP.PA"
+    create_purchase_lot(portfolio_db, ticker="SOP.PA", purchase_date=date(2026, 11, 28), purchase_price=Decimal("171"), quantity=Decimal("1"), currency="EUR", company_name="Sopra Steria Group")
+    assert portfolio_db.get(Stock, lot.stock_id).company_name == "Sopra Steria Group"
+
+
+@pytest.mark.parametrize(
+    ("matches", "expected"),
+    [
+        ([{"symbol": "SOP.XETRA", "name": "Wrong listing"}, {"symbol": "SOP.PA", "name": "Sopra Steria Group"}], "Sopra Steria Group"),
+        ([{"symbol": "SOPR.PA", "name": "Not an exact match"}], "SOP.PA"),
+        ([], "SOP.PA"),
+    ],
+)
+def test_background_lookup_fills_a_missing_name_from_an_exact_symbol_match(portfolio_db, monkeypatch, matches, expected):
+    import api.portfolio as portfolio_api
+
+    lot = create_purchase_lot(portfolio_db, ticker="SOP.PA", purchase_date=date(2026, 11, 27), purchase_price=Decimal("170"), quantity=Decimal("1"), currency="EUR")
+    portfolio_db.commit()
+    monkeypatch.setattr(portfolio_api, "SessionLocal", sessionmaker(bind=portfolio_db.get_bind()))
+
+    class Provider:
+        def search_symbols(self, query, limit=10):
+            assert query == "SOP.PA"
+            return matches
+
+    monkeypatch.setattr(portfolio_api, "get_market_data_provider", Provider)
+    portfolio_api.fill_company_name(lot.stock_id)
+
+    portfolio_db.expire_all()
+    assert portfolio_db.get(Stock, lot.stock_id).company_name == expected
+
+
+def test_background_lookup_skips_stocks_that_already_have_a_name(portfolio_db, monkeypatch):
+    import api.portfolio as portfolio_api
+
+    lot = create_purchase_lot(portfolio_db, ticker="SOP.PA", purchase_date=date(2026, 11, 27), purchase_price=Decimal("170"), quantity=Decimal("1"), currency="EUR", company_name="Sopra Steria Group")
+    portfolio_db.commit()
+    monkeypatch.setattr(portfolio_api, "SessionLocal", sessionmaker(bind=portfolio_db.get_bind()))
+    monkeypatch.setattr(portfolio_api, "get_market_data_provider", lambda: pytest.fail("no lookup needed"))
+    portfolio_api.fill_company_name(lot.stock_id)

@@ -67,7 +67,7 @@ test.describe("Portfolio", () => {
 
     await expect(dialog).toBeHidden();
     expect(api.bodies["POST /api/positions"]).toEqual([
-      { ticker: "SAN.PA", buying_date: "2026-11-20", buying_price_per_share: 91.5, exchange: "EPA", invested_amount: 500, currency: "EUR" },
+      { ticker: "SAN.PA", buying_date: "2026-11-20", buying_price_per_share: 91.5, exchange: "EPA", company_name: "Sanofi", invested_amount: 500, currency: "EUR" },
     ]);
   });
 
@@ -154,4 +154,19 @@ test("shows the new holding's price as soon as the backend has fetched it", asyn
   // The page polls every 3 s; the next read returns the fetched price.
   await expect(row).toContainText("€171.80", { timeout: 8_000 });
   await expect(row).not.toContainText("Fetching price…");
+});
+
+test("a typed ticker is sent without a company name", async ({ page, api }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Add purchase" }).first().click();
+  const dialog = page.getByRole("dialog");
+  // Pick a suggestion, then change the ticker by hand: the picked name must not be sent.
+  await dialog.getByRole("combobox").fill("san");
+  await dialog.getByRole("option", { name: /SAN\.PA/ }).click();
+  await dialog.getByRole("combobox").fill("SANX");
+  await dialog.getByLabel("Price per share").fill("10");
+  await dialog.getByLabel("Shares").fill("1");
+  await dialog.getByRole("button", { name: "Add purchase" }).click();
+  await expect(dialog).toBeHidden();
+  expect(api.bodies["POST /api/positions"]?.[0]).not.toHaveProperty("company_name");
 });

@@ -16,6 +16,11 @@ def _decimal(value: Any) -> Decimal:
     return Decimal(str(value))
 
 
+def needs_company_name(stock: Stock) -> bool:
+    """True while a stock is still named after its ticker (no company name known yet)."""
+    return not stock.company_name or stock.company_name.strip().upper() == stock.ticker
+
+
 def create_purchase_lot(
     db: Session,
     *,
@@ -26,6 +31,7 @@ def create_purchase_lot(
     exchange: str | None = None,
     quantity: Decimal | None = None,
     invested_amount: Decimal | None = None,
+    company_name: str | None = None,
 ) -> PurchaseLot:
     if (quantity is None) == (invested_amount is None):
         raise ValueError("Provide exactly one of quantity or invested_amount")
@@ -48,6 +54,7 @@ def create_purchase_lot(
 
     if invested_amount is not None:
         quantity = invested_amount / purchase_price
+    normalized_name = (company_name or "").strip()[:200] or None
 
     stock_query = (
         db.query(Stock)
@@ -61,16 +68,19 @@ def create_purchase_lot(
     stock = stocks[0] if stocks else None
     if stock is None:
         stock = Stock(
-            name=normalized_ticker,
+            name=normalized_name or normalized_ticker,
             ticker=normalized_ticker,
             exchange=normalized_exchange or "UNKNOWN",
             currency=normalized_currency,
-            company_name=normalized_ticker,
+            company_name=normalized_name or normalized_ticker,
         )
         db.add(stock)
         db.flush()
-    elif not stock.is_active:
-        stock.is_active = True
+    else:
+        if not stock.is_active:
+            stock.is_active = True
+        if normalized_name and needs_company_name(stock):
+            stock.name = stock.company_name = normalized_name
 
     lot = PurchaseLot(
         stock_id=stock.id,
@@ -410,6 +420,7 @@ def get_portfolio_performance(db: Session) -> dict[str, Any]:
 __all__ = [
     "BASE_CURRENCY",
     "create_purchase_lot",
+    "needs_company_name",
     "get_portfolio",
     "get_portfolio_performance",
     "update_purchase_lot",

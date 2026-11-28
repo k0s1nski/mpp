@@ -5,11 +5,13 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy.orm import Session
 
-from database.init_db import get_session
+from database.init_db import SessionLocal, get_session
 from jobs.daily_collection import collect_historical_stock_prices
-from models.stocks import PurchaseLot
+from models.stocks import PurchaseLot, Stock
+from services.market_data import get_market_data_provider
 from utils.logger import get_logger
 from services.portfolio import (
+    needs_company_name,
     create_purchase_lot,
     get_portfolio,
     get_portfolio_performance,
@@ -20,20 +22,46 @@ router = APIRouter(prefix="/api", tags=["portfolio"])
 logger = get_logger("portfolio_api")
 
 
+def fill_company_name(stock_id: int) -> None:
+    """Name a stock still called by its ticker, using the exact symbol-search match."""
+    with SessionLocal() as db:
+        stock = db.get(Stock, stock_id)
+        if stock is None or not needs_company_name(stock):
+            return
+        ticker = stock.ticker
+    matches = get_market_data_provider().search_symbols(ticker, limit=10)
+    name = next((match.get("name") for match in matches if match.get("symbol", "").upper() == ticker), None)
+    if not name or name.strip().upper() == ticker:
+        return
+    with SessionLocal() as db:
+        stock = db.get(Stock, stock_id)
+        if stock is not None and needs_company_name(stock):
+            stock.name = stock.company_name = name.strip()[:200]
+            db.commit()
+
+
 def fetch_prices_for_stock(stock_id: int) -> None:
-    """Fetch a stock's price history after a purchase is saved (runs after the response)."""
+    """Fetch a stock's prices (and missing company name) after a purchase is saved.
+
+    Runs after the response; failures are logged by type only because provider errors
+    can contain remote details.
+    """
     try:
         result = collect_historical_stock_prices(stock_id)
         logger.info("Fetched prices after purchase stock_id=%s rows_saved=%s", stock_id, result.get("rows_saved"))
     except Exception as error:
-        # Provider errors can contain remote details; log the type only.
         logger.error("Price fetch after purchase failed stock_id=%s (%s)", stock_id, type(error).__name__)
+    try:
+        fill_company_name(stock_id)
+    except Exception as error:
+        logger.error("Company name lookup failed stock_id=%s (%s)", stock_id, type(error).__name__)
 
 
 class PositionCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     ticker: str = Field(min_length=1, max_length=32)
+    company_name: str | None = Field(default=None, max_length=200)
     buying_date: date
     buying_price_per_share: Decimal = Field(gt=0)
     exchange: str | None = Field(default=None, max_length=32)
@@ -102,6 +130,7 @@ def create_position(payload: PositionCreate, background_tasks: BackgroundTasks, 
             invested_amount=payload.invested_amount,
             currency=payload.currency,
             exchange=payload.exchange,
+            company_name=payload.company_name,
         )
     except ValueError as error:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error

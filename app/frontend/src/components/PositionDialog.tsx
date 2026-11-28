@@ -42,6 +42,8 @@ export default function PositionDialog({ target, onClose, onSaved }: Props) {
   const [searchError, setSearchError] = useState("");
   const [activeOption, setActiveOption] = useState(-1);
   const [chosenTicker, setChosenTicker] = useState(target.mode === "create" ? target.ticker ?? "" : "");
+  // Company name of the picked suggestion; only sent while the ticker is unchanged.
+  const [chosenName, setChosenName] = useState("");
 
   // Escape closes the dialog wherever focus is (e.g. after the submit button was disabled).
   useEffect(() => {
@@ -82,6 +84,7 @@ export default function PositionDialog({ target, onClose, onSaved }: Props) {
 
   function choose(match: StockMatch) {
     setChosenTicker(match.symbol);
+    setChosenName(match.name);
     setForm((current) => ({ ...current, ticker: match.symbol, exchange: match.exchange || current.exchange, currency: match.currency || current.currency }));
     setMatches([]);
     setActiveOption(-1);
@@ -106,6 +109,7 @@ export default function PositionDialog({ target, onClose, onSaved }: Props) {
             buying_date: form.buying_date,
             buying_price_per_share: Number(form.buying_price_per_share),
             ...(form.exchange ? { exchange: form.exchange } : {}),
+            ...(chosenName && form.ticker === chosenTicker ? { company_name: chosenName } : {}),
             ...amount,
             currency: form.currency,
           }),
@@ -155,7 +159,7 @@ export default function PositionDialog({ target, onClose, onSaved }: Props) {
                   if (event.key === "Enter" && activeOption >= 0 && matches[activeOption]) { event.preventDefault(); choose(matches[activeOption]); }
                   if (event.key === "Escape" && matches.length) { event.stopPropagation(); setMatches([]); setActiveOption(-1); }
                 }}
-                onChange={(event) => { setChosenTicker(""); setForm({ ...form, ticker: event.target.value.toUpperCase() }); setActiveOption(-1); }}
+                onChange={(event) => { setChosenTicker(""); setChosenName(""); setForm({ ...form, ticker: event.target.value.toUpperCase() }); setActiveOption(-1); }}
               />
               {searching && <small className="search-hint" role="status">Searching…</small>}
               {searchError && <small className="search-hint search-error" role="status">{searchError}</small>}
