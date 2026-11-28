@@ -16,8 +16,13 @@ load_dotenv(REPOSITORY_ROOT / ".env")
 def _read_secret(environment_name: str, file_environment_name: str) -> str | None:
     secret_file = os.getenv(file_environment_name)
     if secret_file:
+        # Relative paths (e.g. ./secrets/... in .env) are resolved against the
+        # repository root, matching Compose, so the working directory is irrelevant.
+        secret_path = Path(secret_file)
+        if not secret_path.is_absolute():
+            secret_path = REPOSITORY_ROOT / secret_path
         try:
-            return Path(secret_file).read_text(encoding="utf-8").rstrip("\r\n")
+            return secret_path.read_text(encoding="utf-8").rstrip("\r\n")
         except OSError as error:
             raise RuntimeError(
                 f"Unable to read secret file configured by {file_environment_name}."

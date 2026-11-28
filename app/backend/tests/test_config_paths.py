@@ -145,3 +145,28 @@ def test_secret_files_build_encoded_database_url_and_load_settings_secrets(tmp_p
     assert database_url.database == "trading"
     assert values["encryption_key"] == "encryption-key"
     assert values["openai_key"] == "provider-key"
+
+
+def test_relative_secret_file_resolves_against_repository_root(tmp_path, monkeypatch):
+    import config
+
+    (tmp_path / "secrets").mkdir()
+    (tmp_path / "secrets" / "token").write_text("relative-secret\n", encoding="utf-8")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    monkeypatch.setattr(config, "REPOSITORY_ROOT", tmp_path)
+    monkeypatch.setenv("EXAMPLE_TOKEN_FILE", "./secrets/token")
+
+    assert config._read_secret("EXAMPLE_TOKEN", "EXAMPLE_TOKEN_FILE") == "relative-secret"
+
+
+def test_absolute_secret_file_is_used_as_is(tmp_path, monkeypatch):
+    import config
+
+    secret = tmp_path / "token"
+    secret.write_text("absolute-secret", encoding="utf-8")
+    monkeypatch.setattr(config, "REPOSITORY_ROOT", tmp_path / "unused")
+    monkeypatch.setenv("EXAMPLE_TOKEN_FILE", str(secret))
+
+    assert config._read_secret("EXAMPLE_TOKEN", "EXAMPLE_TOKEN_FILE") == "absolute-secret"
