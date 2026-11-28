@@ -1,7 +1,8 @@
+from pathlib import Path
 from typing import Generator
 import os
 
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import declarative_base, sessionmaker, Session
 
 from config import DATABASE_URL, LLM_PROVIDER
@@ -20,6 +21,42 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, futu
 ACTIVE_DATABASE_URL = DATABASE_URL
 ACTIVE_WEBSOCKET_HOST = None
 ACTIVE_WEBSOCKET_PORT = None
+
+
+def _find_alembic_ini() -> Path:
+    from config import REPOSITORY_ROOT
+
+    candidates = (
+        Path(__file__).resolve().parents[2] / "alembic.ini",  # source checkout
+        REPOSITORY_ROOT / "app" / "backend" / "alembic.ini",  # repository root
+        REPOSITORY_ROOT / "alembic.ini",  # container: TRADING_REPOSITORY_ROOT=/app/backend
+    )
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    raise RuntimeError("alembic.ini not found; cannot apply database migrations.")
+
+
+def get_engine() -> Engine:
+    """Return the active application engine.
+
+    ``init_database`` may replace the engine with one for the persisted
+    DATABASE_URL, so callers must not hold on to an engine imported earlier.
+    """
+    return engine
+
+
+def run_migrations(target_engine: Engine) -> None:
+    """Apply Alembic migrations to ``target_engine``."""
+    from alembic import command
+    from alembic.config import Config
+
+    alembic_config = Config(str(_find_alembic_ini()))
+    # Logging is configured by the application; don't let alembic.ini override it.
+    alembic_config.attributes["configure_logger"] = False
+    with target_engine.begin() as connection:
+        alembic_config.attributes["connection"] = connection
+        command.upgrade(alembic_config, "head")
 
 
 def init_database() -> None:
@@ -43,12 +80,12 @@ def init_database() -> None:
         engine = _create_database_engine(target_database_url)
         SessionLocal.configure(bind=engine)
         ACTIVE_DATABASE_URL = target_database_url
+    import models.stocks  # noqa: F401  (register every model on Base.metadata)
+
+    # create_all builds tables missing from a fresh database; migrations then
+    # evolve existing tables and record the schema version.
     Base.metadata.create_all(engine)
-    if inspect(engine).has_table("stocks") and "industries" not in {
-        column["name"] for column in inspect(engine).get_columns("stocks")
-    }:
-        with engine.begin() as connection:
-            connection.execute(text("ALTER TABLE stocks ADD COLUMN industries JSON NOT NULL DEFAULT '[]'"))
+    run_migrations(engine)
 
 
 def get_session() -> Generator[Session, None, None]:

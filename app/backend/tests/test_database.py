@@ -64,4 +64,5 @@ def test_init_database_adds_industries_to_existing_stocks_table(monkeypatch):
     assert "industries" in {column["name"] for column in inspect(engine).get_columns("stocks")}
     with engine.connect() as connection:
         assert connection.execute(text("SELECT industries FROM stocks WHERE id = 1")).scalar_one() == "[]"
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "20261128_0002"
     engine.dispose()

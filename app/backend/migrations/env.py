@@ -1,7 +1,5 @@
 from logging.config import fileConfig
 
-from sqlalchemy import create_engine
-from sqlalchemy import pool
 
 from alembic import context
 from config import DATABASE_URL
@@ -14,11 +12,26 @@ config = context.config
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
-if config.config_file_name is not None:
+if config.config_file_name is not None and config.attributes.get("configure_logger", True):
     fileConfig(config.config_file_name)
 
 target_metadata = Base.metadata
-config.set_main_option("sqlalchemy.url", DATABASE_URL.replace("%", "%%"))
+
+
+def _database_url() -> str:
+    """Use the persisted application DATABASE_URL, falling back to the environment."""
+    try:
+        from database.configuration import initialize_configuration_database, load_all_settings
+
+        initialize_configuration_database()
+        persisted = load_all_settings().get("DATABASE_URL")
+    except Exception:
+        persisted = None
+    return persisted if isinstance(persisted, str) and persisted.strip() else DATABASE_URL
+
+
+if config.attributes.get("connection") is None:
+    config.set_main_option("sqlalchemy.url", _database_url().replace("%", "%%"))
 
 
 def run_migrations_offline() -> None:
@@ -52,13 +65,19 @@ def run_migrations_online() -> None:
     and associate a connection with the context.
 
     """
-    connectable = create_engine(DATABASE_URL, poolclass=pool.NullPool)
+    connection = config.attributes.get("connection")
+    if connection is not None:
+        # Called from init_database with the active application connection.
+        context.configure(connection=connection, target_metadata=target_metadata)
+        with context.begin_transaction():
+            context.run_migrations()
+        return
 
+    from database.configuration import _create_database_engine
+
+    connectable = _create_database_engine(config.get_main_option("sqlalchemy.url"))
     with connectable.connect() as connection:
-        context.configure(
-            connection=connection, target_metadata=target_metadata
-        )
-
+        context.configure(connection=connection, target_metadata=target_metadata)
         with context.begin_transaction():
             context.run_migrations()
 
