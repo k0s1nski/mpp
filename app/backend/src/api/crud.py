@@ -7,6 +7,10 @@ from sqlalchemy.exc import NoResultFound
 from models.stocks import MARKETAUX_INDUSTRIES, Stock, StockValue, StockNews, StockResume, AnalysisRun
 
 
+class CrudValidationError(ValueError):
+    """Invalid CRUD input. Messages are safe to return and never echo the input."""
+
+
 def _transactional(function):
     """Roll the session back if a write fails, so the session stays usable.
 
@@ -33,8 +37,11 @@ def _parse_date(date_value):
     if isinstance(date_value, date):
         return date_value
     if isinstance(date_value, str):
-        return datetime.strptime(date_value, "%Y-%m-%d").date()
-    raise ValueError("Invalid date format; expected YYYY-MM-DD or date object")
+        try:
+            return datetime.strptime(date_value, "%Y-%m-%d").date()
+        except ValueError:
+            raise CrudValidationError("Invalid date; expected YYYY-MM-DD") from None
+    raise CrudValidationError("Invalid date format; expected YYYY-MM-DD or date object")
 
 
 def _serialize_value(value):
@@ -57,10 +64,10 @@ def _validate_country_code(country: str):
     if country is None:
         return None
     if not isinstance(country, str):
-        raise ValueError("country must be a 2-letter country code string")
+        raise CrudValidationError("country must be a 2-letter country code string")
     code = country.strip().upper()
     if not re.match(r'^[A-Z]{2}$', code):
-        raise ValueError("country must be a 2-letter ISO country code")
+        raise CrudValidationError("country must be a 2-letter ISO country code")
     return code
 
 
@@ -68,20 +75,20 @@ def _normalize_industries(industries):
     if industries is None:
         return []
     if not isinstance(industries, (list, tuple)):
-        raise ValueError("industries must be a list of MarketAux industries")
+        raise CrudValidationError("industries must be a list of MarketAux industries")
 
     allowed = {industry.casefold(): industry for industry in MARKETAUX_INDUSTRIES}
     normalized = []
-    for industry in industries:
+    for position, industry in enumerate(industries):
         if not isinstance(industry, str):
-            raise ValueError("industries must contain only strings")
+            raise CrudValidationError("industries must contain only strings")
         canonical_industry = allowed.get(industry.strip().casefold())
         if canonical_industry is None:
-            raise ValueError(f"Unsupported MarketAux industry: {industry}")
+            raise CrudValidationError(f"Unsupported MarketAux industry at position {position}")
         if canonical_industry not in normalized:
             normalized.append(canonical_industry)
     if len(normalized) > 3:
-        raise ValueError("A stock can have at most 3 industries")
+        raise CrudValidationError("A stock can have at most 3 industries")
     return normalized
 
 

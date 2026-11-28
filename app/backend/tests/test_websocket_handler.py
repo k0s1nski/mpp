@@ -134,3 +134,23 @@ def test_missing_payload_reports_required_field(websocket):
     response = websocket.receive_json()
     assert response["status"] == "error"
     assert "stock_id" in response["error"]
+
+
+def test_crud_validation_errors_do_not_echo_input(websocket):
+    stock_id = _send(websocket, "create_stock", {"name": "Alpha", "ticker": "AAA"})["data"]["id"]
+
+    bad_date = _send(websocket, "create_stock_resume", {"stock_id": stock_id, "resume": "r", "date": "bad-date-xyz"})
+    assert bad_date["error"] == "Invalid date; expected YYYY-MM-DD"
+
+    bad_industry = _send(websocket, "create_stock", {"name": "Beta", "industries": ["NotAnIndustry-xyz"]})
+    assert "position 0" in bad_industry["error"]
+    assert "xyz" not in bad_industry["error"]
+
+
+def test_unexpected_value_errors_are_generic(websocket, monkeypatch):
+    def explode(_db, **_kwargs):
+        raise ValueError("internal detail postgresql://user:secret@db")
+
+    monkeypatch.setattr(websocket_handler._ACTIONS["read_stock"], "function", explode)
+
+    assert _send(websocket, "read_stock", {"stock_id": 1})["error"] == websocket_handler._GENERIC_ERROR

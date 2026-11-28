@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from api.settings import require_same_origin
 from api.crud import (
+    CrudValidationError,
     create_stock,
     get_stock,
     update_stock,
@@ -133,8 +134,8 @@ def _handle_message(message: Any) -> dict:
                 data = {action.deleted_id_field: keyword_arguments.get(action.deleted_id_field)}
             else:
                 data = model_to_dict(result)
-    except (NoResultFound, ValueError) as error:
-        # CRUD lookups and validators raise these with user-facing messages.
+    except (NoResultFound, CrudValidationError) as error:
+        # CRUD lookups and validators raise these with safe, input-free messages.
         return _action_response(action_name, error=str(error))
     except Exception:
         logger.exception("WebSocket action failed action=%s", action_name)
