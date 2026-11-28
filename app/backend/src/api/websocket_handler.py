@@ -37,7 +37,7 @@ from api.crud import (
 from database.init_db import SessionLocal, get_session
 from models.stocks import MARKETAUX_INDUSTRIES, NewsArticle, NewsReport
 from services.market_data import get_market_data_provider
-from services.mcp_remote import MCPToolRequestError
+from services.mcp_remote import MCPConfigurationError, MCPRemoteError, MCPToolRequestError
 from utils.logger import get_logger
 
 logger = get_logger("websocket_handler")
@@ -246,9 +246,13 @@ def search_stocks(query: str, db: Session = Depends(get_session)):
         return []
 
     service = get_market_data_provider()
+    # Same mapping as /api/news/search: configuration problems are the operator's
+    # to fix (400); remote failures are upstream errors (502).
     try:
         return service.search_symbols(query)
-    except Exception as error:
-        if isinstance(error, MCPToolRequestError):
-            raise HTTPException(status_code=502, detail=str(error)) from None
-        raise
+    except MCPConfigurationError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from None
+    except MCPToolRequestError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from None
+    except MCPRemoteError:
+        raise HTTPException(status_code=502, detail="The symbol search request failed.") from None

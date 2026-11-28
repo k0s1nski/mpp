@@ -154,3 +154,31 @@ def test_unexpected_value_errors_are_generic(websocket, monkeypatch):
     monkeypatch.setattr(websocket_handler._ACTIONS["read_stock"], "function", explode)
 
     assert _send(websocket, "read_stock", {"stock_id": 1})["error"] == websocket_handler._GENERIC_ERROR
+
+
+@pytest.mark.parametrize(
+    ("error", "status", "detail"),
+    [
+        ("configuration", 400, "No enabled MCP tool is assigned to this application role."),
+        ("tool", 502, "The primary tool for symbol_search failed. No eligible alternates are configured."),
+        ("remote", 502, "The symbol search request failed."),
+    ],
+)
+def test_symbol_search_maps_provider_errors(monkeypatch, error, status, detail):
+    from services import mcp_remote
+
+    exceptions = {
+        "configuration": mcp_remote.MCPConfigurationError("No enabled MCP tool is assigned to this application role."),
+        "tool": mcp_remote.MCPToolRequestError("symbol_search", {"server_name": "s", "tool": "t"}, []),
+        "remote": mcp_remote.MCPRemoteError("connection reset with internal details"),
+    }
+
+    class Provider:
+        def search_symbols(self, _query):
+            raise exceptions[error]
+
+    monkeypatch.setattr(websocket_handler, "get_market_data_provider", Provider)
+    response = TestClient(app).get("/api/stocks/search", params={"query": "air"})
+
+    assert response.status_code == status
+    assert response.json() == {"detail": detail}
