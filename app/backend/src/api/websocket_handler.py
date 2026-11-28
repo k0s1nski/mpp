@@ -29,7 +29,6 @@ from api.crud import (
 )
 from database.init_db import get_session
 from models.stocks import MARKETAUX_INDUSTRIES, NewsArticle, NewsReport
-from agents import update_stocks_workflow
 from services.market_data import get_market_data_provider
 from services.mcp_remote import MCPToolRequestError
 from utils.logger import get_logger
@@ -189,33 +188,3 @@ def search_stocks(query: str, db: Session = Depends(get_session)):
         if isinstance(error, MCPToolRequestError):
             raise HTTPException(status_code=502, detail=str(error)) from None
         raise
-
-
-@router.post("/run-agent")
-def run_agent_endpoint():
-    """Run the news gathering and summarization agent workflow."""
-    logger.info("=" * 50)
-    logger.info("AGENT WORKFLOW STARTED")
-    logger.info("=" * 50)
-    
-    try:
-        logger.info("Initiating news gathering and summarization workflow...")
-        result = update_stocks_workflow()
-        logger.info("Agent workflow completed successfully")
-        logger.info(f"Result: {result}")
-        logger.info("=" * 50)
-        
-        return {
-            "status": "success",
-            "message": "Agent workflow completed successfully",
-            "data": result
-        }
-    except Exception as e:
-        logger.error(f"Error during agent workflow: {str(e)}", exc_info=True)
-        logger.error("=" * 50)
-        
-        return {
-            "status": "error",
-            "message": f"Error running agent: {str(e)}",
-            "data": None
-        }

@@ -40,8 +40,9 @@ by the frontend container. Existing stock, value, news, resume, search,
 industry, reports, run-agent, and manual-collection endpoints remain available,
 as does `/api/ws`.
 
-Both `/api/run-agent` and `/run-agent` invoke `update_stocks_workflow`; neither
-is the LLM daily-summary workflow. Most compatibility API flows are not
+`POST /api/run-agent` (and the deprecated `POST /run-agent` alias) queues
+`update_stocks_workflow` in the background and returns a task ID to poll at
+`GET /api/run-agent/{task_id}`; it is not the LLM daily-summary workflow. Most compatibility API flows are not
 surfaced in the React portfolio; ticker search and manual collection are
 available there.
 

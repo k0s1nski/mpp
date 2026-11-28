@@ -6,7 +6,7 @@ import os
 import uvicorn
 from fastapi import FastAPI
 
-from agents import update_stocks_workflow
+from api.agent_runs import router as agent_runs_router
 from api.collection import router as collection_router
 from api.mcp_settings import router as mcp_settings_router
 from api.news import router as news_router
@@ -26,6 +26,7 @@ app.include_router(collection_router)
 app.include_router(settings_router)
 app.include_router(mcp_settings_router)
 app.include_router(news_router)
+app.include_router(agent_runs_router)
 
 
 @app.on_event("startup")
@@ -44,15 +45,6 @@ def startup_event():
 def root():
     """Return API service metadata; the React UI is served by the frontend."""
     return {"service": "Trading Back API"}
-
-
-@app.post("/run-agent")
-def run_agent():
-    try:
-        update_stocks_workflow()
-        return {"status": "success", "message": "Agent workflow completed"}
-    except Exception as error:
-        return {"status": "error", "message": str(error)}
 
 
 if __name__ == "__main__":
