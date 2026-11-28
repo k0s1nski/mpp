@@ -164,6 +164,7 @@ td, tbody th { padding: 13px 14px; border-top: 1px solid var(--border); font-siz
 .company-cell small, .cell-sub { color: var(--muted); font-size: 11px; }
 a.company-cell:hover strong { color: var(--accent); }
 .cell-sub { display: block; margin-top: 4px; }
+.fetching { color: var(--accent); }
 .row-actions { text-align: right; }
 
 /* Holding detail */

@@ -27,13 +27,17 @@ def _save_price_history(
 ) -> int:
     session = SessionLocal()
     saved_count = 0
+    # Also keep the latest close before the first purchase, so a purchase made today
+    # (or on a weekend) has a current price before the next market close.
+    earlier_days = [day for day in history if date.fromisoformat(day) < start_date]
+    baseline_day = max(earlier_days) if earlier_days else None
     try:
         for date_string, values in history.items():
             price = StockDailyPrice.model_validate(values)
             price_date = date.fromisoformat(date_string)
             if price.date != price_date:
                 raise ValueError(f"Price date mismatch for {date_string}")
-            if price_date < start_date:
+            if price_date < start_date and date_string != baseline_day:
                 continue
 
             record = session.query(StockValue).filter_by(

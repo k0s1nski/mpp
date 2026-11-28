@@ -55,6 +55,7 @@ def test_collect_historical_stock_prices_upserts_provider_dates(monkeypatch):
         def get_historical_stock_data(self, symbol):
             assert symbol == "TEST"
             return {
+                "2026-09-30": {**price, "date": date(2026, 9, 30), "close": 9.0},
                 "2026-10-01": {
                     **price,
                     "date": date(2026, 10, 1),
@@ -69,20 +70,21 @@ def test_collect_historical_stock_prices_upserts_provider_dates(monkeypatch):
     second_result = collection.collect_historical_stock_prices()
 
     with testing_session() as session:
-        rows = session.query(StockValue).filter_by(stock_id=stock_id).all()
+        rows = session.query(StockValue).filter_by(stock_id=stock_id).order_by(StockValue.date).all()
 
+    # Prices from the first purchase on, plus the latest close before it (1 Oct) as the
+    # starting price; older history (30 Sep) is not stored.
     assert first_result == {
         "stocks_processed": 1,
-        "rows_saved": 1,
+        "rows_saved": 2,
         "errors": 0,
         "success": True,
     }
     assert second_result["success"] is True
-    assert len(rows) == 1
-    assert rows[0].date == date(2026, 10, 2)
-    assert rows[0].provider == "mcp"
-    assert rows[0].close == 11.5
-    assert rows[0].ingested_at is not None
+    assert [row.date for row in rows] == [date(2026, 10, 1), date(2026, 10, 2)]
+    assert rows[1].provider == "mcp"
+    assert rows[1].close == 11.5
+    assert rows[1].ingested_at is not None
 
     engine.dispose()
 

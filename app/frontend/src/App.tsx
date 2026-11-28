@@ -21,6 +21,8 @@ export type PortfolioState = {
   loading: boolean;
   error: string;
   reload: () => Promise<void>;
+  /** Tickers whose prices the backend is fetching after a purchase was saved. */
+  fetchingPrices: string[];
   openDialog: (target: DialogTarget) => void;
   deleteLot: (lot: Lot) => Promise<void>;
 };
@@ -41,6 +43,7 @@ export default function App() {
   const [error, setError] = useState("");
   const [dialog, setDialog] = useState<DialogTarget | null>(null);
   const [darkMode, setDarkMode] = useState(readTheme);
+  const [fetchingPrices, setFetchingPrices] = useState<{ tickers: string[]; attempts: number }>({ tickers: [], attempts: 0 });
 
   const reload = useCallback(async () => {
     setError("");
@@ -71,6 +74,27 @@ export default function App() {
     }
   }, [darkMode]);
 
+  // After a purchase is saved the backend fetches that stock's prices in the background;
+  // refresh until they arrive (about 45 s at most).
+  useEffect(() => {
+    if (!fetchingPrices.tickers.length) return;
+    const priced = new Set((portfolio?.positions ?? []).filter((position) => position.current_price_date).map((position) => position.ticker));
+    const waiting = fetchingPrices.tickers.filter((ticker) => !priced.has(ticker));
+    if (waiting.length !== fetchingPrices.tickers.length || fetchingPrices.attempts >= 15) {
+      setFetchingPrices({ tickers: fetchingPrices.attempts >= 15 ? [] : waiting, attempts: fetchingPrices.attempts });
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void reload().then(() => setFetchingPrices((current) => ({ ...current, attempts: current.attempts + 1 })));
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [fetchingPrices, portfolio, reload]);
+
+  const purchaseSaved = useCallback(async (ticker: string, datesChanged: boolean) => {
+    await reload();
+    if (datesChanged) setFetchingPrices((current) => ({ tickers: [...new Set([...current.tickers, ticker])], attempts: 0 }));
+  }, [reload]);
+
   const deleteLot = useCallback(async (lot: Lot) => {
     if (!window.confirm(`Delete the purchase of ${lot.quantity} shares on ${lot.purchase_date}?`)) return;
     try {
@@ -81,7 +105,7 @@ export default function App() {
     }
   }, [reload]);
 
-  const state: PortfolioState = { portfolio, performance, loading, error, reload, openDialog: setDialog, deleteLot };
+  const state: PortfolioState = { portfolio, performance, loading, error, reload, fetchingPrices: fetchingPrices.tickers, openDialog: setDialog, deleteLot };
   const activeTab = route.page === "holding" ? "portfolio" : route.page;
 
   return (
@@ -122,7 +146,7 @@ export default function App() {
         <p>Market data can be delayed or incomplete, and generated summaries are estimates, not financial advice.</p>
       </footer>
 
-      {dialog && <PositionDialog target={dialog} onClose={() => setDialog(null)} onSaved={reload} />}
+      {dialog && <PositionDialog target={dialog} onClose={() => setDialog(null)} onSaved={purchaseSaved} />}
     </div>
   );
 }

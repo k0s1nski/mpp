@@ -17,12 +17,14 @@ type RangeKey = (typeof ranges)[number]["key"];
 
 type LegacyNews = { id: number; title: string | null; resume: string; date: string };
 
-export default function HoldingPage({ portfolio, loading, openDialog, deleteLot, stockId }: PortfolioState & { stockId: number }) {
+export default function HoldingPage({ portfolio, loading, fetchingPrices, openDialog, deleteLot, stockId }: PortfolioState & { stockId: number }) {
   const position = portfolio?.positions.find((candidate) => candidate.stock_id === stockId) ?? null;
   const [values, setValues] = useState<StockValue[] | null>(null);
   const [valuesError, setValuesError] = useState("");
   const [range, setRange] = useState<RangeKey>("3M");
   const [legacyNews, setLegacyNews] = useState<LegacyNews[]>([]);
+  // Reload the chart when new prices arrive (e.g. right after a purchase is saved).
+  const lastCloseDate = position?.current_price_date ?? null;
 
   useEffect(() => {
     let cancelled = false;
@@ -35,7 +37,7 @@ export default function HoldingPage({ portfolio, loading, openDialog, deleteLot,
       .then((rows) => { if (!cancelled) setLegacyNews([...rows].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5)); })
       .catch(() => { if (!cancelled) setLegacyNews([]); });
     return () => { cancelled = true; };
-  }, [stockId]);
+  }, [stockId, lastCloseDate]);
 
   const chartPoints = useMemo(() => {
     if (!values?.length) return [];
@@ -80,7 +82,7 @@ export default function HoldingPage({ portfolio, loading, openDialog, deleteLot,
           <strong>{money(position.current_price, position.currency)}</strong>
           <span className={trendClass(position.daily_change)}>{signedMoney(position.daily_change, position.currency)} ({percent(position.daily_change_percent)}) today</span>
           <small className={`freshness-text ${freshness.state}`}>
-            {freshness.state === "missing" ? "No price collected yet" : `Last close ${shortDay(position.current_price_date!)}, ${ageLabel(freshness.ageDays!)}`}
+            {freshness.state === "missing" ? (fetchingPrices.includes(position.ticker) ? "Fetching prices…" : "No price collected yet") : `Last close ${shortDay(position.current_price_date!)}, ${ageLabel(freshness.ageDays!)}`}
           </small>
         </div>
       </section>

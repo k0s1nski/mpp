@@ -1,12 +1,14 @@
 from datetime import date
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response, status
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy.orm import Session
 
 from database.init_db import get_session
+from jobs.daily_collection import collect_historical_stock_prices
 from models.stocks import PurchaseLot
+from utils.logger import get_logger
 from services.portfolio import (
     create_purchase_lot,
     get_portfolio,
@@ -15,6 +17,17 @@ from services.portfolio import (
 )
 
 router = APIRouter(prefix="/api", tags=["portfolio"])
+logger = get_logger("portfolio_api")
+
+
+def fetch_prices_for_stock(stock_id: int) -> None:
+    """Fetch a stock's price history after a purchase is saved (runs after the response)."""
+    try:
+        result = collect_historical_stock_prices(stock_id)
+        logger.info("Fetched prices after purchase stock_id=%s rows_saved=%s", stock_id, result.get("rows_saved"))
+    except Exception as error:
+        # Provider errors can contain remote details; log the type only.
+        logger.error("Price fetch after purchase failed stock_id=%s (%s)", stock_id, type(error).__name__)
 
 
 class PositionCreate(BaseModel):
@@ -78,7 +91,7 @@ def read_portfolio_performance(db: Session = Depends(get_session)):
 
 
 @router.post("/positions", status_code=status.HTTP_201_CREATED)
-def create_position(payload: PositionCreate, db: Session = Depends(get_session)):
+def create_position(payload: PositionCreate, background_tasks: BackgroundTasks, db: Session = Depends(get_session)):
     try:
         lot = create_purchase_lot(
             db,
@@ -92,11 +105,12 @@ def create_position(payload: PositionCreate, db: Session = Depends(get_session))
         )
     except ValueError as error:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
+    background_tasks.add_task(fetch_prices_for_stock, lot.stock_id)
     return _serialize_lot(lot)
 
 
 @router.patch("/positions/{lot_id}")
-def update_position(lot_id: int, payload: PositionUpdate, db: Session = Depends(get_session)):
+def update_position(lot_id: int, payload: PositionUpdate, background_tasks: BackgroundTasks, db: Session = Depends(get_session)):
     lot = db.query(PurchaseLot).filter(PurchaseLot.id == lot_id).one_or_none()
     if lot is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Position not found")
@@ -111,6 +125,9 @@ def update_position(lot_id: int, payload: PositionUpdate, db: Session = Depends(
         )
     except ValueError as error:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
+    if payload.buying_date is not None:
+        # An earlier purchase date needs earlier prices.
+        background_tasks.add_task(fetch_prices_for_stock, updated.stock_id)
     return _serialize_lot(updated)
 
 

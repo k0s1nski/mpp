@@ -199,7 +199,7 @@ def test_portfolio_does_not_invent_current_value_without_price(portfolio_db):
     assert portfolio["totals"]["current_value"] is None
 
 
-def test_price_before_latest_purchase_is_not_used_as_current(portfolio_db):
+def test_latest_close_before_the_purchase_is_used_as_current_price(portfolio_db):
     lot = create_purchase_lot(
         portfolio_db,
         ticker="LATE",
@@ -225,8 +225,12 @@ def test_price_before_latest_purchase_is_not_used_as_current(portfolio_db):
 
     position = get_portfolio(portfolio_db)["positions"][0]
 
-    assert position["current_price"] is None
-    assert position["current_price_date"] is None
+    # Bought on 5 Jan with only the 2 Jan close known: show that close and value it.
+    assert position["current_price"] == 8
+    assert position["current_price_date"] == "2026-01-02"
+    assert position["current_value"] == 8
+    assert position["gain_loss"] == -2
+    assert position["daily_change"] is None  # needs two closes
 
 
 def test_portfolio_suppresses_mixed_currency_totals_without_fx(portfolio_db):
@@ -366,3 +370,39 @@ def test_position_http_api_supports_create_update_and_delete(portfolio_db):
     deleted = client.delete(f"/api/positions/{lot['id']}")
     assert deleted.status_code == 204
     assert client.delete(f"/api/positions/{lot['id']}").status_code == 404
+
+
+def test_saving_a_purchase_fetches_that_stocks_prices_in_the_background(portfolio_db, monkeypatch):
+    import api.portfolio as portfolio_api
+
+    testing_session = sessionmaker(bind=portfolio_db.get_bind(), expire_on_commit=False)
+
+    def override_session():
+        with testing_session() as session:
+            yield session
+
+    fetched = []
+    monkeypatch.setattr(portfolio_api, "collect_historical_stock_prices", lambda stock_id: fetched.append(stock_id) or {"rows_saved": 3})
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[get_session] = override_session
+    client = TestClient(app)
+
+    lot = client.post("/api/positions", json={"ticker": "AIR.PA", "buying_date": "2026-11-28", "buying_price_per_share": 150, "quantity": 2}).json()
+    assert fetched == [lot["stock_id"]]
+
+    client.patch(f"/api/positions/{lot['id']}", json={"quantity": 3})
+    assert fetched == [lot["stock_id"]]  # no date change: no new fetch
+
+    client.patch(f"/api/positions/{lot['id']}", json={"buying_date": "2026-06-01"})
+    assert fetched == [lot["stock_id"]] * 2
+
+
+def test_a_failed_background_price_fetch_does_not_break_the_purchase(monkeypatch):
+    import api.portfolio as portfolio_api
+
+    def explode(_stock_id):
+        raise RuntimeError("provider down")
+
+    monkeypatch.setattr(portfolio_api, "collect_historical_stock_prices", explode)
+    portfolio_api.fetch_prices_for_stock(1)  # logs, does not raise

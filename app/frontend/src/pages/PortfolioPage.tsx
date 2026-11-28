@@ -4,7 +4,7 @@ import { ageLabel, daysBetween, longDay, money, percent, quantity, signedMoney, 
 import { portfolioFreshness } from "../freshness";
 import { navigate, routeHref } from "../router";
 
-export default function PortfolioPage({ portfolio, performance, loading, openDialog }: PortfolioState) {
+export default function PortfolioPage({ portfolio, performance, loading, fetchingPrices, openDialog }: PortfolioState) {
   const positions = portfolio?.positions ?? [];
   const totals = portfolio?.totals;
   const base = portfolio?.base_currency ?? "EUR";
@@ -129,7 +129,7 @@ export default function PortfolioPage({ portfolio, performance, loading, openDia
                     </th>
                     <td>{quantity(position.quantity)}</td>
                     <td>{money(position.average_cost_per_share, position.currency)}</td>
-                    <td>{money(position.current_price, position.currency)}<small className="cell-sub">{position.current_price_date ? ageLabel(daysBetween(position.current_price_date, today())) : "No price yet"}</small></td>
+                    <td>{money(position.current_price, position.currency)}<small className="cell-sub">{position.current_price_date ? ageLabel(daysBetween(position.current_price_date, today())) : fetchingPrices.includes(position.ticker) ? <span className="fetching">Fetching price…</span> : "No price yet"}</small></td>
                     <td>{money(position.current_value, position.currency)}</td>
                     <td className={trendClass(position.daily_change)}>{percent(position.daily_change_percent)}</td>
                     <td>

@@ -29,7 +29,8 @@ function initialForm(target: DialogTarget): PositionForm {
   return { ticker: target.ticker ?? "", buying_date: today(), buying_price_per_share: "", exchange: "", quantity: "", invested_amount: "", currency: "EUR" };
 }
 
-type Props = { target: DialogTarget; onClose: () => void; onSaved: () => Promise<void> | void };
+/** `ticker` is the saved holding; `datesChanged` is true when the backend refetches its prices. */
+type Props = { target: DialogTarget; onClose: () => void; onSaved: (ticker: string, datesChanged: boolean) => Promise<void> | void };
 
 export default function PositionDialog({ target, onClose, onSaved }: Props) {
   const editing = target.mode === "edit";
@@ -110,7 +111,8 @@ export default function PositionDialog({ target, onClose, onSaved }: Props) {
           }),
         });
       }
-      await onSaved();
+      const datesChanged = target.mode === "create" || form.buying_date !== target.lot.purchase_date;
+      await onSaved(form.ticker.trim().toUpperCase(), datesChanged);
       onClose();
     } catch (failure) {
       setError(errorMessage(failure, "The purchase could not be saved."));

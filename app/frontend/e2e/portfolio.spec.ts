@@ -116,3 +116,42 @@ test.describe("Portfolio", () => {
     await expectNoHorizontalScroll(page);
   });
 });
+
+test("shows the new holding's price as soon as the backend has fetched it", async ({ page, api }) => {
+  const { portfolio } = await import("./fixtures");
+  const newHolding = {
+    ...portfolio.positions[2], stock_id: 4, ticker: "SOP.PA", name: "Sopra Steria Group",
+    lots: [{ id: 41, purchase_date: "2026-11-27", purchase_price: 170, quantity: 3, invested_amount: 510 }],
+  };
+  const priced = { ...newHolding, current_price: 171.8, current_price_date: "2026-11-26", current_value: 515.4 };
+  // Before the save: original holdings. First read after it: the new holding without a
+  // price (the backend is still fetching). Later reads: priced.
+  let readsAfterSave: number | null = null;
+  api.override("POST", "/api/positions", (route) => {
+    readsAfterSave = 0;
+    return route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ id: 41, stock_id: 4 }) });
+  });
+  api.override("GET", "/api/portfolio", (route) => {
+    let positions = portfolio.positions;
+    if (readsAfterSave !== null) {
+      readsAfterSave += 1;
+      positions = [...portfolio.positions, readsAfterSave === 1 ? newHolding : priced];
+    }
+    return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ...portfolio, positions }) });
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Add purchase" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox").fill("SOP.PA");
+  await dialog.getByLabel("Purchase date").fill("2026-11-27");
+  await dialog.getByLabel("Price per share").fill("170");
+  await dialog.getByLabel("Shares").fill("3");
+  await dialog.getByRole("button", { name: "Add purchase" }).click();
+
+  const row = page.getByRole("region", { name: "Holdings" }).getByRole("row", { name: /SOP\.PA/ });
+  await expect(row).toContainText("Fetching price…");
+  // The page polls every 3 s; the next read returns the fetched price.
+  await expect(row).toContainText("€171.80", { timeout: 8_000 });
+  await expect(row).not.toContainText("Fetching price…");
+});

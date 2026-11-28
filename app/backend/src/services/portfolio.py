@@ -190,8 +190,8 @@ def get_portfolio(db: Session) -> dict[str, Any]:
         price_history = recent_prices.get(stock.id, [])
         price = price_history[0] if price_history else None
         previous_price = price_history[1] if len(price_history) > 1 else None
-        if price is not None and price.date < item["last_purchase_date"]:
-            price = None
+        # The latest close is shown even when it predates the purchase (bought today or at
+        # a weekend); the dashboard marks how old it is.
         current_price = _decimal(price.close) if price is not None else None
         current_value = current_price * item["quantity"] if current_price is not None else None
         gain_loss = current_value - invested if current_value is not None else None
