@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """FastAPI application entry point."""
 
+from contextlib import asynccontextmanager
 import os
 
 import uvicorn
@@ -19,18 +20,9 @@ from utils.logger import get_logger
 
 logger = get_logger("main")
 
-app = FastAPI(title="Trading Back", description="FastAPI trading backend with WebSocket support")
-app.include_router(router)
-app.include_router(portfolio_router)
-app.include_router(collection_router)
-app.include_router(settings_router)
-app.include_router(mcp_settings_router)
-app.include_router(news_router)
-app.include_router(agent_runs_router)
 
-
-@app.on_event("startup")
-def startup_event():
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
     logger.info("Starting up Trading Backend application...")
     try:
         init_database()
@@ -39,6 +31,21 @@ def startup_event():
         # Driver exceptions can contain database URLs and credentials.
         logger.error("Application startup failed during database initialization.")
         raise
+    yield
+
+
+app = FastAPI(
+    title="Trading Back",
+    description="FastAPI trading backend with WebSocket support",
+    lifespan=lifespan,
+)
+app.include_router(router)
+app.include_router(portfolio_router)
+app.include_router(collection_router)
+app.include_router(settings_router)
+app.include_router(mcp_settings_router)
+app.include_router(news_router)
+app.include_router(agent_runs_router)
 
 
 @app.get("/")

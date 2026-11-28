@@ -90,3 +90,23 @@ def test_get_with_retries_does_not_retry_permanent_client_errors(monkeypatch):
         raise AssertionError("expected the permanent HTTP error to be raised")
 
     assert len(requests_made) == 1
+
+def test_startup_initializes_database_and_fails_closed(monkeypatch):
+    import pytest
+    from fastapi.testclient import TestClient
+
+    import main
+
+    calls = []
+    monkeypatch.setattr(main, "init_database", lambda: calls.append("init"))
+    with TestClient(main.app):
+        pass
+    assert calls == ["init"]
+
+    def fail():
+        raise RuntimeError("postgresql://user:secret@db/app")
+
+    monkeypatch.setattr(main, "init_database", fail)
+    with pytest.raises(RuntimeError):
+        with TestClient(main.app):
+            pass
