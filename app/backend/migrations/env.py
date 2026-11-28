@@ -20,13 +20,18 @@ target_metadata = Base.metadata
 
 def _database_url() -> str:
     """Use the persisted application DATABASE_URL, falling back to the environment."""
-    try:
-        from database.configuration import initialize_configuration_database, load_all_settings
+    from database.configuration import initialize_configuration_database, load_all_settings
 
+    try:
         initialize_configuration_database()
         persisted = load_all_settings().get("DATABASE_URL")
-    except Exception:
-        persisted = None
+    except Exception as error:
+        # Never fall back silently: that could migrate a different database
+        # than the one the application uses.
+        raise RuntimeError(
+            "Unable to read the persisted DATABASE_URL from the settings database "
+            f"({type(error).__name__}). Check CONFIG_DATABASE_URL and SETTINGS_ENCRYPTION_KEY."
+        ) from None
     return persisted if isinstance(persisted, str) and persisted.strip() else DATABASE_URL
 
 

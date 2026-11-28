@@ -2,7 +2,8 @@ from pathlib import Path
 from typing import Generator
 import os
 
-from sqlalchemy.engine import Engine
+from sqlalchemy import inspect
+from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import declarative_base, sessionmaker, Session
 
 from config import DATABASE_URL
@@ -20,6 +21,9 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, futu
 ACTIVE_DATABASE_URL = DATABASE_URL
 ACTIVE_WEBSOCKET_HOST = None
 ACTIVE_WEBSOCKET_PORT = None
+# URL whose schema this process already prepared; init_database can run twice
+# (python -m main, then the lifespan handler) without repeating migrations.
+_SCHEMA_READY_URL = None
 # Settings no longer defined by the application (ADR 0013); removed from the
 # settings database on backend startup so stale credentials are not retained.
 RETIRED_SETTING_KEYS = frozenset({
@@ -54,25 +58,76 @@ def get_engine() -> Engine:
     return engine
 
 
-def run_migrations(target_engine: Engine) -> None:
-    """Apply Alembic migrations to ``target_engine``."""
-    from alembic import command
+def _alembic_config(connection: Connection):
     from alembic.config import Config
 
     alembic_config = Config(str(_find_alembic_ini()))
     # Logging is configured by the application; don't let alembic.ini override it.
     alembic_config.attributes["configure_logger"] = False
+    alembic_config.attributes["connection"] = connection
+    return alembic_config
+
+
+def _head_revision(alembic_config) -> str:
+    from alembic.script import ScriptDirectory
+
+    return ScriptDirectory.from_config(alembic_config).get_current_head()
+
+
+def _current_revision(connection: Connection) -> str | None:
+    from alembic.runtime.migration import MigrationContext
+
+    return MigrationContext.configure(connection).get_current_revision()
+
+
+def run_migrations(target_engine: Engine) -> None:
+    """Bring the application schema to the Alembic head (API role only; ADR 0015).
+
+    - No application tables yet: build the current schema with create_all and
+      stamp it at head, so revisions never replay over freshly created tables.
+    - Already tracked by Alembic: apply pending revisions only.
+    - Legacy database created before Alembic tracking: create missing tables,
+      then apply the (idempotent) revisions once to start tracking it.
+    """
+    from alembic import command
+
+    import models.stocks  # noqa: F401  (register every model on Base.metadata)
+
     with target_engine.begin() as connection:
-        alembic_config.attributes["connection"] = connection
-        command.upgrade(alembic_config, "head")
+        alembic_config = _alembic_config(connection)
+        inspector = inspect(connection)
+        has_application_tables = inspector.has_table("stocks")
+        if not has_application_tables:
+            Base.metadata.create_all(connection)
+            command.stamp(alembic_config, "head")
+        elif _current_revision(connection) is not None:
+            command.upgrade(alembic_config, "head")
+        else:
+            Base.metadata.create_all(connection)
+            command.upgrade(alembic_config, "head")
+
+
+def verify_schema_is_current(target_engine: Engine) -> None:
+    """Fail clearly when a non-migrating process (the collector) sees an old schema."""
+    with target_engine.connect() as connection:
+        alembic_config = _alembic_config(connection)
+        current = _current_revision(connection)
+        head = _head_revision(alembic_config)
+    if current != head:
+        raise RuntimeError(
+            "The application database schema is not at the latest migration "
+            f"(current={current}, expected={head}). Start the backend API, which "
+            "applies migrations, before running the collector."
+        )
 
 
 def init_database() -> None:
-    global engine, ACTIVE_DATABASE_URL, ACTIVE_WEBSOCKET_HOST, ACTIVE_WEBSOCKET_PORT
+    global engine, ACTIVE_DATABASE_URL, ACTIVE_WEBSOCKET_HOST, ACTIVE_WEBSOCKET_PORT, _SCHEMA_READY_URL
     from config import WEBSOCKET_HOST, WEBSOCKET_PORT
 
+    is_collector = os.getenv("TRADING_PROCESS_ROLE") == "collector"
     initialize_configuration_database()
-    if os.getenv("TRADING_PROCESS_ROLE") != "collector":
+    if not is_collector:
         from api.settings import SETTING_DEFINITIONS
         delete_settings(set(RETIRED_SETTING_KEYS))
         seed_settings(
@@ -89,12 +144,14 @@ def init_database() -> None:
         engine = _create_database_engine(target_database_url)
         SessionLocal.configure(bind=engine)
         ACTIVE_DATABASE_URL = target_database_url
-    import models.stocks  # noqa: F401  (register every model on Base.metadata)
-
-    # create_all builds tables missing from a fresh database; migrations then
-    # evolve existing tables and record the schema version.
-    Base.metadata.create_all(engine)
-    run_migrations(engine)
+    if _SCHEMA_READY_URL == ACTIVE_DATABASE_URL:
+        return
+    # Only the API migrates; the collector must not race it (ADR 0015).
+    if is_collector:
+        verify_schema_is_current(engine)
+    else:
+        run_migrations(engine)
+    _SCHEMA_READY_URL = ACTIVE_DATABASE_URL
 
 
 def get_session() -> Generator[Session, None, None]:

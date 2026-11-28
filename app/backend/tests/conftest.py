@@ -38,3 +38,16 @@ for _name in list(os.environ):
 # Keep any accidental use of the default engine away from the real local database.
 _TEST_DATA_DIR = Path(tempfile.mkdtemp(prefix="trading-back-tests-"))
 os.environ["DATABASE_URL"] = f"sqlite:///{_TEST_DATA_DIR / 'stocks.db'}"
+
+
+import pytest  # noqa: E402  (environment must be sanitized before app imports)
+
+
+@pytest.fixture(autouse=True)
+def _reset_schema_ready_marker():
+    """init_database skips schema work once per process; isolate each test."""
+    import database.init_db as init_db
+
+    init_db._SCHEMA_READY_URL = None
+    yield
+    init_db._SCHEMA_READY_URL = None
