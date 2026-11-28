@@ -61,6 +61,10 @@ def get_engine() -> Engine:
     return engine
 
 
+class SchemaNotCurrentError(RuntimeError):
+    """The schema is behind the latest migration. The message holds only revision IDs."""
+
+
 def _alembic_config(connection: Connection):
     from alembic.config import Config
 
@@ -117,7 +121,7 @@ def verify_schema_is_current(target_engine: Engine) -> None:
         current = _current_revision(connection)
         head = _head_revision(alembic_config)
     if current != head:
-        raise RuntimeError(
+        raise SchemaNotCurrentError(
             "The application database schema is not at the latest migration "
             f"(current={current}, expected={head}). Start the backend API, which "
             "applies migrations, before running the collector."

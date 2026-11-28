@@ -9,7 +9,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import SQLAlchemyError
 
 from services.news_sync import run_daily_news_sync
-from database.init_db import SessionLocal, init_database
+from database.init_db import SchemaNotCurrentError, SessionLocal, init_database
 from models.stocks import NewsSyncRun, PurchaseLot, Stock, StockDailyPrice, StockValue
 from services.daily_stock_summary import generate_daily_stock_summaries, summarize_stock
 from services.market_data import get_market_data_provider
@@ -248,6 +248,10 @@ def main() -> int:
     os.environ["TRADING_PROCESS_ROLE"] = "collector"
     try:
         return 0 if run_daily_collection() else 1
+    except SchemaNotCurrentError as error:
+        # Safe to log in full: it names only revision IDs (ADR 0015).
+        logger.error("Daily collection job failed: %s", error)
+        return 1
     except Exception as error:
         logger.error("Daily collection job failed (%s)", type(error).__name__)
         return 1

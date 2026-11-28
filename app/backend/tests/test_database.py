@@ -159,7 +159,7 @@ def test_collector_does_not_migrate_or_touch_settings(monkeypatch):
     )
     monkeypatch.setenv("TRADING_PROCESS_ROLE", "collector")
 
-    with pytest.raises(RuntimeError, match="Start the backend API"):
+    with pytest.raises(database.SchemaNotCurrentError, match="Start the backend API"):
         database.init_database()
     assert not inspect(engine).has_table("stocks")
 

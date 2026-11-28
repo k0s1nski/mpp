@@ -264,3 +264,19 @@ def test_daily_collection_still_runs_news_when_price_collection_fails(monkeypatc
 
     assert collection.run_daily_collection() is False
     assert calls == ["news"]
+
+def test_collector_logs_actionable_message_when_schema_is_behind(monkeypatch):
+    import jobs.daily_collection as daily_collection
+    from database.init_db import SchemaNotCurrentError
+
+    def behind():
+        raise SchemaNotCurrentError("schema behind (current=None, expected=x). Start the backend API first.")
+
+    messages = []
+    # main() sets TRADING_PROCESS_ROLE; let monkeypatch restore it afterwards.
+    monkeypatch.setenv("TRADING_PROCESS_ROLE", "test")
+    monkeypatch.setattr(daily_collection, "run_daily_collection", behind)
+    monkeypatch.setattr(daily_collection.logger, "error", lambda message, *args: messages.append(message % args))
+
+    assert daily_collection.main() == 1
+    assert any("Start the backend API" in message for message in messages)
