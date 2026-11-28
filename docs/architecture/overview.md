@@ -41,7 +41,7 @@ Daily summaries are persisted but have no read API or UI. `StockResume` is a dis
 
 ## Collection and provider workflows
 
-- **Manual update:** `app/backend/src/agents.py:update_stocks_workflow()` synchronizes news and requests a current price for each stored stock with a ticker.
+- **Manual update:** `app/backend/src/services/price_sync.py:update_stocks_workflow()` synchronizes news and requests a current price for each stored stock with a ticker.
 - **Scheduled/one-shot collection:** `python -m jobs.daily_collection` initializes persistence, upserts historical OHLCV from the first purchase date of each active stock, runs news sync, and generates summaries only when both price collection and news sync succeed. Any incomplete stage skips summaries and produces a non-zero process exit.
 - **Dashboard manual collection:** `POST /api/collection/run` accepts an optional JSON `stock_id` and immediately returns a task ID; `GET /api/collection/run/{task_id}` returns task status, a JSON-safe result, and an error. All-stock runs reuse the daily pipeline. A selected-stock run limits price collection and summary generation to that stock, while news sync remains date-wide and uses its existing database lease. Task state is currently held in the API process and is lost on restart; it is not shared across API workers/replicas.
 - **Manual collection safeguards:** Selected-stock requests require an active stock with at least one purchase lot. Only one task may be queued/running per process; overlapping submissions receive 409. POST submission and GET polling lazily prune completed records older than one hour and trim excess records to 100. An expired ID returns 404 when cleanup runs. A task completing after a pruning pass can temporarily push the retained count above the cap. API failure messages are generic, with details in server logs.
@@ -97,11 +97,11 @@ Do not present these as user capabilities unless a route or active workflow wire
 | Manual collection task API | `app/backend/src/api/collection.py`, `app/backend/src/jobs/daily_collection.py` |
 | Database/config/models | `app/backend/src/database/init_db.py`, `app/backend/src/database/configuration.py`, `app/backend/src/config.py`, `app/backend/src/models/stocks.py` |
 | Settings API and dashboard | `app/backend/src/api/settings.py`, `app/backend/src/api/mcp_settings.py`, `app/backend/src/runtime_settings.py`, `app/frontend/src/SettingsPage.tsx` |
-| Providers and orchestration | `app/backend/src/agents.py`, `app/backend/src/services/market_data.py`, `app/backend/src/services/daily_stock_summary.py`, `app/backend/src/jobs/daily_collection.py`, `app/backend/src/utils/` |
+| Providers and orchestration | `app/backend/src/services/news_sync.py`, `app/backend/src/services/price_sync.py`, `app/backend/src/services/market_data.py`, `app/backend/src/services/daily_stock_summary.py`, `app/backend/src/jobs/daily_collection.py`, `app/backend/src/utils/` |
 | React UI/build/proxy | `app/frontend/src/`, `app/frontend/vite.config.ts`, `app/frontend/Dockerfile`, `app/frontend/nginx.conf` |
 | CI and infrastructure | `.github/workflows/ci.yml`, `Makefile`, `compose.yaml`, `deploy/kubernetes/daily-collection-cronjob.yaml` |
 
-Backend test modules live in `app/backend/tests/` and are scoped by filename: `test_agents.py`; `test_collection_api.py`; `test_compose_config.py` and `test_config_paths.py`; `test_daily_collection.py` and `test_daily_stock_summary.py`; `test_database.py`; `test_http.py`; `test_llm.py`; `test_market_data.py`; `test_mcp_remote.py`; `test_news.py`; `test_portfolio.py`; `test_settings_api.py`; and `test_stocks.py`. There are no protocol-level WebSocket tests. Useful entry points from repository root:
+Backend test modules live in `app/backend/tests/` and are scoped by filename: `test_agent_runs.py`; `test_collection_api.py`; `test_compose_config.py` and `test_config_paths.py`; `test_daily_collection.py` and `test_daily_stock_summary.py`; `test_database.py`; `test_http.py`; `test_llm.py`; `test_market_data.py`; `test_mcp_remote.py`; `test_news_sync.py` and `test_price_sync.py`; `test_portfolio.py`; `test_settings_api.py`; `test_stocks.py`; and `test_websocket_handler.py` (protocol-level `/api/ws` tests). `tests/conftest.py` isolates the suite from the local `.env`, secrets, and database. Useful entry points from repository root:
 
 ```sh
 make sync

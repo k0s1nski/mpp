@@ -8,7 +8,7 @@ from datetime import date, datetime, timezone
 from sqlalchemy import func
 from sqlalchemy.exc import SQLAlchemyError
 
-from agents import run_daily_news_sync
+from services.news_sync import run_daily_news_sync
 from database.init_db import SessionLocal, init_database
 from models.stocks import NewsSyncRun, PurchaseLot, Stock, StockDailyPrice, StockValue
 from services.daily_stock_summary import generate_daily_stock_summaries, summarize_stock

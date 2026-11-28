@@ -99,7 +99,7 @@ def get_logger(module_name: str = None) -> logging.Logger:
     All modules should use this function instead of setup_logger().
     
     Args:
-        module_name: Name of the module (e.g., 'agents', 'main', 'websocket')
+        module_name: Name of the module (e.g., 'news_sync', 'main', 'websocket')
                     If None, returns the root logger.
     
     Returns:
@@ -108,7 +108,7 @@ def get_logger(module_name: str = None) -> logging.Logger:
     Example:
         from utils.logger import get_logger
         
-        logger = get_logger('agents')
+        logger = get_logger('news_sync')
         logger.info("Starting workflow...")
         logger.debug("Debug details")
         logger.error("An error occurred", exc_info=True)

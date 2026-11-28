@@ -3,7 +3,7 @@ from datetime import date
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker
 
-import agents as agents
+import services.news_sync as news_sync
 from api.crud import create_stock
 import database.init_db as database
 from models.stocks import Base, StockNews
@@ -23,7 +23,7 @@ def test_db():
 def test_save_news_batch_to_db_skips_duplicate_stock_date(test_db, monkeypatch):
     """Ensure duplicate news for the same stock/date is skipped without integrity errors."""
     TestingSessionLocal = sessionmaker(bind=test_db.bind)
-    monkeypatch.setattr(agents, 'SessionLocal', lambda: TestingSessionLocal())
+    monkeypatch.setattr(news_sync, 'SessionLocal', lambda: TestingSessionLocal())
 
     stock = create_stock(db=test_db, name="AAPL", description="Apple Inc.")
     articles = [
@@ -31,7 +31,7 @@ def test_save_news_batch_to_db_skips_duplicate_stock_date(test_db, monkeypatch):
         {"title": "Duplicate headline", "description": "Desc2", "source": {"name": "CNBC"}},
     ]
 
-    result = agents._save_news_batch_to_db(articles, [{"id": stock.id, "name": stock.name, "description": stock.description}])
+    result = news_sync._save_news_batch_to_db(articles, [{"id": stock.id, "name": stock.name, "description": stock.description}])
 
     assert result["saved"] == 1
     assert result["skipped"] == 1

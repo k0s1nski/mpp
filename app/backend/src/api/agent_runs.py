@@ -13,7 +13,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, status
 
-from agents import update_stocks_workflow
+from services.price_sync import update_stocks_workflow
 from utils.logger import get_logger
 
 router = APIRouter(tags=["agent"])

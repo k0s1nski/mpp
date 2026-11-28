@@ -33,7 +33,7 @@ dev = [
 ]
 
 [tool.setuptools]
-py-modules = ["agents", "config", "main", "runtime_settings"]
+py-modules = ["config", "main", "runtime_settings"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

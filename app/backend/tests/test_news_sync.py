@@ -1,12 +1,11 @@
 import json
 from datetime import date
-from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-import agents as agents
+import services.news_sync as news_sync
 from models.stocks import (
     Base,
     NewsArticle,
@@ -22,35 +21,9 @@ def db_factory(monkeypatch):
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
     testing_session = sessionmaker(bind=engine, expire_on_commit=False)
-    monkeypatch.setattr(agents, "SessionLocal", testing_session)
+    monkeypatch.setattr(news_sync, "SessionLocal", testing_session)
     yield testing_session
     engine.dispose()
-
-
-def test_update_stocks_workflow_fetches_price_with_ticker(monkeypatch):
-    stock = SimpleNamespace(id=1, name="Test Company", ticker="TEST", country=None)
-
-    class WorkflowSession:
-        def query(self, _model):
-            return SimpleNamespace(all=lambda: [stock])
-
-        def close(self):
-            return None
-
-    requested_symbols = []
-    monkeypatch.setattr(agents, "SessionLocal", WorkflowSession)
-    monkeypatch.setattr(agents, "run_daily_news_sync", lambda: True)
-    monkeypatch.setattr(agents, "_save_stock_value_history", lambda *_args: {})
-
-    class FakeMarketDataProvider:
-        def get_stock_price(self, symbol):
-            requested_symbols.append(symbol)
-            return None
-
-    monkeypatch.setattr(agents, "get_market_data_provider", FakeMarketDataProvider)
-
-    assert agents.update_stocks_workflow() is True
-    assert requested_symbols == ["TEST"]
 
 
 def test_daily_sync_fetches_stock_and_unique_industry_and_writes_separate_reports(
@@ -90,13 +63,13 @@ def test_daily_sync_fetches_stock_and_unique_industry_and_writes_separate_report
         query_windows.append((kwargs["published_after"], kwargs["published_before"]))
         return {"data": [shared_article]}
 
-    monkeypatch.setattr(agents, "get_stock_news", stock_news)
-    monkeypatch.setattr(agents, "get_industry_news", industry_news)
-    monkeypatch.setattr(agents, "sleep", lambda _seconds: None)
+    monkeypatch.setattr(news_sync, "get_stock_news", stock_news)
+    monkeypatch.setattr(news_sync, "get_industry_news", industry_news)
+    monkeypatch.setattr(news_sync, "sleep", lambda _seconds: None)
 
     sync_day = date(2026, 10, 4)
-    assert agents.run_daily_news_sync(sync_day) is True
-    assert agents.run_daily_news_sync(sync_day) is True
+    assert news_sync.run_daily_news_sync(sync_day) is True
+    assert news_sync.run_daily_news_sync(sync_day) is True
 
     with db_factory() as session:
         articles = session.query(NewsArticle).all()
@@ -130,14 +103,14 @@ def test_database_news_lock_rejects_a_second_owner(db_factory):
     first_session = db_factory()
     second_session = db_factory()
     try:
-        first_owner = agents._acquire_news_sync_lock(first_session, "news-lock-test")
-        second_owner = agents._acquire_news_sync_lock(second_session, "news-lock-test")
+        first_owner = news_sync._acquire_news_sync_lock(first_session, "news-lock-test")
+        second_owner = news_sync._acquire_news_sync_lock(second_session, "news-lock-test")
 
         assert first_owner is not None
         assert second_owner is None
 
-        agents._release_news_sync_lock(first_session, "news-lock-test", first_owner)
-        assert agents._acquire_news_sync_lock(second_session, "news-lock-test") is not None
+        news_sync._release_news_sync_lock(first_session, "news-lock-test", first_owner)
+        assert news_sync._acquire_news_sync_lock(second_session, "news-lock-test") is not None
     finally:
         first_session.close()
         second_session.close()
@@ -151,17 +124,17 @@ def test_daily_sync_writes_empty_stock_report_when_ticker_is_missing(db_factory,
         stock_id = stock.id
 
     monkeypatch.setattr(
-        agents,
+        news_sync,
         "get_stock_news",
         lambda **_kwargs: pytest.fail("news should not be queried without a ticker"),
     )
     monkeypatch.setattr(
-        agents,
+        news_sync,
         "get_industry_news",
         lambda **_kwargs: pytest.fail("industry should not be queried without an industry"),
     )
 
-    assert agents.run_daily_news_sync(date(2026, 10, 5)) is True
+    assert news_sync.run_daily_news_sync(date(2026, 10, 5)) is True
 
     with db_factory() as session:
         report = session.query(NewsReport).filter_by(
