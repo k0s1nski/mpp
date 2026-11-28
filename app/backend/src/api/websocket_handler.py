@@ -1,7 +1,7 @@
 import json
 from datetime import date
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends
+from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
 
 from api.crud import (
@@ -31,6 +31,7 @@ from database.init_db import get_session
 from models.stocks import MARKETAUX_INDUSTRIES, NewsArticle, NewsReport
 from agents import update_stocks_workflow
 from services.market_data import get_market_data_provider
+from services.mcp_remote import MCPToolRequestError
 from utils.logger import get_logger
 
 logger = get_logger("websocket_handler")
@@ -182,7 +183,12 @@ def search_stocks(query: str, db: Session = Depends(get_session)):
         return []
 
     service = get_market_data_provider()
-    return service.search_symbols(query)
+    try:
+        return service.search_symbols(query)
+    except Exception as error:
+        if isinstance(error, MCPToolRequestError):
+            raise HTTPException(status_code=502, detail=str(error)) from None
+        raise
 
 
 @router.post("/run-agent")

@@ -36,10 +36,6 @@ spec:
                   value: "3"
                 - name: HTTP_BACKOFF_SECONDS
                   value: "1"
-                - name: ALPHA_VANTAGE_REQUEST_INTERVAL_SECONDS
-                  value: "12"
-                - name: MARKETAUX_REQUEST_INTERVAL_SECONDS
-                  value: "1"
               resources:
                 requests:
                   cpu: 100m

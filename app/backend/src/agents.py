@@ -24,6 +24,7 @@ from models.stocks import (
 )
 from utils.logger import get_logger
 from services.market_data import get_market_data_provider
+from services.mcp_remote import MCPToolRequestError
 from utils.news import get_industry_news, get_stock_news
 
 logger = get_logger("agents")
@@ -126,7 +127,7 @@ def _article_values(article: Dict) -> Dict:
     raw_payload = json.dumps(article, sort_keys=True, default=str)
 
     return {
-        "provider": "marketaux",
+        "provider": "mcp",
         "provider_article_id": str(provider_id) if provider_id else None,
         "canonical_url": str(url).strip() if url else None,
         "content_hash": content_hash,
@@ -151,15 +152,15 @@ def _find_or_create_article(session, article: Dict):
     existing = None
     if values["provider_article_id"]:
         existing = session.query(NewsArticle).filter_by(
-            provider="marketaux", provider_article_id=values["provider_article_id"]
+            provider="mcp", provider_article_id=values["provider_article_id"]
         ).first()
     if existing is None and values["canonical_url"]:
         existing = session.query(NewsArticle).filter_by(
-            provider="marketaux", canonical_url=values["canonical_url"]
+            provider="mcp", canonical_url=values["canonical_url"]
         ).first()
     if existing is None:
         existing = session.query(NewsArticle).filter_by(
-            provider="marketaux", content_hash=values["content_hash"]
+            provider="mcp", content_hash=values["content_hash"]
         ).first()
     if existing:
         return existing, False, values["_identity"]
@@ -339,7 +340,7 @@ def _refresh_news_sync_lock(lock_key: str, owner_token: str, lease_seconds: int 
 def run_daily_news_sync(sync_date: date | None = None) -> bool:
     """Fetch daily stock and industry scopes once, guarded by a database lease."""
     sync_date = sync_date or date.today()
-    lock_key = f"marketaux-news:{sync_date.isoformat()}"
+    lock_key = f"mcp-news:{sync_date.isoformat()}"
     session = SessionLocal()
     owner_token = None
     run = None
@@ -422,8 +423,13 @@ def run_daily_news_sync(sync_date: date | None = None) -> bool:
                 )
                 scope_articles[("stock", str(stock["id"]))] = _normalize_news_payload(payload)
             except Exception as error:
-                fetch_errors.append(f"stock:{ticker}:{type(error).__name__}")
-                logger.error("Stock news retrieval failed for ticker=%s (%s)", ticker, type(error).__name__)
+                if isinstance(error, MCPToolRequestError):
+                    detail = str(error)[:450]
+                    fetch_errors.append(f"MCP_ROLE_FAILURE:{detail}")
+                    logger.error("Stock news retrieval failed: %s", detail)
+                else:
+                    fetch_errors.append(f"stock:{ticker}:{type(error).__name__}")
+                    logger.error("Stock news retrieval failed for ticker=%s (%s)", ticker, type(error).__name__)
 
         for industry in industries:
             if not _refresh_news_sync_lock(lock_key, owner_token):
@@ -438,8 +444,13 @@ def run_daily_news_sync(sync_date: date | None = None) -> bool:
                 )
                 scope_articles[("industry", industry)] = _normalize_news_payload(payload)
             except Exception as error:
-                fetch_errors.append(f"industry:{industry}:{type(error).__name__}")
-                logger.error("Industry news retrieval failed for industry=%s (%s)", industry, type(error).__name__)
+                if isinstance(error, MCPToolRequestError):
+                    detail = str(error)[:450]
+                    fetch_errors.append(f"MCP_ROLE_FAILURE:{detail}")
+                    logger.error("Industry news retrieval failed: %s", detail)
+                else:
+                    fetch_errors.append(f"industry:{industry}:{type(error).__name__}")
+                    logger.error("Industry news retrieval failed for industry=%s (%s)", industry, type(error).__name__)
 
         all_articles = [article for articles in scope_articles.values() for article in articles]
         persistence_result = _save_news_batch_to_db(

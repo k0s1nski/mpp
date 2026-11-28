@@ -2,10 +2,6 @@
 from typing import Any
 
 from config import (
-    AZURE_OPENAI_API_KEY,
-    AZURE_OPENAI_API_VERSION,
-    AZURE_OPENAI_DEPLOYMENT,
-    AZURE_OPENAI_ENDPOINT,
     LLM_PROVIDER,
     OLLAMA_BASE_URL,
     OLLAMA_MODEL,
@@ -14,7 +10,7 @@ from config import (
     USE_OLLAMA,
 )
 from runtime_settings import get_setting, has_setting
-from langchain_openai import AzureChatOpenAI, ChatOpenAI
+from langchain_openai import ChatOpenAI
 from langchain_ollama import ChatOllama
 
 
@@ -34,29 +30,8 @@ def get_llm_details() -> tuple[Any, str, str]:
             base_url=base_url,
             model=model_name,
         ), "ollama", model_name
-    if provider == "azure_openai":
-        azure_key = get_setting("AZURE_OPENAI_API_KEY", AZURE_OPENAI_API_KEY)
-        azure_endpoint = get_setting("AZURE_OPENAI_ENDPOINT", AZURE_OPENAI_ENDPOINT)
-        azure_deployment = get_setting("AZURE_OPENAI_DEPLOYMENT", AZURE_OPENAI_DEPLOYMENT)
-        missing = [
-            setting
-            for setting, value in (
-                ("AZURE_OPENAI_API_KEY", azure_key),
-                ("AZURE_OPENAI_ENDPOINT", azure_endpoint),
-                ("AZURE_OPENAI_DEPLOYMENT", azure_deployment),
-            )
-            if not value
-        ]
-        if missing:
-            raise RuntimeError(f"Missing Azure OpenAI settings: {', '.join(missing)}")
-        return AzureChatOpenAI(
-            api_key=azure_key,
-            azure_endpoint=azure_endpoint,
-            azure_deployment=azure_deployment,
-            api_version=get_setting("AZURE_OPENAI_API_VERSION", AZURE_OPENAI_API_VERSION),
-        ), "azure_openai", azure_deployment
     if provider != "openai":
-        raise RuntimeError("LLM_PROVIDER must be 'ollama', 'azure_openai', or 'openai'.")
+        raise RuntimeError("LLM_PROVIDER must be 'ollama' or 'openai'.")
     api_key = get_setting("OPENAI_API_KEY", OPENAI_API_KEY)
     model_name = get_setting("OPENAI_MODEL", OPENAI_MODEL)
     if not api_key:

@@ -4,6 +4,8 @@ from pathlib import Path
 import subprocess
 import sys
 
+from sqlalchemy.engine import make_url
+
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -97,3 +99,49 @@ def test_container_can_set_an_explicit_root_for_dotenv_and_sqlite(tmp_path):
 
     assert paths["root"] == str(container_root)
     assert paths["database_url"] == f"sqlite:///{container_root / 'src' / 'stocks.db'}"
+
+
+def test_secret_files_build_encoded_database_url_and_load_settings_secrets(tmp_path):
+    database_password_file = tmp_path / "postgres_password"
+    encryption_key_file = tmp_path / "settings_encryption_key"
+    openai_key_file = tmp_path / "openai_api_key"
+    database_password_file.write_text("p@ss:/word?%\n", encoding="utf-8")
+    encryption_key_file.write_text("encryption-key\n", encoding="utf-8")
+    openai_key_file.write_text("provider-key\n", encoding="utf-8")
+    environment = {
+        "PATH": os.environ.get("PATH", ""),
+        "PYTHONPATH": str(ROOT / "app" / "backend" / "src"),
+        "PYTHON_DOTENV_DISABLED": "true",
+        "TRADING_REPOSITORY_ROOT": str(tmp_path),
+        "DATABASE_HOST": "db",
+        "DATABASE_PORT": "5432",
+        "DATABASE_USER": "user@host",
+        "DATABASE_NAME": "trading",
+        "DATABASE_PASSWORD_FILE": str(database_password_file),
+        "SETTINGS_ENCRYPTION_KEY_FILE": str(encryption_key_file),
+        "OPENAI_API_KEY_FILE": str(openai_key_file),
+    }
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import json; from config import DATABASE_URL, SETTINGS_ENCRYPTION_KEY, OPENAI_API_KEY; "
+            "print(json.dumps({'database_url': DATABASE_URL, "
+            "'encryption_key': SETTINGS_ENCRYPTION_KEY, 'openai_key': OPENAI_API_KEY}))",
+        ],
+        cwd=tmp_path,
+        env=environment,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    values = json.loads(result.stdout)
+    database_url = make_url(values["database_url"])
+
+    assert database_url.username == "user@host"
+    assert database_url.password == "p@ss:/word?%"
+    assert database_url.host == "db"
+    assert database_url.database == "trading"
+    assert values["encryption_key"] == "encryption-key"
+    assert values["openai_key"] == "provider-key"

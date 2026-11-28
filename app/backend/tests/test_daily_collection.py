@@ -80,7 +80,7 @@ def test_collect_historical_stock_prices_upserts_provider_dates(monkeypatch):
     assert second_result["success"] is True
     assert len(rows) == 1
     assert rows[0].date == date(2026, 10, 2)
-    assert rows[0].provider == "alpha_vantage"
+    assert rows[0].provider == "mcp"
     assert rows[0].close == 11.5
     assert rows[0].ingested_at is not None
 

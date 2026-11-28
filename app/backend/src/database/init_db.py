@@ -4,11 +4,14 @@ import os
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import declarative_base, sessionmaker, Session
 
-from config import DATABASE_URL
+from config import DATABASE_URL, LLM_PROVIDER
 from database.configuration import _create_database_engine
 from database.configuration import (
+    delete_settings,
     initialize_configuration_database,
     load_all_settings,
+    seed_settings,
+    write_settings,
 )
 
 Base = declarative_base()
@@ -23,13 +26,14 @@ def init_database() -> None:
     global engine, ACTIVE_DATABASE_URL, ACTIVE_WEBSOCKET_HOST, ACTIVE_WEBSOCKET_PORT
     from config import WEBSOCKET_HOST, WEBSOCKET_PORT
 
-    if os.getenv("TRADING_PROCESS_ROLE") == "collector":
-        persisted_settings = {}
-        target_database_url = DATABASE_URL
-    else:
-        initialize_configuration_database()
-        persisted_settings = load_all_settings()
-        target_database_url = persisted_settings.get("DATABASE_URL", DATABASE_URL)
+    initialize_configuration_database()
+    if os.getenv("TRADING_PROCESS_ROLE") != "collector":
+        from api.settings import SETTING_DEFINITIONS
+        seed_settings(
+            {definition["key"]: definition["default"] for definition in SETTING_DEFINITIONS}
+        )
+    persisted_settings = load_all_settings()
+    target_database_url = persisted_settings.get("DATABASE_URL", DATABASE_URL)
     ACTIVE_WEBSOCKET_HOST = persisted_settings.get("WEBSOCKET_HOST", WEBSOCKET_HOST)
     ACTIVE_WEBSOCKET_PORT = persisted_settings.get("WEBSOCKET_PORT", WEBSOCKET_PORT)
     if not isinstance(target_database_url, str) or not target_database_url.strip():

@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import json
-import os
 
 from cryptography.fernet import Fernet
 
-from config import SETTINGS_ENCRYPTION_KEY
+from config import SETTINGS_ENCRYPTION_KEY, _read_secret
 from database.configuration import (
     ConfigurationSession,
     SECRET_SETTING_KEYS,
@@ -16,11 +15,14 @@ from database.configuration import (
 
 
 def rotate_key() -> None:
-    new_key = os.getenv("NEW_SETTINGS_ENCRYPTION_KEY")
+    new_key = _read_secret(
+        "NEW_SETTINGS_ENCRYPTION_KEY", "NEW_SETTINGS_ENCRYPTION_KEY_FILE"
+    )
     if not SETTINGS_ENCRYPTION_KEY or not new_key:
         raise RuntimeError(
             "Set SETTINGS_ENCRYPTION_KEY to the current key and "
-            "NEW_SETTINGS_ENCRYPTION_KEY to the replacement key."
+            "NEW_SETTINGS_ENCRYPTION_KEY or NEW_SETTINGS_ENCRYPTION_KEY_FILE "
+            "to the replacement key."
         )
     try:
         old_cipher = Fernet(SETTINGS_ENCRYPTION_KEY.encode("ascii"))

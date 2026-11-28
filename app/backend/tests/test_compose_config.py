@@ -22,20 +22,30 @@ def test_compose_uses_persistent_healthy_postgres_and_opt_in_collector():
     assert "postgres_data:/var/lib/postgresql/data" in database
     assert "pg_isready" in database
     assert "ports:" not in database
-    assert "POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?" in database
-    assert "POSTGRES_PASSWORD:-trading" not in compose
+    assert "POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password" in database
+    assert "- postgres_password" in database
     example = (ROOT / ".env.example").read_text()
-    assert re.search(r"(?m)^POSTGRES_PASSWORD=$", example)
-    assert "REQUIRED: set a unique, URI-safe password" in example
+    assert "POSTGRES_PASSWORD_FILE=./secrets/postgres_password" in example
 
     backend = _service_block(compose, "backend")
     assert "condition: service_healthy" in backend
-    assert "postgresql+psycopg://" in backend
+    assert "DATABASE_HOST: db" in backend
+    assert "DATABASE_USER: ${POSTGRES_USER:-trading}" in backend
+    assert "DATABASE_PASSWORD_FILE: /run/secrets/postgres_password" in backend
+    assert "SETTINGS_ENCRYPTION_KEY_FILE: /run/secrets/settings_encryption_key" in backend
+    assert "OPENAI_API_KEY:" not in backend
+    assert "ALPHA_VANTAGE_API_KEY:" not in backend
+    assert "MARKETAUX_API_TOKEN:" not in backend
+    assert "DATABASE_URL:" not in backend
     assert "127.0.0.1:8000:8000" in backend
 
     collector = _service_block(compose, "collector")
     assert 'profiles: ["collector"]' in collector
     assert "jobs.daily_collection" in collector
+    assert "DATABASE_PASSWORD_FILE: /run/secrets/postgres_password" in collector
+    assert "SETTINGS_ENCRYPTION_KEY_FILE: /run/secrets/settings_encryption_key" in collector
+    assert "- settings_encryption_key" in collector
+    assert "DATABASE_URL:" not in collector
 
 
 def test_compose_provider_environment_is_allowlisted():
@@ -43,32 +53,31 @@ def test_compose_provider_environment_is_allowlisted():
     assert "env_file:" not in compose
 
     required_provider_settings = (
-        "ALPHA_VANTAGE_API_KEY",
-        "MARKET_DATA_PROVIDER",
-        "OPENAI_API_KEY",
         "OPENAI_MODEL",
         "LLM_PROVIDER",
         "USE_OLLAMA",
         "OLLAMA_BASE_URL",
         "OLLAMA_MODEL",
-        "AZURE_OPENAI_API_KEY",
-        "AZURE_OPENAI_ENDPOINT",
-        "AZURE_OPENAI_DEPLOYMENT",
-        "AZURE_OPENAI_API_VERSION",
         "SUMMARY_PRICE_HISTORY_DAYS",
         "SUMMARY_NEWS_ARTICLES_PER_SCOPE",
-        "MARKETAUX_API_TOKEN",
-        "MARKETAUX_BASE_URL",
-        "NEWS_PROVIDER",
         "HTTP_MAX_ATTEMPTS",
         "HTTP_BACKOFF_SECONDS",
-        "ALPHA_VANTAGE_REQUEST_INTERVAL_SECONDS",
-        "MARKETAUX_REQUEST_INTERVAL_SECONDS",
     )
     for service_name in ("backend", "collector"):
         service = _service_block(compose, service_name)
         for setting in required_provider_settings:
             assert f"{setting}:" in service
+        assert "OPENAI_API_KEY_FILE:" in service
+        assert "SETTINGS_ENCRYPTION_KEY_FILE:" in service
+        assert "ALPHA_VANTAGE_API_KEY_FILE:" not in service
+        assert "MARKETAUX_API_TOKEN_FILE:" not in service
+
+
+def test_compose_backend_logs_use_container_writable_path():
+    compose = (ROOT / "compose.yaml").read_text()
+    backend = _service_block(compose, "backend")
+
+    assert "LOG_DIR: /tmp/trading-back-logs" in backend
 
 
 def test_frontend_proxies_http_api_and_websocket_to_backend():

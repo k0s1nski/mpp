@@ -8,6 +8,8 @@ from fastapi import FastAPI
 
 from agents import update_stocks_workflow
 from api.collection import router as collection_router
+from api.mcp_settings import router as mcp_settings_router
+from api.news import router as news_router
 from api.portfolio import router as portfolio_router
 from api.settings import router as settings_router
 from api.websocket_handler import router
@@ -22,6 +24,8 @@ app.include_router(router)
 app.include_router(portfolio_router)
 app.include_router(collection_router)
 app.include_router(settings_router)
+app.include_router(mcp_settings_router)
+app.include_router(news_router)
 
 
 @app.on_event("startup")

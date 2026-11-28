@@ -53,4 +53,5 @@ compose-logs:
 	$(COMPOSE) logs -f
 
 compose-collector:
+	# Uses the same Compose database and SETTINGS_ENCRYPTION_KEY_FILE as the API.
 	$(COMPOSE) --profile collector run --rm collector

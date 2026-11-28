@@ -14,9 +14,9 @@ from config import CONFIG_DATABASE_URL, SETTINGS_ENCRYPTION_KEY
 SECRET_SETTING_KEYS = {
     "DATABASE_URL",
     "OPENAI_API_KEY",
-    "AZURE_OPENAI_API_KEY",
     "ALPHA_VANTAGE_API_KEY",
     "MARKETAUX_API_TOKEN",
+    "MCP_SERVER_REGISTRY",
 }
 
 
@@ -125,6 +125,15 @@ def write_settings(values: dict[str, Any]) -> None:
                 row.value = json.loads(json.dumps(saved_value))
 
 
+def seed_settings(values: dict[str, Any]) -> None:
+    """Persist startup defaults once without replacing settings already managed by users."""
+    with ConfigurationSession.begin() as session:
+        for key, value in values.items():
+            if session.get(StoredSetting, key) is None:
+                saved_value = encrypt_setting(key, value)
+                session.add(StoredSetting(key=key, value=json.loads(json.dumps(saved_value))))
+
+
 def delete_settings(keys: set[str]) -> None:
     with ConfigurationSession.begin() as session:
         for key in keys:
@@ -141,5 +150,6 @@ __all__ = [
     "initialize_configuration_database",
     "load_all_settings",
     "read_setting",
+    "seed_settings",
     "write_settings",
 ]
