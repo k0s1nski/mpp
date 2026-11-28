@@ -38,6 +38,8 @@ for _name in list(os.environ):
 # Keep any accidental use of the default engine away from the real local database.
 _TEST_DATA_DIR = Path(tempfile.mkdtemp(prefix="trading-back-tests-"))
 os.environ["DATABASE_URL"] = f"sqlite:///{_TEST_DATA_DIR / 'stocks.db'}"
+# Tests deliberately trigger errors; keep them out of the real logs/ folder.
+os.environ["LOG_DIR"] = str(_TEST_DATA_DIR / "logs")
 
 
 import pytest  # noqa: E402  (environment must be sanitized before app imports)
