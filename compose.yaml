@@ -39,8 +39,6 @@ services:
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}
       SUMMARY_PRICE_HISTORY_DAYS: ${SUMMARY_PRICE_HISTORY_DAYS:-14}
       SUMMARY_NEWS_ARTICLES_PER_SCOPE: ${SUMMARY_NEWS_ARTICLES_PER_SCOPE:-5}
-      HTTP_MAX_ATTEMPTS: ${HTTP_MAX_ATTEMPTS:-3}
-      HTTP_BACKOFF_SECONDS: ${HTTP_BACKOFF_SECONDS:-1}
     secrets:
       - postgres_password
       - settings_encryption_key
@@ -88,8 +86,6 @@ services:
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}
       SUMMARY_PRICE_HISTORY_DAYS: ${SUMMARY_PRICE_HISTORY_DAYS:-14}
       SUMMARY_NEWS_ARTICLES_PER_SCOPE: ${SUMMARY_NEWS_ARTICLES_PER_SCOPE:-5}
-      HTTP_MAX_ATTEMPTS: ${HTTP_MAX_ATTEMPTS:-3}
-      HTTP_BACKOFF_SECONDS: ${HTTP_BACKOFF_SECONDS:-1}
     secrets:
       - postgres_password
       - settings_encryption_key

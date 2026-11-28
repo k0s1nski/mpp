@@ -16,8 +16,6 @@ from sqlalchemy.engine import make_url
 
 from config import (
     DATABASE_URL,
-    HTTP_BACKOFF_SECONDS,
-    HTTP_MAX_ATTEMPTS,
     LLM_PROVIDER,
     OLLAMA_BASE_URL,
     OLLAMA_MODEL,
@@ -47,8 +45,6 @@ SETTING_DEFINITIONS: tuple[dict[str, Any], ...] = (
     {"key": "OLLAMA_MODEL", "label": "Ollama model", "group": "Language model", "kind": "string", "default": OLLAMA_MODEL, "restart": False},
     {"key": "SUMMARY_PRICE_HISTORY_DAYS", "label": "Summary price-history days", "group": "Summaries", "kind": "integer", "default": SUMMARY_PRICE_HISTORY_DAYS, "restart": False, "minimum": 1},
     {"key": "SUMMARY_NEWS_ARTICLES_PER_SCOPE", "label": "Summary articles per scope", "group": "Summaries", "kind": "integer", "default": SUMMARY_NEWS_ARTICLES_PER_SCOPE, "restart": False, "minimum": 1},
-    {"key": "HTTP_MAX_ATTEMPTS", "label": "HTTP maximum attempts", "group": "Network", "kind": "integer", "default": HTTP_MAX_ATTEMPTS, "restart": False, "minimum": 1, "maximum": 10},
-    {"key": "HTTP_BACKOFF_SECONDS", "label": "HTTP retry backoff (seconds)", "group": "Network", "kind": "decimal", "default": HTTP_BACKOFF_SECONDS, "restart": False, "minimum": 0},
 )
 DEFINITIONS_BY_KEY = {item["key"]: item for item in SETTING_DEFINITIONS}
 

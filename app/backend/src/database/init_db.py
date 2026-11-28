@@ -32,6 +32,9 @@ RETIRED_SETTING_KEYS = frozenset({
     "AZURE_OPENAI_DEPLOYMENT",
     "AZURE_OPENAI_API_VERSION",
     "USE_OLLAMA",
+    # HTTP retry settings lost their only consumer with the direct provider clients.
+    "HTTP_MAX_ATTEMPTS",
+    "HTTP_BACKOFF_SECONDS",
 })
 
 

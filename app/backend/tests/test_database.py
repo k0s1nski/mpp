@@ -214,6 +214,7 @@ def test_retired_settings_are_purged_from_a_real_settings_database(monkeypatch):
         configuration.write_settings({
             "AZURE_OPENAI_API_KEY": "retired-secret",
             "USE_OLLAMA": True,
+            "HTTP_MAX_ATTEMPTS": 5,
             "OPENAI_MODEL": "kept-model",
         })
         app_engine = create_engine("sqlite:///:memory:")
@@ -225,6 +226,7 @@ def test_retired_settings_are_purged_from_a_real_settings_database(monkeypatch):
         stored = configuration.load_all_settings()
         assert "AZURE_OPENAI_API_KEY" not in stored
         assert "USE_OLLAMA" not in stored
+        assert "HTTP_MAX_ATTEMPTS" not in stored
         assert stored["OPENAI_MODEL"] == "kept-model"
         app_engine.dispose()
     finally:

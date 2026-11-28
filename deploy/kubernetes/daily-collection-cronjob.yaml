@@ -31,11 +31,6 @@ spec:
               envFrom:
                 - secretRef:
                     name: trading-back-collector-secrets
-              env:
-                - name: HTTP_MAX_ATTEMPTS
-                  value: "3"
-                - name: HTTP_BACKOFF_SECONDS
-                  value: "1"
               resources:
                 requests:
                   cpu: 100m
