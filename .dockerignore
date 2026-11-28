@@ -10,6 +10,9 @@
 **/.pytest_cache/
 app/frontend/node_modules/
 app/frontend/dist/
+app/frontend/test-results/
+app/frontend/playwright-report/
+app/frontend/screenshots/
 **/*.db
 **/*.sqlite
 **/*.sqlite3
