@@ -26,6 +26,10 @@ surface area.
   from the settings database during the next backend startup. Configure a
   supported OpenAI or Ollama provider instead.
 - Existing daily-summary records retain their historical provider metadata.
+- `USE_OLLAMA` is an environment-only fallback used to derive the default
+  `LLM_PROVIDER`. It is not a runtime setting: any persisted `USE_OLLAMA`
+  value is deleted on backend startup together with the Azure OpenAI keys,
+  and `LLM_PROVIDER` alone selects the active provider at runtime.
 - ADR 0006 remains the decision for summary generation and persistence, while
   this ADR supersedes its Azure OpenAI provider choice.
 

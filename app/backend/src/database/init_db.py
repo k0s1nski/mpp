@@ -8,6 +8,7 @@ from sqlalchemy.orm import declarative_base, sessionmaker, Session
 from config import DATABASE_URL
 from database.configuration import _create_database_engine
 from database.configuration import (
+    delete_settings,
     initialize_configuration_database,
     load_all_settings,
     seed_settings,
@@ -19,6 +20,15 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, futu
 ACTIVE_DATABASE_URL = DATABASE_URL
 ACTIVE_WEBSOCKET_HOST = None
 ACTIVE_WEBSOCKET_PORT = None
+# Settings no longer defined by the application (ADR 0013); removed from the
+# settings database on backend startup so stale credentials are not retained.
+RETIRED_SETTING_KEYS = frozenset({
+    "AZURE_OPENAI_API_KEY",
+    "AZURE_OPENAI_ENDPOINT",
+    "AZURE_OPENAI_DEPLOYMENT",
+    "AZURE_OPENAI_API_VERSION",
+    "USE_OLLAMA",
+})
 
 
 def _find_alembic_ini() -> Path:
@@ -64,6 +74,7 @@ def init_database() -> None:
     initialize_configuration_database()
     if os.getenv("TRADING_PROCESS_ROLE") != "collector":
         from api.settings import SETTING_DEFINITIONS
+        delete_settings(set(RETIRED_SETTING_KEYS))
         seed_settings(
             {definition["key"]: definition["default"] for definition in SETTING_DEFINITIONS}
         )
