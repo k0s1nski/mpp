@@ -10,7 +10,7 @@ from sqlalchemy.pool import StaticPool
 
 from api.portfolio import PositionCreate, PositionUpdate, router
 from database.init_db import get_session
-from models.stocks import Base, PurchaseLot, Stock, StockValue
+from models.stocks import Base, Stock, StockValue
 from services.portfolio import (
     create_purchase_lot,
     get_portfolio,

@@ -5,14 +5,12 @@ import os
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import declarative_base, sessionmaker, Session
 
-from config import DATABASE_URL, LLM_PROVIDER
+from config import DATABASE_URL
 from database.configuration import _create_database_engine
 from database.configuration import (
-    delete_settings,
     initialize_configuration_database,
     load_all_settings,
     seed_settings,
-    write_settings,
 )
 
 Base = declarative_base()

@@ -54,7 +54,6 @@ def test_init_database_adds_industries_to_existing_stocks_table(monkeypatch):
         ))
     monkeypatch.setattr(database, "engine", engine)
     monkeypatch.setattr(database, "initialize_configuration_database", lambda: None)
-    monkeypatch.setattr(database, "delete_settings", lambda _keys: None)
     monkeypatch.setattr(database, "seed_settings", lambda _settings: None)
     monkeypatch.setattr(database, "load_all_settings", lambda: {})
 

@@ -2,6 +2,7 @@ import pytest
 from datetime import date
 from sqlalchemy import create_engine
 from sqlalchemy.dialects import postgresql, sqlite
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.schema import CreateTable
 from sqlalchemy.orm import sessionmaker
 
@@ -166,7 +167,7 @@ def test_stock_identity_requires_unique_ticker_exchange_currency(test_db):
         company_name="Apple Inc."
     )
 
-    with pytest.raises(Exception):
+    with pytest.raises(IntegrityError):
         create_stock(
             db=test_db,
             name="Apple Inc.",

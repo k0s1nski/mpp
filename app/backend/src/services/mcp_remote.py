@@ -144,7 +144,7 @@ async def _public_addresses(hostname: str, port: int = 443) -> list[str]:
         except (OSError, TimeoutError):
             raise MCPConfigurationError("MCP endpoint DNS validation failed.") from None
         if len(results) > MAX_DNS_ADDRESSES:
-            raise MCPConfigurationError("MCP endpoint DNS validation failed.")
+            raise MCPConfigurationError("MCP endpoint DNS validation failed.") from None
         try:
             addresses = list(dict.fromkeys(str(result[4][0]).split("%", 1)[0] for result in results))
         except (IndexError, TypeError):
@@ -1092,7 +1092,7 @@ def read_registry() -> dict[str, Any]:
         }
     else:
         servers_by_id = {server["id"] for server in value["servers"]}
-        for role, entries in role_assignments.items():
+        for entries in role_assignments.values():
             if (
                 not isinstance(entries, list)
                 or len(entries) > MAX_ROLE_ASSIGNMENTS

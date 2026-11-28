@@ -29,6 +29,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytest>=9.0.3",
+    "ruff>=0.17.6",
 ]
 
 [tool.setuptools]
@@ -37,3 +38,16 @@ py-modules = ["agents", "config", "main", "runtime_settings"]
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["api*", "database*", "jobs*", "models*", "services*", "utils*"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+src = ["src"]
+extend-exclude = ["migrations/script.py.mako"]
+
+[tool.ruff.lint]
+# Correctness-focused: pyflakes, core pycodestyle errors, bugbear.
+select = ["E4", "E7", "E9", "F", "B"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Body", "fastapi.Depends", "fastapi.Query", "fastapi.Path"]

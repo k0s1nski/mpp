@@ -1225,7 +1225,7 @@ def test_auto_configure_excludes_disabled_servers_from_discovery_and_allowlist(
     mcp_settings_client, monkeypatch
 ):
     client, _, _ = mcp_settings_client
-    enabled = _add_enabled_server(client, "Enabled")
+    _add_enabled_server(client, "Enabled")
     disabled_response = client.post(
         "/api/settings/mcp",
         json={"name": "Disabled", "url": "https://mcp.example/mcp"},

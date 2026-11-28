@@ -8,7 +8,7 @@ HOST ?= 127.0.0.1
 PORT ?= 8000
 DEBUG_PORT ?= 5678
 
-.PHONY: run test build sync debug frontend-install frontend-build docker-build db-upgrade compose-up compose-down compose-logs compose-collector
+.PHONY: run test lint build sync debug frontend-install frontend-build docker-build db-upgrade compose-up compose-down compose-logs compose-collector
 
 run:
 	@echo "Starting Trading Back..."
@@ -17,6 +17,9 @@ run:
 test:
 	@echo "Running tests..."
 	PYTHONPATH=app/backend/src $(UV) run --project app/backend -- pytest -c app/backend/pytest.ini -q
+
+lint:
+	$(UV) run --project app/backend -- ruff check app/backend/src app/backend/tests app/backend/migrations
 
 build:
 	@echo "Building frontend and Python distribution..."

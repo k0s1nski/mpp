@@ -2,7 +2,7 @@ from sqlalchemy import Column, Integer, String, ForeignKey, Date, DateTime, Floa
 from sqlalchemy import CheckConstraint
 from sqlalchemy.orm import relationship
 from database.init_db import Base
-from pydantic import BaseModel, Field, HttpUrl
+from pydantic import BaseModel, Field
 import datetime
 
 MARKETAUX_INDUSTRIES = (
