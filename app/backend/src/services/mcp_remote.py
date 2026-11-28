@@ -777,6 +777,19 @@ def _message_text(content: Any) -> str:
     raise MCPRemoteError("The configured language model returned an invalid response.")
 
 
+_JSON_FENCE = re.compile(r"^```(?:json)?[ \t]*\n(?P<body>.*)\n```$", re.DOTALL | re.IGNORECASE)
+
+
+def _llm_json(text: str) -> Any:
+    """Parse the model's JSON answer, accepting one surrounding Markdown code fence.
+
+    Local models (e.g. gemma via Ollama) often wrap otherwise valid JSON in ```json fences.
+    """
+    stripped = text.strip()
+    fenced = _JSON_FENCE.match(stripped)
+    return json.loads(fenced.group("body") if fenced else stripped)
+
+
 def _output_instruction(role: str) -> str:
     if role == "market_history":
         return 'Return JSON only: {"currency":"USD","prices":[{"date":"YYYY-MM-DD","open":0,"high":0,"low":0,"close":0,"volume":0}]}.'
@@ -1026,7 +1039,7 @@ async def _invoke_role(role: str, arguments: dict[str, Any]) -> dict[str, Any]:
             timeout=ROLE_LLM_TIMEOUT_SECONDS,
         )
         try:
-            formatted = json.loads(_message_text(getattr(final_response, "content", None)))
+            formatted = _llm_json(_message_text(getattr(final_response, "content", None)))
         except (TypeError, ValueError):
             raise MCPRemoteError("The configured language model did not return valid application JSON.") from None
         if not isinstance(formatted, dict):

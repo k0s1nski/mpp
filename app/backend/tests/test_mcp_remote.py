@@ -1454,3 +1454,36 @@ def test_history_direct_path_skips_the_llm(protocol_mock, monkeypatch):
     monkeypatch.setattr(mcp_remote, "get_llm", lambda: pytest.fail("direct history must not use the LLM"))
     history = mcp_remote.MCPMarketDataProvider().get_historical_stock_data("ACME")
     assert history and all(set(row) == {"open", "high", "low", "close", "volume", "date"} for row in history.values())
+
+
+@pytest.mark.parametrize("answer", [
+    '{"articles":[]}',
+    '```json\n{"articles":[]}\n```',
+    '  ```JSON\n{"articles":[]}\n```  ',
+    '```\n{"articles":[]}\n```',
+])
+def test_llm_json_accepts_bare_or_fenced_json(answer):
+    assert mcp_remote._llm_json(answer) == {"articles": []}
+
+
+@pytest.mark.parametrize("answer", [
+    'Here you go: {"articles":[]}',
+    '```json\n{"articles":[]}\n``` and more text',
+    '```json\n{"articles":[]}',
+])
+def test_llm_json_still_rejects_prose_or_broken_fences(answer):
+    with pytest.raises(ValueError):
+        mcp_remote._llm_json(answer)
+
+
+def test_fenced_model_answer_is_accepted_end_to_end(protocol_mock, monkeypatch):
+    class FencedLLM(DeterministicRoleLLM):
+        async def ainvoke(self, messages):
+            response = await super().ainvoke(messages)
+            if isinstance(getattr(response, "content", None), str):
+                return SimpleNamespace(content=f"```json\n{response.content}\n```")
+            return response
+
+    monkeypatch.setattr(mcp_remote, "get_llm", FencedLLM)
+    result = mcp_remote.get_news("stock_news", "ACME", "2026-10-01", "2026-10-30", 5)
+    assert result["articles"][0]["title"] == "Public company update"
