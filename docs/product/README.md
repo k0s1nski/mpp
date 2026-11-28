@@ -69,11 +69,22 @@ The API is unauthenticated under the current local/trusted-boundary assumption.
 Do not expose it beyond that boundary without authentication and rate limits.
 
 If price collection or news synchronization fails, the later summary step is
-skipped. Market data is implemented only through Alpha Vantage, and news
-synchronization only through Marketaux. Summary generation supports Ollama,
-Azure OpenAI, and OpenAI. Summaries persist, but the React app has no summary
+skipped. Market data and stock/industry news use explicitly assigned remote
+MCP tools; general news is a separate stateless search API. Summary generation supports Ollama
+and OpenAI. Summaries persist, but the React app has no summary
 view or read route. Crawl and DuckDuckGo tools exist but are not wired into an
 active workflow.
+
+Settings also exposes a manually invoked, one-time MCP role auto-configuration
+API. It sends enabled-server tool names and descriptions to the already
+configured LLM provider for proposals; metadata may leave the deployment when
+using OpenAI, while Ollama's processing location depends on the operator's
+endpoint. At runtime, the configured LLM receives the role request and schemas
+for only the explicitly assigned enabled MCP tools, calls selected tools, and
+formats results into the existing provider output. MCP schemas are tool-calling
+metadata, not role-matching contracts. Credentials and unrelated discovered
+tools are not sent to the role LLM. The endpoint remains unauthenticated and is
+intended only for private/trusted-network deployments.
 
 ## Operational and verification limits
 
@@ -98,8 +109,11 @@ active workflow.
   production-ready or a backup arrangement.
 - Compose interpolates explicitly allowlisted settings from the host
   environment or root `.env` into the backend and collector configuration.
-  `.env` does not automatically enter containers; provider and LLM values are
-  passed only to the backend and collector through this explicit allowlist.
+  `.env` does not automatically enter containers. The collector shares the
+  durable settings database and encryption key with the backend; MCP bearer
+  tokens and API keys are entered in Settings and are not passed as provider
+  environment values. API keys configured for EODHD-compatible MCP servers are
+  sent as an `apikey` query parameter, which the provider may log.
 - The existing Kubernetes manifest remains a daily collector CronJob scheduled
   for 02:00 UTC. Its image is a placeholder and it expects an externally
   provisioned Secret. There is no web-service deployment in the provided
