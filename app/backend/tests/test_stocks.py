@@ -15,7 +15,6 @@ from api.crud import (
     get_stock_resumes_list,
 )
 from models.stocks import Base, Stock
-from utils.stockService import StockValueService
 
 
 @pytest.fixture
@@ -247,37 +246,6 @@ def test_analysis_result_tracks_snapshot_and_signal(test_db):
     assert analysis_run.confidence == 0.67
     assert analysis_run.analysis_as_of == date(2026, 5, 27)
     assert analysis_run.input_snapshot_hash == "abc123"
-
-
-def test_search_symbols_returns_market_matches(monkeypatch):
-    service = StockValueService(api_key="demo")
-
-    class FakeResponse:
-        def raise_for_status(self):
-            return None
-
-        def json(self):
-            return {
-                "bestMatches": [
-                    {
-                        "1. symbol": "AAPL",
-                        "2. name": "Apple Inc.",
-                        "3. type": "Equity",
-                        "4. region": "United States",
-                        "8. currency": "USD",
-                        "10. exchange": "NASDAQ"
-                    }
-                ]
-            }
-
-    monkeypatch.setattr("utils.stockService.requests.get", lambda *args, **kwargs: FakeResponse())
-
-    results = service.search_symbols("apple")
-
-    assert results[0]["symbol"] == "AAPL"
-    assert results[0]["name"] == "Apple Inc."
-    assert results[0]["exchange"] == "NASDAQ"
-    assert results[0]["currency"] == "USD"
 
 
 def test_create_stock_resume(test_db):

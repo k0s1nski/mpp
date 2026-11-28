@@ -1,4 +1,3 @@
-from langchain.tools import tool
 from typing import Any, List, Dict
 from datetime import date, datetime, timedelta, timezone
 from time import sleep
@@ -28,49 +27,6 @@ from services.mcp_remote import MCPToolRequestError
 from utils.news import get_industry_news, get_stock_news
 
 logger = get_logger("agents")
-
-# Tools
-@tool
-def get_stocks() -> str:
-    """Get list of all stocks from the database."""
-    logger.debug("Fetching all stocks from database...")
-    session = SessionLocal()
-    try:
-        stocks = session.query(Stock).all()
-        stock_list = [{"id": s.id, "name": s.name, "description": s.description} for s in stocks]
-        logger.debug(f"Found {len(stock_list)} stocks")
-        return json.dumps(stock_list)
-    finally:
-        session.close()
-
-def _parse_news_data(news_data: Any) -> List[Dict]:
-    """Parse news data from agent output into structured format."""
-    try:
-        if isinstance(news_data, str):
-            data = json.loads(news_data)
-            logger.debug(f"Parsed news data from string, type: {type(data)}, keys: {data.keys() if isinstance(data, dict) else 'N/A'}")
-        else:
-            data = news_data
-            logger.debug(f"News data is already a structured type: {type(data)}")
-        
-        # Handle if it's a dict with 'articles' key (from news API)
-        if isinstance(data, dict):
-            logger.debug(f"News data is a dict, checking for 'articles' key...")
-            if "articles" in data:
-                logger.debug(f"'articles' key found, number of articles: {len(data['articles'])}")
-                return data["articles"]
-            return [data] if data else []
-        
-        # Handle if it's already a list
-        if isinstance(data, list):
-            logger.debug(f"News data is a list, number of items: {len(data)}")
-            return data
-        logger.warning("News data is not in expected format (dict with 'articles' or list), returning empty list")
-        return []
-    except Exception as e:
-        logger.error(f"Error parsing news data: {str(e)}", exc_info=True)
-        return []
-
 
 def _normalize_news_payload(raw_news: Any) -> List[Dict]:
     """Return a list of article dictionaries for Marketaux-compatible payloads."""
