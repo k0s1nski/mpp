@@ -1,7 +1,28 @@
 from datetime import datetime, date
+from functools import wraps
+import re
+
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import NoResultFound
 from models.stocks import MARKETAUX_INDUSTRIES, Stock, StockValue, StockNews, StockResume, AnalysisRun
+
+
+def _transactional(function):
+    """Roll the session back if a write fails, so the session stays usable.
+
+    Covers commit failures and validation errors raised after some attributes
+    were already modified.
+    """
+
+    @wraps(function)
+    def wrapper(db: Session, *args, **kwargs):
+        try:
+            return function(db, *args, **kwargs)
+        except Exception:
+            db.rollback()
+            raise
+
+    return wrapper
 
 
 def _parse_date(date_value):
@@ -38,7 +59,6 @@ def _validate_country_code(country: str):
     if not isinstance(country, str):
         raise ValueError("country must be a 2-letter country code string")
     code = country.strip().upper()
-    import re
     if not re.match(r'^[A-Z]{2}$', code):
         raise ValueError("country must be a 2-letter ISO country code")
     return code
@@ -65,6 +85,7 @@ def _normalize_industries(industries):
     return normalized
 
 
+@_transactional
 def create_stock(
     db: Session,
     name: str,
@@ -102,20 +123,17 @@ def create_stock(
         country=country_code,
         industries=normalized_industries,
     )
-    try:
-        db.add(stock)
-        db.commit()
-        db.refresh(stock)
-        return stock
-    except Exception:
-        db.rollback()
-        raise
+    db.add(stock)
+    db.commit()
+    db.refresh(stock)
+    return stock
 
 
 def get_stock(db: Session, stock_id: int):
     return db.query(Stock).filter(Stock.id == stock_id).one_or_none()
 
 
+@_transactional
 def update_stock(
     db: Session,
     stock_id: int,
@@ -169,6 +187,7 @@ def update_stock(
     return stock
 
 
+@_transactional
 def delete_stock(db: Session, stock_id: int):
     stock = get_stock(db, stock_id)
     if stock is None:
@@ -178,6 +197,7 @@ def delete_stock(db: Session, stock_id: int):
     db.commit()
 
 
+@_transactional
 def create_stock_value(
     db: Session,
     stock_id: int,
@@ -207,20 +227,17 @@ def create_stock_value(
         source_revision=source_revision,
         quality_status=quality_status,
     )
-    try:
-        db.add(stock_value)
-        db.commit()
-        db.refresh(stock_value)
-        return stock_value
-    except Exception:
-        db.rollback()
-        raise
+    db.add(stock_value)
+    db.commit()
+    db.refresh(stock_value)
+    return stock_value
 
 
 def get_stock_value(db: Session, stock_value_id: int):
     return db.query(StockValue).filter(StockValue.id == stock_value_id).one_or_none()
 
 
+@_transactional
 def update_stock_value(
     db: Session,
     stock_value_id: int,
@@ -268,6 +285,7 @@ def update_stock_value(
     return stock_value
 
 
+@_transactional
 def delete_stock_value(db: Session, stock_value_id: int):
     stock_value = get_stock_value(db, stock_value_id)
     if stock_value is None:
@@ -277,6 +295,7 @@ def delete_stock_value(db: Session, stock_value_id: int):
     db.commit()
 
 
+@_transactional
 def create_stock_news(db: Session, stock_id: int, resume: str, date: str, title: str = None):
     stock_news = StockNews(stock_id=stock_id, resume=resume, date=_parse_date(date), title=title)
     db.add(stock_news)
@@ -289,6 +308,7 @@ def get_stock_news(db: Session, stock_news_id: int):
     return db.query(StockNews).filter(StockNews.id == stock_news_id).one_or_none()
 
 
+@_transactional
 def update_stock_news(db: Session, stock_news_id: int, resume: str = None, date: str = None, title: str = None):
     stock_news = get_stock_news(db, stock_news_id)
     if stock_news is None:
@@ -306,6 +326,7 @@ def update_stock_news(db: Session, stock_news_id: int, resume: str = None, date:
     return stock_news
 
 
+@_transactional
 def delete_stock_news(db: Session, stock_news_id: int):
     stock_news = get_stock_news(db, stock_news_id)
     if stock_news is None:
@@ -315,6 +336,7 @@ def delete_stock_news(db: Session, stock_news_id: int):
     db.commit()
 
 
+@_transactional
 def create_analysis_run(
     db: Session,
     stock_id: int,
@@ -354,6 +376,7 @@ def create_analysis_run(
     return analysis_run
 
 
+@_transactional
 def create_stock_resume(db: Session, stock_id: int, resume: str, date: str):
     stock_resume = StockResume(stock_id=stock_id, resume=resume, date=_parse_date(date))
     db.add(stock_resume)
@@ -366,6 +389,7 @@ def get_stock_resume(db: Session, stock_resume_id: int):
     return db.query(StockResume).filter(StockResume.id == stock_resume_id).one_or_none()
 
 
+@_transactional
 def update_stock_resume(db: Session, stock_resume_id: int, resume: str = None, date: str = None):
     stock_resume = get_stock_resume(db, stock_resume_id)
     if stock_resume is None:
@@ -381,6 +405,7 @@ def update_stock_resume(db: Session, stock_resume_id: int, resume: str = None, d
     return stock_resume
 
 
+@_transactional
 def delete_stock_resume(db: Session, stock_resume_id: int):
     stock_resume = get_stock_resume(db, stock_resume_id)
     if stock_resume is None:

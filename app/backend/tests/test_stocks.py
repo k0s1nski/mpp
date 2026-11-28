@@ -318,3 +318,23 @@ def test_get_stock_resumes(test_db):
     assert len(resumes) == 2
     assert resumes[0].resume == "First day summary"
     assert resumes[1].resume == "Second day summary"
+
+
+def test_failed_update_rolls_back_partial_changes():
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    from api.crud import create_stock, get_stock, update_stock
+    from database.init_db import Base
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    db = sessionmaker(bind=engine)()
+    stock = create_stock(db, name="Alpha", ticker="AAA", exchange="NYSE")
+
+    with pytest.raises(ValueError):
+        update_stock(db, stock.id, name="Renamed", country="not-a-country")
+
+    assert get_stock(db, stock.id).name == "Alpha"
+    db.close()
+    engine.dispose()
