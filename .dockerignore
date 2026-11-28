@@ -1,8 +1,8 @@
 # Keep secrets, local environments, and build output out of the build context.
-.env
-.env.*
+**/.env
+**/.env.*
 !.env.example
-secrets/
+**/secrets/
 .git/
 **/.venv/
 **/__pycache__/
@@ -10,6 +10,6 @@ secrets/
 **/.pytest_cache/
 app/frontend/node_modules/
 app/frontend/dist/
-*.db
-*.sqlite
-*.sqlite3
+**/*.db
+**/*.sqlite
+**/*.sqlite3
