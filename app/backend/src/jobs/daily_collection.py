@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
-import logging
 import os
 from datetime import date, datetime, timezone
 
 from sqlalchemy import func
+from sqlalchemy.exc import SQLAlchemyError
 
-from agents import run_daily_news_sync
-from database.init_db import SessionLocal, init_database
-from models.stocks import PurchaseLot, Stock, StockDailyPrice, StockValue
+from services.news_sync import run_daily_news_sync
+from database.init_db import SchemaNotCurrentError, SessionLocal, init_database
+from models.stocks import NewsSyncRun, PurchaseLot, Stock, StockDailyPrice, StockValue
 from services.daily_stock_summary import generate_daily_stock_summaries, summarize_stock
 from services.market_data import get_market_data_provider
+from services.mcp_remote import MCPToolRequestError
 from utils.logger import get_logger
 
 logger = get_logger("daily_collection")
@@ -38,13 +39,13 @@ def _save_price_history(
             record = session.query(StockValue).filter_by(
                 stock_id=stock_id,
                 date=price_date,
-                provider="alpha_vantage",
+                provider="mcp",
             ).first()
             if record is None:
                 record = StockValue(
                     stock_id=stock_id,
                     date=price_date,
-                    provider="alpha_vantage",
+                    provider="mcp",
                 )
                 session.add(record)
             record.open = price.open
@@ -98,6 +99,7 @@ def collect_historical_stock_prices(stock_id: int | None = None) -> dict[str, in
     service = get_market_data_provider()
     rows_saved = 0
     errors = 0
+    alternate_notices: list[str] = []
     for stock_id, ticker, currency, first_purchase_date in stocks:
         normalized_ticker = (ticker or "").strip().upper()
         if not normalized_ticker:
@@ -118,18 +120,26 @@ def collect_historical_stock_prices(stock_id: int | None = None) -> dict[str, in
             )
         except Exception as error:
             errors += 1
-            logger.error(
-                "Historical price collection failed for ticker=%s (%s)",
-                normalized_ticker,
-                type(error).__name__,
-            )
+            if isinstance(error, MCPToolRequestError):
+                detail = str(error)[:450]
+                alternate_notices.append(detail)
+                logger.error("Historical price collection failed: %s", detail)
+            else:
+                logger.error(
+                    "Historical price collection failed for ticker=%s (%s)",
+                    normalized_ticker,
+                    type(error).__name__,
+                )
 
-    return {
+    result = {
         "stocks_processed": len(stocks),
         "rows_saved": rows_saved,
         "errors": errors,
         "success": errors == 0,
     }
+    if alternate_notices:
+        result["alternate_notices"] = list(dict.fromkeys(alternate_notices))
+    return result
 
 
 def run_collection(stock_id: int | None = None) -> dict:
@@ -144,13 +154,33 @@ def run_collection(stock_id: int | None = None) -> dict:
     )
     news_succeeded = run_daily_news_sync(sync_date)
     if not price_result["success"] or not news_succeeded:
-        logger.error("Skipping summaries because daily market-data collection was incomplete")
+        alternate_notices: list[str] = []
+        if not news_succeeded:
+            session = SessionLocal()
+            try:
+                try:
+                    sync_run = session.query(NewsSyncRun).filter_by(sync_date=sync_date).one_or_none()
+                    if sync_run and sync_run.error_summary:
+                        alternate_notices = [
+                            item.removeprefix("MCP_ROLE_FAILURE:")
+                            for item in sync_run.error_summary.split("; ")
+                            if item.startswith("MCP_ROLE_FAILURE:")
+                        ]
+                except SQLAlchemyError:
+                    logger.warning("Unable to read news failure details for collection task")
+            finally:
+                session.close()
         error = (
             f"Price collection failed for {price_result['errors']} "
             f"of {price_result['stocks_processed']} stock(s)"
             if not price_result["success"]
             else "Daily news collection failed"
         )
+        if price_result.get("alternate_notices"):
+            error += "; " + " | ".join(price_result["alternate_notices"])
+        if alternate_notices:
+            error += "; " + " | ".join(alternate_notices)
+        logger.error("Skipping summaries because daily market-data collection was incomplete: %s", error)
         return {
             "success": False,
             "prices": price_result,
@@ -218,6 +248,10 @@ def main() -> int:
     os.environ["TRADING_PROCESS_ROLE"] = "collector"
     try:
         return 0 if run_daily_collection() else 1
+    except SchemaNotCurrentError as error:
+        # Safe to log in full: it names only revision IDs (ADR 0015).
+        logger.error("Daily collection job failed: %s", error)
+        return 1
     except Exception as error:
         logger.error("Daily collection job failed (%s)", type(error).__name__)
         return 1

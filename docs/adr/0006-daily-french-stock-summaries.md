@@ -1,7 +1,7 @@
 # ADR 0006: Generate and persist daily French stock summaries
 
 - Title: Generate and persist daily French stock summaries
-- Status: accepted
+- Status: superseded for LLM provider selection by ADR 0013; summary generation and persistence remain accepted
 - Date: 2026-10-04
 
 ## Context

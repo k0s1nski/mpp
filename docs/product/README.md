@@ -40,8 +40,9 @@ by the frontend container. Existing stock, value, news, resume, search,
 industry, reports, run-agent, and manual-collection endpoints remain available,
 as does `/api/ws`.
 
-Both `/api/run-agent` and `/run-agent` invoke `update_stocks_workflow`; neither
-is the LLM daily-summary workflow. Most compatibility API flows are not
+`POST /api/run-agent` (and the deprecated `POST /run-agent` alias) queues
+`update_stocks_workflow` in the background and returns a task ID to poll at
+`GET /api/run-agent/{task_id}`; it is not the LLM daily-summary workflow. Most compatibility API flows are not
 surfaced in the React portfolio; ticker search and manual collection are
 available there.
 
@@ -69,11 +70,21 @@ The API is unauthenticated under the current local/trusted-boundary assumption.
 Do not expose it beyond that boundary without authentication and rate limits.
 
 If price collection or news synchronization fails, the later summary step is
-skipped. Market data is implemented only through Alpha Vantage, and news
-synchronization only through Marketaux. Summary generation supports Ollama,
-Azure OpenAI, and OpenAI. Summaries persist, but the React app has no summary
-view or read route. Crawl and DuckDuckGo tools exist but are not wired into an
-active workflow.
+skipped. Market data and stock/industry news use explicitly assigned remote
+MCP tools; general news is a separate stateless search API. Summary generation supports Ollama
+and OpenAI. Summaries persist, but the React app has no summary
+view or read route.
+
+Settings also exposes a manually invoked, one-time MCP role auto-configuration
+API. It sends enabled-server tool names and descriptions to the already
+configured LLM provider for proposals; metadata may leave the deployment when
+using OpenAI, while Ollama's processing location depends on the operator's
+endpoint. At runtime, the configured LLM receives the role request and schemas
+for only the explicitly assigned enabled MCP tools, calls selected tools, and
+formats results into the existing provider output. MCP schemas are tool-calling
+metadata, not role-matching contracts. Credentials and unrelated discovered
+tools are not sent to the role LLM. The endpoint remains unauthenticated and is
+intended only for private/trusted-network deployments.
 
 ## Operational and verification limits
 
@@ -98,22 +109,28 @@ active workflow.
   production-ready or a backup arrangement.
 - Compose interpolates explicitly allowlisted settings from the host
   environment or root `.env` into the backend and collector configuration.
-  `.env` does not automatically enter containers; provider and LLM values are
-  passed only to the backend and collector through this explicit allowlist.
+  `.env` does not automatically enter containers. The collector shares the
+  durable settings database and encryption key with the backend; MCP bearer
+  tokens and API keys are entered in Settings and are not passed as provider
+  environment values. API keys configured for EODHD-compatible MCP servers are
+  sent as an `apikey` query parameter, which the provider may log.
 - The existing Kubernetes manifest remains a daily collector CronJob scheduled
   for 02:00 UTC. Its image is a placeholder and it expects an externally
   provisioned Secret. There is no web-service deployment in the provided
   Kubernetes configuration. `deploy/kubernetes/` is reserved for possible
   future Helm work, but there is currently no Helm chart.
-- SQLite is the default database. Initialization uses `create_all` plus a
-  special additive alteration. Alembic contains one purchase-lots base
-  migration, conditional on the `stocks` table; it is not a complete initial
-  schema migration. These existing migration semantics are unchanged and
-  should not be read as a general migration-safety or production-readiness
+- SQLite is the default database. The API applies Alembic migrations at
+  startup (ADR 0015): new databases are built from the models and stamped,
+  tracked databases are upgraded, and the collector only checks that the
+  schema is current. The two revisions (purchase lots, stock industries) are
+  conditional; this is not a general migration-safety or production-readiness
   guarantee.
-- There are twelve pytest modules under `app/backend/tests/`. There are no tests for WebSockets, the main
-  application entry point, frontend behavior, deployment manifests, or
-  migrations; frontend verification is a build only.
+- There are seventeen pytest modules under `app/backend/tests/`, plus a
+  `conftest.py` that isolates them from the local `.env`, secrets, and
+  database. `/api/ws`, the run-agent task API, application startup, and the
+  migration paths (on SQLite) are tested. There are no tests for frontend
+  behavior or deployment manifests, and PostgreSQL migrations are checked
+  manually only; frontend verification is a build only.
 
 These are implementation and deployment facts, not product commitments.
 

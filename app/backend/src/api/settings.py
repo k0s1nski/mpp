@@ -4,35 +4,19 @@ from __future__ import annotations
 
 import asyncio
 from ipaddress import ip_address
-import json
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlparse
 
-import requests
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException
+from starlette.requests import HTTPConnection
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
 
 from config import (
-    ALPHA_VANTAGE_API_KEY,
-    ALPHA_VANTAGE_REQUEST_INTERVAL_SECONDS,
-    ALPHA_VANTAGE_TIMEOUT_SECONDS,
-    AZURE_OPENAI_API_KEY,
-    AZURE_OPENAI_API_VERSION,
-    AZURE_OPENAI_DEPLOYMENT,
-    AZURE_OPENAI_ENDPOINT,
     DATABASE_URL,
-    HTTP_BACKOFF_SECONDS,
-    HTTP_MAX_ATTEMPTS,
     LLM_PROVIDER,
-    MARKETAUX_API_TOKEN,
-    MARKETAUX_BASE_URL,
-    MARKETAUX_REQUEST_INTERVAL_SECONDS,
-    MARKETAUX_TIMEOUT_SECONDS,
-    MARKET_DATA_PROVIDER,
-    NEWS_PROVIDER,
     OLLAMA_BASE_URL,
     OLLAMA_MODEL,
     OPENAI_API_KEY,
@@ -40,7 +24,6 @@ from config import (
     SUMMARY_NEWS_ARTICLES_PER_SCOPE,
     SUMMARY_PRICE_HISTORY_DAYS,
     SETTINGS_ENCRYPTION_KEY,
-    USE_OLLAMA,
     TRUSTED_SETTINGS_ORIGINS,
     WEBSOCKET_HOST,
     WEBSOCKET_PORT,
@@ -55,29 +38,13 @@ SETTING_DEFINITIONS: tuple[dict[str, Any], ...] = (
     {"key": "DATABASE_URL", "label": "Application database URL", "group": "Database", "kind": "secret", "default": DATABASE_URL, "restart": True, "description": "Pending application database target. It is not used until restart; CONFIG_DATABASE_URL must keep pointing to the durable settings database."},
     {"key": "WEBSOCKET_HOST", "label": "WebSocket host", "group": "Application", "kind": "string", "default": WEBSOCKET_HOST, "restart": True, "description": "Bind address used when starting the backend through its bundled entry point."},
     {"key": "WEBSOCKET_PORT", "label": "WebSocket port", "group": "Application", "kind": "integer", "default": WEBSOCKET_PORT, "restart": True, "minimum": 1, "maximum": 65535, "description": "Bind port used when starting the backend through its bundled entry point."},
-    {"key": "LLM_PROVIDER", "label": "LLM provider", "group": "Language model", "kind": "choice", "options": ["openai", "azure_openai", "ollama"], "default": LLM_PROVIDER, "restart": False},
+    {"key": "LLM_PROVIDER", "label": "LLM provider", "group": "Language model", "kind": "choice", "options": ["openai", "ollama"], "default": LLM_PROVIDER, "restart": False},
     {"key": "OPENAI_API_KEY", "label": "OpenAI API key", "group": "Language model", "kind": "secret", "default": OPENAI_API_KEY, "restart": False},
     {"key": "OPENAI_MODEL", "label": "OpenAI model", "group": "Language model", "kind": "string", "default": OPENAI_MODEL, "restart": False},
-    {"key": "USE_OLLAMA", "label": "Use Ollama (legacy selector)", "group": "Language model", "kind": "boolean", "default": USE_OLLAMA, "restart": False, "description": "Legacy environment compatibility setting. LLM_PROVIDER selects the active provider."},
     {"key": "OLLAMA_BASE_URL", "label": "Ollama base URL", "group": "Language model", "kind": "string", "default": OLLAMA_BASE_URL, "restart": False},
     {"key": "OLLAMA_MODEL", "label": "Ollama model", "group": "Language model", "kind": "string", "default": OLLAMA_MODEL, "restart": False},
-    {"key": "AZURE_OPENAI_API_KEY", "label": "Azure OpenAI API key", "group": "Language model", "kind": "secret", "default": AZURE_OPENAI_API_KEY, "restart": False},
-    {"key": "AZURE_OPENAI_ENDPOINT", "label": "Azure OpenAI endpoint", "group": "Language model", "kind": "string", "default": AZURE_OPENAI_ENDPOINT, "restart": False},
-    {"key": "AZURE_OPENAI_DEPLOYMENT", "label": "Azure OpenAI deployment", "group": "Language model", "kind": "string", "default": AZURE_OPENAI_DEPLOYMENT, "restart": False},
-    {"key": "AZURE_OPENAI_API_VERSION", "label": "Azure OpenAI API version", "group": "Language model", "kind": "string", "default": AZURE_OPENAI_API_VERSION, "restart": False},
-    {"key": "MARKET_DATA_PROVIDER", "label": "Market data provider", "group": "Market data", "kind": "choice", "options": ["alpha_vantage"], "default": MARKET_DATA_PROVIDER, "restart": False},
-    {"key": "ALPHA_VANTAGE_API_KEY", "label": "Alpha Vantage API key", "group": "Market data", "kind": "secret", "default": ALPHA_VANTAGE_API_KEY, "restart": False},
-    {"key": "ALPHA_VANTAGE_REQUEST_INTERVAL_SECONDS", "label": "Alpha Vantage request interval (seconds)", "group": "Market data", "kind": "decimal", "default": ALPHA_VANTAGE_REQUEST_INTERVAL_SECONDS, "restart": False, "minimum": 0},
-    {"key": "ALPHA_VANTAGE_TIMEOUT_SECONDS", "label": "Alpha Vantage request timeout (seconds)", "group": "Market data", "kind": "decimal", "default": ALPHA_VANTAGE_TIMEOUT_SECONDS, "restart": False, "minimum": 1, "maximum": 120},
-    {"key": "NEWS_PROVIDER", "label": "News provider", "group": "News", "kind": "choice", "options": ["marketaux"], "default": NEWS_PROVIDER, "restart": False},
-    {"key": "MARKETAUX_API_TOKEN", "label": "Marketaux API token", "group": "News", "kind": "secret", "default": MARKETAUX_API_TOKEN, "restart": False},
-    {"key": "MARKETAUX_BASE_URL", "label": "Marketaux base URL", "group": "News", "kind": "string", "default": MARKETAUX_BASE_URL, "restart": False},
-    {"key": "MARKETAUX_REQUEST_INTERVAL_SECONDS", "label": "Marketaux request interval (seconds)", "group": "News", "kind": "decimal", "default": MARKETAUX_REQUEST_INTERVAL_SECONDS, "restart": False, "minimum": 0},
-    {"key": "MARKETAUX_TIMEOUT_SECONDS", "label": "Marketaux request timeout (seconds)", "group": "News", "kind": "decimal", "default": MARKETAUX_TIMEOUT_SECONDS, "restart": False, "minimum": 1, "maximum": 120},
     {"key": "SUMMARY_PRICE_HISTORY_DAYS", "label": "Summary price-history days", "group": "Summaries", "kind": "integer", "default": SUMMARY_PRICE_HISTORY_DAYS, "restart": False, "minimum": 1},
     {"key": "SUMMARY_NEWS_ARTICLES_PER_SCOPE", "label": "Summary articles per scope", "group": "Summaries", "kind": "integer", "default": SUMMARY_NEWS_ARTICLES_PER_SCOPE, "restart": False, "minimum": 1},
-    {"key": "HTTP_MAX_ATTEMPTS", "label": "HTTP maximum attempts", "group": "Network", "kind": "integer", "default": HTTP_MAX_ATTEMPTS, "restart": False, "minimum": 1, "maximum": 10},
-    {"key": "HTTP_BACKOFF_SECONDS", "label": "HTTP retry backoff (seconds)", "group": "Network", "kind": "decimal", "default": HTTP_BACKOFF_SECONDS, "restart": False, "minimum": 0},
 )
 DEFINITIONS_BY_KEY = {item["key"]: item for item in SETTING_DEFINITIONS}
 
@@ -88,10 +55,14 @@ class SettingsUpdate(BaseModel):
 
 
 class TestRequest(BaseModel):
-    provider: Literal["database", "marketaux", "alpha_vantage", "llm"]
+    provider: Literal["database", "llm"]
 
 
-def require_same_origin(request: Request) -> None:
+def require_same_origin(request: HTTPConnection) -> None:
+    """Reject requests whose Origin is not in TRUSTED_SETTINGS_ORIGINS (not authentication).
+
+    Works for HTTP requests and WebSocket handshakes alike.
+    """
     host = request.headers.get("host")
     if not host or "/" in host or "@" in host:
         raise HTTPException(status_code=403, detail="Invalid request host.")
@@ -175,32 +146,11 @@ def _coerce_value(key: str, value: Any) -> Any:
             if not isinstance(value, str):
                 raise ValueError
             result = value.strip()
-            if not result and key != "AZURE_OPENAI_ENDPOINT":
+            if not result:
                 raise ValueError
         if key == "DATABASE_URL":
             parsed = urlparse(result)
             if parsed.scheme not in {"sqlite", "postgresql", "postgresql+psycopg"}:
-                raise ValueError
-        if key == "MARKETAUX_BASE_URL":
-            parsed = urlparse(result)
-            if (
-                parsed.scheme != "https"
-                or parsed.hostname != "api.marketaux.com"
-                or parsed.username
-                or parsed.password
-                or parsed.port not in {None, 443}
-            ):
-                raise ValueError
-        if key == "AZURE_OPENAI_ENDPOINT":
-            parsed = urlparse(result)
-            if (
-                parsed.scheme != "https"
-                or not parsed.hostname
-                or not parsed.hostname.endswith(".openai.azure.com")
-                or parsed.username
-                or parsed.password
-                or parsed.port not in {None, 443}
-            ):
                 raise ValueError
         if key == "OLLAMA_BASE_URL":
             parsed = urlparse(result)
@@ -337,55 +287,6 @@ def _test_connection(provider: str) -> tuple[bool, str]:
             finally:
                 test_engine.dispose()
             return True, "Configured application database connection succeeded."
-        if provider == "marketaux":
-            token = get_setting("MARKETAUX_API_TOKEN", MARKETAUX_API_TOKEN)
-            if not token:
-                return False, "Marketaux token is not configured."
-            base_url = get_setting("MARKETAUX_BASE_URL", MARKETAUX_BASE_URL)
-            parsed_url = urlparse(base_url)
-            if (
-                parsed_url.scheme != "https"
-                or parsed_url.hostname != "api.marketaux.com"
-                or parsed_url.username
-                or parsed_url.password
-                or parsed_url.port not in {None, 443}
-            ):
-                return False, "Marketaux endpoint is not approved."
-            response = requests.get(
-                f"{base_url.rstrip('/')}/news/all",
-                params={"api_token": token, "limit": 1},
-                timeout=(3, 7),
-                allow_redirects=False,
-                stream=True,
-            )
-            response.raise_for_status()
-            response.close()
-            return True, "Marketaux connection succeeded."
-        if provider == "alpha_vantage":
-            api_key = get_setting("ALPHA_VANTAGE_API_KEY", ALPHA_VANTAGE_API_KEY)
-            if not api_key:
-                return False, "Alpha Vantage API key is not configured."
-            response = requests.get(
-                "https://www.alphavantage.co/query",
-                params={"function": "GLOBAL_QUOTE", "symbol": "IBM", "apikey": api_key},
-                timeout=(3, 7),
-                allow_redirects=False,
-                stream=True,
-            )
-            response.raise_for_status()
-            content_length = response.headers.get("Content-Length")
-            if content_length and int(content_length) > 65536:
-                return False, "Alpha Vantage response exceeded the connection-test limit."
-            body_bytes = bytearray()
-            for chunk in response.iter_content(chunk_size=8192):
-                body_bytes.extend(chunk)
-                if len(body_bytes) > 65536:
-                    return False, "Alpha Vantage response exceeded the connection-test limit."
-            response.close()
-            body = json.loads(body_bytes)
-            if "Error Message" in body or "Note" in body:
-                return False, "Alpha Vantage rejected the request or rate limit was reached."
-            return True, "Alpha Vantage connection succeeded."
         from utils.llm import get_llm
 
         async def invoke_with_timeout():

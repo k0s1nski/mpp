@@ -2,6 +2,7 @@ import pytest
 from datetime import date
 from sqlalchemy import create_engine
 from sqlalchemy.dialects import postgresql, sqlite
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.schema import CreateTable
 from sqlalchemy.orm import sessionmaker
 
@@ -15,7 +16,6 @@ from api.crud import (
     get_stock_resumes_list,
 )
 from models.stocks import Base, Stock
-from utils.stockService import StockValueService
 
 
 @pytest.fixture
@@ -167,7 +167,7 @@ def test_stock_identity_requires_unique_ticker_exchange_currency(test_db):
         company_name="Apple Inc."
     )
 
-    with pytest.raises(Exception):
+    with pytest.raises(IntegrityError):
         create_stock(
             db=test_db,
             name="Apple Inc.",
@@ -249,37 +249,6 @@ def test_analysis_result_tracks_snapshot_and_signal(test_db):
     assert analysis_run.input_snapshot_hash == "abc123"
 
 
-def test_search_symbols_returns_market_matches(monkeypatch):
-    service = StockValueService(api_key="demo")
-
-    class FakeResponse:
-        def raise_for_status(self):
-            return None
-
-        def json(self):
-            return {
-                "bestMatches": [
-                    {
-                        "1. symbol": "AAPL",
-                        "2. name": "Apple Inc.",
-                        "3. type": "Equity",
-                        "4. region": "United States",
-                        "8. currency": "USD",
-                        "10. exchange": "NASDAQ"
-                    }
-                ]
-            }
-
-    monkeypatch.setattr("utils.stockService.requests.get", lambda *args, **kwargs: FakeResponse())
-
-    results = service.search_symbols("apple")
-
-    assert results[0]["symbol"] == "AAPL"
-    assert results[0]["name"] == "Apple Inc."
-    assert results[0]["exchange"] == "NASDAQ"
-    assert results[0]["currency"] == "USD"
-
-
 def test_create_stock_resume(test_db):
     stock = create_stock(db=test_db, name="NVDA")
     
@@ -318,3 +287,23 @@ def test_get_stock_resumes(test_db):
     assert len(resumes) == 2
     assert resumes[0].resume == "First day summary"
     assert resumes[1].resume == "Second day summary"
+
+
+def test_failed_update_rolls_back_partial_changes():
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    from api.crud import create_stock, get_stock, update_stock
+    from database.init_db import Base
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    db = sessionmaker(bind=engine)()
+    stock = create_stock(db, name="Alpha", ticker="AAA", exchange="NYSE")
+
+    with pytest.raises(ValueError):
+        update_stock(db, stock.id, name="Renamed", country="not-a-country")
+
+    assert get_stock(db, stock.id).name == "Alpha"
+    db.close()
+    engine.dispose()

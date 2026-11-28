@@ -1,10 +1,17 @@
+import inspect
 import json
 from datetime import date
+from typing import Any, Callable, Optional
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends
+from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel, ConfigDict, ValidationError, create_model
+from sqlalchemy.exc import NoResultFound
 from sqlalchemy.orm import Session
 
+from api.settings import require_same_origin
 from api.crud import (
+    CrudValidationError,
     create_stock,
     get_stock,
     update_stock,
@@ -27,15 +34,17 @@ from api.crud import (
     get_stock_resumes_list,
     model_to_dict,
 )
-from database.init_db import get_session
+from database.init_db import SessionLocal, get_session
 from models.stocks import MARKETAUX_INDUSTRIES, NewsArticle, NewsReport
-from agents import update_stocks_workflow
 from services.market_data import get_market_data_provider
+from services.mcp_remote import MCPToolRequestError
 from utils.logger import get_logger
 
 logger = get_logger("websocket_handler")
 
 router = APIRouter(prefix="/api", tags=["trading"])
+
+_GENERIC_ERROR = "The request failed. Check server logs for details."
 
 
 def _action_response(action: str, data=None, error: str = None):
@@ -47,59 +56,114 @@ def _action_response(action: str, data=None, error: str = None):
     }
 
 
+def _payload_model(function: Callable) -> type[BaseModel]:
+    """Build a strict payload model from a CRUD function signature (minus ``db``)."""
+    fields: dict[str, Any] = {}
+    parameters = list(inspect.signature(function).parameters.values())[1:]
+    for parameter in parameters:
+        annotation = Any if parameter.annotation is inspect.Parameter.empty else parameter.annotation
+        if parameter.default is inspect.Parameter.empty:
+            fields[parameter.name] = (annotation, ...)
+        else:
+            if parameter.default is None:
+                annotation = Optional[annotation]
+            fields[parameter.name] = (annotation, parameter.default)
+    return create_model(
+        f"{function.__name__}_payload",
+        __config__=ConfigDict(extra="forbid"),
+        **fields,
+    )
+
+
+class _Action:
+    def __init__(self, function: Callable, deleted_id_field: str | None = None):
+        self.function = function
+        self.payload_model = _payload_model(function)
+        self.deleted_id_field = deleted_id_field
+
+
+_ACTIONS: dict[str, _Action] = {
+    "create_stock": _Action(create_stock),
+    "read_stock": _Action(get_stock),
+    "update_stock": _Action(update_stock),
+    "delete_stock": _Action(delete_stock, "stock_id"),
+    "create_stock_value": _Action(create_stock_value),
+    "read_stock_value": _Action(get_stock_value),
+    "update_stock_value": _Action(update_stock_value),
+    "delete_stock_value": _Action(delete_stock_value, "stock_value_id"),
+    "create_stock_news": _Action(create_stock_news),
+    "read_stock_news": _Action(get_stock_news),
+    "update_stock_news": _Action(update_stock_news),
+    "delete_stock_news": _Action(delete_stock_news, "stock_news_id"),
+    "create_stock_resume": _Action(create_stock_resume),
+    "read_stock_resume": _Action(get_stock_resume),
+    "update_stock_resume": _Action(update_stock_resume),
+    "delete_stock_resume": _Action(delete_stock_resume, "stock_resume_id"),
+}
+
+
+def _validation_message(error: ValidationError) -> str:
+    # Field locations and messages only; never echo submitted values.
+    details = "; ".join(
+        f"{'.'.join(str(part) for part in item['loc']) or 'payload'}: {item['msg']}"
+        for item in error.errors(include_input=False, include_url=False)
+    )
+    return f"Invalid payload: {details}"
+
+
+def _handle_message(message: Any) -> dict:
+    """Validate and execute one WebSocket action. Runs in a worker thread."""
+    if not isinstance(message, dict):
+        return _action_response(None, error="Message must be a JSON object")
+    action_name = message.get("action")
+    action = _ACTIONS.get(action_name) if isinstance(action_name, str) else None
+    if action is None:
+        return _action_response(action_name, error="Unknown action")
+
+    payload = message.get("payload")
+    try:
+        arguments = action.payload_model.model_validate(payload if payload is not None else {})
+    except ValidationError as error:
+        return _action_response(action_name, error=_validation_message(error))
+
+    keyword_arguments = arguments.model_dump(exclude_unset=True)
+    try:
+        with SessionLocal() as db:
+            result = action.function(db, **keyword_arguments)
+            if action.deleted_id_field is not None:
+                data = {action.deleted_id_field: keyword_arguments.get(action.deleted_id_field)}
+            else:
+                data = model_to_dict(result)
+    except (NoResultFound, CrudValidationError) as error:
+        # CRUD lookups and validators raise these with safe, input-free messages.
+        return _action_response(action_name, error=str(error))
+    except Exception:
+        logger.exception("WebSocket action failed action=%s", action_name)
+        return _action_response(action_name, error=_GENERIC_ERROR)
+    return _action_response(action_name, data)
+
+
 @router.websocket("/ws")
-async def websocket_endpoint(websocket: WebSocket, db: Session = Depends(get_session)):
+async def websocket_endpoint(websocket: WebSocket):
+    # Browsers do not apply CORS to WebSockets: check the handshake Origin so a
+    # foreign page in the operator's browser cannot read or modify data.
+    try:
+        require_same_origin(websocket)
+    except HTTPException:
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
     await websocket.accept()
     try:
         while True:
-            message = await websocket.receive_json()
-            action = message.get("action")
-            payload = message.get("payload", {})
-
+            text = await websocket.receive_text()
             try:
-                if action == "create_stock":
-                    result = create_stock(db, **payload)
-                elif action == "read_stock":
-                    result = get_stock(db, payload.get("stock_id"))
-                elif action == "update_stock":
-                    result = update_stock(db, **payload)
-                elif action == "delete_stock":
-                    delete_stock(db, payload.get("stock_id"))
-                    result = {"stock_id": payload.get("stock_id")}
-                elif action == "create_stock_value":
-                    result = create_stock_value(db, **payload)
-                elif action == "read_stock_value":
-                    result = get_stock_value(db, payload.get("stock_value_id"))
-                elif action == "update_stock_value":
-                    result = update_stock_value(db, **payload)
-                elif action == "delete_stock_value":
-                    delete_stock_value(db, payload.get("stock_value_id"))
-                    result = {"stock_value_id": payload.get("stock_value_id")}
-                elif action == "create_stock_news":
-                    result = create_stock_news(db, **payload)
-                elif action == "read_stock_news":
-                    result = get_stock_news(db, payload.get("stock_news_id"))
-                elif action == "update_stock_news":
-                    result = update_stock_news(db, **payload)
-                elif action == "delete_stock_news":
-                    delete_stock_news(db, payload.get("stock_news_id"))
-                    result = {"stock_news_id": payload.get("stock_news_id")}
-                elif action == "create_stock_resume":
-                    result = create_stock_resume(db, **payload)
-                elif action == "read_stock_resume":
-                    result = get_stock_resume(db, payload.get("stock_resume_id"))
-                elif action == "update_stock_resume":
-                    result = update_stock_resume(db, **payload)
-                elif action == "delete_stock_resume":
-                    delete_stock_resume(db, payload.get("stock_resume_id"))
-                    result = {"stock_resume_id": payload.get("stock_resume_id")}
-                else:
-                    await websocket.send_json(_action_response(action, error="Unknown action"))
-                    continue
-
-                await websocket.send_json(_action_response(action, model_to_dict(result)))
-            except Exception as exc:
-                await websocket.send_json(_action_response(action, error=str(exc)))
+                message = json.loads(text)
+            except json.JSONDecodeError:
+                await websocket.send_json(_action_response(None, error="Message must be valid JSON"))
+                continue
+            # CRUD calls are synchronous; keep them off the event loop.
+            response = await run_in_threadpool(_handle_message, message)
+            await websocket.send_json(response)
     except WebSocketDisconnect:
         pass
 
@@ -182,34 +246,9 @@ def search_stocks(query: str, db: Session = Depends(get_session)):
         return []
 
     service = get_market_data_provider()
-    return service.search_symbols(query)
-
-
-@router.post("/run-agent")
-def run_agent_endpoint():
-    """Run the news gathering and summarization agent workflow."""
-    logger.info("=" * 50)
-    logger.info("AGENT WORKFLOW STARTED")
-    logger.info("=" * 50)
-    
     try:
-        logger.info("Initiating news gathering and summarization workflow...")
-        result = update_stocks_workflow()
-        logger.info("Agent workflow completed successfully")
-        logger.info(f"Result: {result}")
-        logger.info("=" * 50)
-        
-        return {
-            "status": "success",
-            "message": "Agent workflow completed successfully",
-            "data": result
-        }
-    except Exception as e:
-        logger.error(f"Error during agent workflow: {str(e)}", exc_info=True)
-        logger.error("=" * 50)
-        
-        return {
-            "status": "error",
-            "message": f"Error running agent: {str(e)}",
-            "data": None
-        }
+        return service.search_symbols(query)
+    except Exception as error:
+        if isinstance(error, MCPToolRequestError):
+            raise HTTPException(status_code=502, detail=str(error)) from None
+        raise

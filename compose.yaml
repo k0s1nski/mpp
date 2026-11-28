@@ -4,9 +4,11 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-trading}
       POSTGRES_USER: ${POSTGRES_USER:-trading}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env before starting Compose}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    secrets:
+      - postgres_password
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -19,32 +21,28 @@ services:
       context: .
       dockerfile: app/backend/Dockerfile
     environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-trading}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env before starting Compose}@db:5432/${POSTGRES_DB:-trading}
+      DATABASE_HOST: db
+      DATABASE_PORT: 5432
+      DATABASE_NAME: ${POSTGRES_DB:-trading}
+      DATABASE_USER: ${POSTGRES_USER:-trading}
+      DATABASE_PASSWORD_FILE: /run/secrets/postgres_password
+      SETTINGS_ENCRYPTION_KEY_FILE: /run/secrets/settings_encryption_key
       TRUSTED_SETTINGS_ORIGINS: ${TRUSTED_SETTINGS_ORIGINS:-http://127.0.0.1:8080,http://localhost:8080}
       WEBSOCKET_HOST: 0.0.0.0
       WEBSOCKET_PORT: 8000
-      LOG_DIR: ${LOG_DIR:-/tmp/trading-back-logs}
-      ALPHA_VANTAGE_API_KEY: ${ALPHA_VANTAGE_API_KEY-}
-      MARKET_DATA_PROVIDER: ${MARKET_DATA_PROVIDER:-alpha_vantage}
-      OPENAI_API_KEY: ${OPENAI_API_KEY-}
+      LOG_DIR: /tmp/trading-back-logs
+      OPENAI_API_KEY_FILE: /run/secrets/openai_api_key
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
       LLM_PROVIDER: ${LLM_PROVIDER:-openai}
       USE_OLLAMA: ${USE_OLLAMA:-false}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://localhost:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}
-      AZURE_OPENAI_API_KEY: ${AZURE_OPENAI_API_KEY-}
-      AZURE_OPENAI_ENDPOINT: ${AZURE_OPENAI_ENDPOINT-}
-      AZURE_OPENAI_DEPLOYMENT: ${AZURE_OPENAI_DEPLOYMENT-}
-      AZURE_OPENAI_API_VERSION: ${AZURE_OPENAI_API_VERSION:-2024-10-21}
       SUMMARY_PRICE_HISTORY_DAYS: ${SUMMARY_PRICE_HISTORY_DAYS:-14}
       SUMMARY_NEWS_ARTICLES_PER_SCOPE: ${SUMMARY_NEWS_ARTICLES_PER_SCOPE:-5}
-      MARKETAUX_API_TOKEN: ${MARKETAUX_API_TOKEN-}
-      MARKETAUX_BASE_URL: ${MARKETAUX_BASE_URL:-https://api.marketaux.com/v1}
-      NEWS_PROVIDER: ${NEWS_PROVIDER:-marketaux}
-      HTTP_MAX_ATTEMPTS: ${HTTP_MAX_ATTEMPTS:-3}
-      HTTP_BACKOFF_SECONDS: ${HTTP_BACKOFF_SECONDS:-1}
-      ALPHA_VANTAGE_REQUEST_INTERVAL_SECONDS: ${ALPHA_VANTAGE_REQUEST_INTERVAL_SECONDS:-12}
-      MARKETAUX_REQUEST_INTERVAL_SECONDS: ${MARKETAUX_REQUEST_INTERVAL_SECONDS:-1}
+    secrets:
+      - postgres_password
+      - settings_encryption_key
+      - openai_api_key
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -74,31 +72,35 @@ services:
     profiles: ["collector"]
     command: ["python", "-m", "jobs.daily_collection"]
     environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-trading}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env before starting Compose}@db:5432/${POSTGRES_DB:-trading}
-      ALPHA_VANTAGE_API_KEY: ${ALPHA_VANTAGE_API_KEY-}
-      MARKET_DATA_PROVIDER: ${MARKET_DATA_PROVIDER:-alpha_vantage}
-      OPENAI_API_KEY: ${OPENAI_API_KEY-}
+      DATABASE_HOST: db
+      DATABASE_PORT: 5432
+      DATABASE_NAME: ${POSTGRES_DB:-trading}
+      DATABASE_USER: ${POSTGRES_USER:-trading}
+      DATABASE_PASSWORD_FILE: /run/secrets/postgres_password
+      SETTINGS_ENCRYPTION_KEY_FILE: /run/secrets/settings_encryption_key
+      OPENAI_API_KEY_FILE: /run/secrets/openai_api_key
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
       LLM_PROVIDER: ${LLM_PROVIDER:-openai}
       USE_OLLAMA: ${USE_OLLAMA:-false}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://localhost:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}
-      AZURE_OPENAI_API_KEY: ${AZURE_OPENAI_API_KEY-}
-      AZURE_OPENAI_ENDPOINT: ${AZURE_OPENAI_ENDPOINT-}
-      AZURE_OPENAI_DEPLOYMENT: ${AZURE_OPENAI_DEPLOYMENT-}
-      AZURE_OPENAI_API_VERSION: ${AZURE_OPENAI_API_VERSION:-2024-10-21}
       SUMMARY_PRICE_HISTORY_DAYS: ${SUMMARY_PRICE_HISTORY_DAYS:-14}
       SUMMARY_NEWS_ARTICLES_PER_SCOPE: ${SUMMARY_NEWS_ARTICLES_PER_SCOPE:-5}
-      MARKETAUX_API_TOKEN: ${MARKETAUX_API_TOKEN-}
-      MARKETAUX_BASE_URL: ${MARKETAUX_BASE_URL:-https://api.marketaux.com/v1}
-      NEWS_PROVIDER: ${NEWS_PROVIDER:-marketaux}
-      HTTP_MAX_ATTEMPTS: ${HTTP_MAX_ATTEMPTS:-3}
-      HTTP_BACKOFF_SECONDS: ${HTTP_BACKOFF_SECONDS:-1}
-      ALPHA_VANTAGE_REQUEST_INTERVAL_SECONDS: ${ALPHA_VANTAGE_REQUEST_INTERVAL_SECONDS:-12}
-      MARKETAUX_REQUEST_INTERVAL_SECONDS: ${MARKETAUX_REQUEST_INTERVAL_SECONDS:-1}
+    secrets:
+      - postgres_password
+      - settings_encryption_key
+      - openai_api_key
     depends_on:
       db:
         condition: service_healthy
 
 volumes:
   postgres_data:
+
+secrets:
+  postgres_password:
+    file: ${POSTGRES_PASSWORD_FILE:-./secrets/postgres_password}
+  settings_encryption_key:
+    file: ${SETTINGS_ENCRYPTION_KEY_FILE:-./secrets/settings_encryption_key}
+  openai_api_key:
+    file: ${OPENAI_API_KEY_FILE:-./secrets/openai_api_key}

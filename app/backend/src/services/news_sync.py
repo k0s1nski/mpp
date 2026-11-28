@@ -1,4 +1,5 @@
-from langchain.tools import tool
+"""Daily stock and industry news synchronization with a database lease lock."""
+
 from typing import Any, List, Dict
 from datetime import date, datetime, timedelta, timezone
 from time import sleep
@@ -19,57 +20,12 @@ from models.stocks import (
     NewsSyncRun,
     Stock,
     StockNews,
-    StockValue,
-    StockDailyPrice,
 )
 from utils.logger import get_logger
-from services.market_data import get_market_data_provider
+from services.mcp_remote import MCPToolRequestError
 from utils.news import get_industry_news, get_stock_news
 
-logger = get_logger("agents")
-
-# Tools
-@tool
-def get_stocks() -> str:
-    """Get list of all stocks from the database."""
-    logger.debug("Fetching all stocks from database...")
-    session = SessionLocal()
-    try:
-        stocks = session.query(Stock).all()
-        stock_list = [{"id": s.id, "name": s.name, "description": s.description} for s in stocks]
-        logger.debug(f"Found {len(stock_list)} stocks")
-        return json.dumps(stock_list)
-    finally:
-        session.close()
-
-def _parse_news_data(news_data: Any) -> List[Dict]:
-    """Parse news data from agent output into structured format."""
-    try:
-        if isinstance(news_data, str):
-            data = json.loads(news_data)
-            logger.debug(f"Parsed news data from string, type: {type(data)}, keys: {data.keys() if isinstance(data, dict) else 'N/A'}")
-        else:
-            data = news_data
-            logger.debug(f"News data is already a structured type: {type(data)}")
-        
-        # Handle if it's a dict with 'articles' key (from news API)
-        if isinstance(data, dict):
-            logger.debug(f"News data is a dict, checking for 'articles' key...")
-            if "articles" in data:
-                logger.debug(f"'articles' key found, number of articles: {len(data['articles'])}")
-                return data["articles"]
-            return [data] if data else []
-        
-        # Handle if it's already a list
-        if isinstance(data, list):
-            logger.debug(f"News data is a list, number of items: {len(data)}")
-            return data
-        logger.warning("News data is not in expected format (dict with 'articles' or list), returning empty list")
-        return []
-    except Exception as e:
-        logger.error(f"Error parsing news data: {str(e)}", exc_info=True)
-        return []
-
+logger = get_logger("news_sync")
 
 def _normalize_news_payload(raw_news: Any) -> List[Dict]:
     """Return a list of article dictionaries for Marketaux-compatible payloads."""
@@ -126,7 +82,7 @@ def _article_values(article: Dict) -> Dict:
     raw_payload = json.dumps(article, sort_keys=True, default=str)
 
     return {
-        "provider": "marketaux",
+        "provider": "mcp",
         "provider_article_id": str(provider_id) if provider_id else None,
         "canonical_url": str(url).strip() if url else None,
         "content_hash": content_hash,
@@ -151,15 +107,15 @@ def _find_or_create_article(session, article: Dict):
     existing = None
     if values["provider_article_id"]:
         existing = session.query(NewsArticle).filter_by(
-            provider="marketaux", provider_article_id=values["provider_article_id"]
+            provider="mcp", provider_article_id=values["provider_article_id"]
         ).first()
     if existing is None and values["canonical_url"]:
         existing = session.query(NewsArticle).filter_by(
-            provider="marketaux", canonical_url=values["canonical_url"]
+            provider="mcp", canonical_url=values["canonical_url"]
         ).first()
     if existing is None:
         existing = session.query(NewsArticle).filter_by(
-            provider="marketaux", content_hash=values["content_hash"]
+            provider="mcp", content_hash=values["content_hash"]
         ).first()
     if existing:
         return existing, False, values["_identity"]
@@ -339,7 +295,7 @@ def _refresh_news_sync_lock(lock_key: str, owner_token: str, lease_seconds: int 
 def run_daily_news_sync(sync_date: date | None = None) -> bool:
     """Fetch daily stock and industry scopes once, guarded by a database lease."""
     sync_date = sync_date or date.today()
-    lock_key = f"marketaux-news:{sync_date.isoformat()}"
+    lock_key = f"mcp-news:{sync_date.isoformat()}"
     session = SessionLocal()
     owner_token = None
     run = None
@@ -422,8 +378,13 @@ def run_daily_news_sync(sync_date: date | None = None) -> bool:
                 )
                 scope_articles[("stock", str(stock["id"]))] = _normalize_news_payload(payload)
             except Exception as error:
-                fetch_errors.append(f"stock:{ticker}:{type(error).__name__}")
-                logger.error("Stock news retrieval failed for ticker=%s (%s)", ticker, type(error).__name__)
+                if isinstance(error, MCPToolRequestError):
+                    detail = str(error)[:450]
+                    fetch_errors.append(f"MCP_ROLE_FAILURE:{detail}")
+                    logger.error("Stock news retrieval failed: %s", detail)
+                else:
+                    fetch_errors.append(f"stock:{ticker}:{type(error).__name__}")
+                    logger.error("Stock news retrieval failed for ticker=%s (%s)", ticker, type(error).__name__)
 
         for industry in industries:
             if not _refresh_news_sync_lock(lock_key, owner_token):
@@ -438,8 +399,13 @@ def run_daily_news_sync(sync_date: date | None = None) -> bool:
                 )
                 scope_articles[("industry", industry)] = _normalize_news_payload(payload)
             except Exception as error:
-                fetch_errors.append(f"industry:{industry}:{type(error).__name__}")
-                logger.error("Industry news retrieval failed for industry=%s (%s)", industry, type(error).__name__)
+                if isinstance(error, MCPToolRequestError):
+                    detail = str(error)[:450]
+                    fetch_errors.append(f"MCP_ROLE_FAILURE:{detail}")
+                    logger.error("Industry news retrieval failed: %s", detail)
+                else:
+                    fetch_errors.append(f"industry:{industry}:{type(error).__name__}")
+                    logger.error("Industry news retrieval failed for industry=%s (%s)", industry, type(error).__name__)
 
         all_articles = [article for articles in scope_articles.values() for article in articles]
         persistence_result = _save_news_batch_to_db(
@@ -485,106 +451,3 @@ def run_daily_news_sync(sync_date: date | None = None) -> bool:
                 _release_news_sync_lock(lock_session, lock_key, owner_token)
             finally:
                 lock_session.close()
-
-
-def _save_stock_value_history(stock_id: int, value: StockDailyPrice | dict, record_date: date) -> dict:
-    """Save a stock value entry to history."""
-    session = SessionLocal()
-    try:
-        if isinstance(value, dict):
-            open_price = float(value["open"])
-            high_price = float(value["high"])
-            low_price = float(value["low"])
-            close_price = float(value["close"])
-            volume_value = int(value["volume"])
-        else:
-            open_price = value.open
-            high_price = value.high
-            low_price = value.low
-            close_price = value.close
-            volume_value = value.volume
-        # Avoid duplicate inserts for the same stock/date
-        existing = session.query(StockValue).filter_by(stock_id=stock_id, date=record_date).first()
-        if existing:
-            logger.debug(f"StockValue already exists for stock_id={stock_id} date={record_date}, skipping insert")
-            return {
-                "stock_value_id": existing.id,
-                "stock_id": stock_id,
-                "date": record_date.isoformat(),
-                "open": existing.open,
-                "high": existing.high,
-                "low": existing.low,
-                "close": existing.close,
-                "volume": existing.volume,
-                "skipped": True,
-            }
-
-        stock_value = StockValue(
-            stock_id=stock_id,
-            date=record_date,
-            open=open_price,
-            high=high_price,
-            low=low_price,
-            close=close_price,
-            volume=volume_value,
-        )
-        session.add(stock_value)
-        session.commit()
-        session.refresh(stock_value)
-        return {
-            "stock_value_id": stock_value.id,
-            "stock_id": stock_id,
-            "date": record_date.isoformat(),
-            "open": open_price,
-            "high": high_price,
-            "low": low_price,
-            "close": close_price,
-            "volume": volume_value,
-        }
-    except Exception as e:
-        session.rollback()
-        logger.error(f"Error saving stock value history for stock_id={stock_id}: {str(e)}", exc_info=True)
-        return {"error": str(e)}
-    finally:
-        session.close()
-
-
-def update_stocks_workflow():
-    """Synchronize daily stock/industry news and update stock prices."""
-    session = SessionLocal()
-    stock_service = get_market_data_provider()
-    try:
-        stocks = session.query(Stock).all()
-        stock_list = [{
-            "id": stock.id,
-            "name": stock.name,
-            "ticker": stock.ticker,
-            "country": stock.country,
-        } for stock in stocks]
-        if not stock_list:
-            logger.warning("No stocks found in database")
-            return False
-    except Exception:
-        logger.exception("Error fetching stocks for update workflow")
-        return False
-    finally:
-        session.close()
-
-    news_sync_succeeded = run_daily_news_sync()
-    for stock in stock_list:
-        symbol = (stock.get("ticker") or "").strip()
-        if not symbol:
-            logger.warning("No ticker configured for %s; skipping stock price fetch", stock["name"])
-            continue
-        try:
-            stock_price = stock_service.get_stock_price(symbol)
-            if stock_price is not None:
-                price_result = _save_stock_value_history(stock["id"], stock_price, date.today())
-                logger.info("Saved stock value history for %s: %s", stock["name"], price_result)
-            else:
-                logger.warning("No stock price returned for %s (%s)", stock["name"], symbol)
-        except Exception:
-            logger.exception("Error fetching or saving stock price for %s (%s)", stock["name"], symbol)
-
-    logger.info("Stock update workflow completed; news sync success=%s", news_sync_succeeded)
-    return news_sync_succeeded

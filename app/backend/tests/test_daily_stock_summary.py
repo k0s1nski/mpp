@@ -113,7 +113,7 @@ def test_summary_uses_daily_inputs_and_upserts_model_metadata(summary_db, monkey
             generated_inputs.append(messages[1].content)
             return type("Response", (), {"content": _valid_summary()})()
 
-    monkeypatch.setattr(summaries, "get_llm_details", lambda: (FakeModel(), "azure_openai", "gpt-test"))
+    monkeypatch.setattr(summaries, "get_llm_details", lambda: (FakeModel(), "openai", "gpt-test"))
 
     first = summaries.summarize_stock(stock_id, summary_date)
     second = summaries.summarize_stock(stock_id, summary_date)
@@ -124,7 +124,7 @@ def test_summary_uses_daily_inputs_and_upserts_model_metadata(summary_db, monkey
     assert len(records) == 1
     assert first.ticker == "EXM"
     assert second.summary_date == summary_date
-    assert second.llm_provider == "azure_openai"
+    assert second.llm_provider == "openai"
     assert second.llm_model == "gpt-test"
     assert second.price_history_days == 14
     assert second.industry_article_count == 1

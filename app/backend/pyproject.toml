@@ -12,29 +12,41 @@ dependencies = [
   "uvicorn[standard]>=0.23.0",
   "SQLAlchemy>=2.0.0",
   "psycopg[binary]>=3.2.0",
-  "python-dotenv>=1.0.0",
-  "langchain>=0.1.0",
+  "python-dotenv>=1.1.0",  # PYTHON_DOTENV_DISABLED (tests/conftest.py)
+  "langchain[mcp]>=1.4.0,<2.0.0",
   "langchain-openai>=0.1.0",
   "langchain-ollama>=0.1.0",
-  "langchain-community>=0.4.1",
-  "pydantic-extra-types>=2.11.1",
-  "pycountry>=26.2.16",
-  "requests>=2.26.0",
   "openai>=1.0.0",
   "pydantic>=2.0.0",
-  "jinja2>=3.0.0",
   "alembic>=1.20.1",
   "cryptography>=42.0.0",
+  "mcp>=2.3.0,<2.4.0",
+  "httpx2==2.16.0",
+  "httpcore2==2.16.0",
 ]
 
 [dependency-groups]
 dev = [
     "pytest>=9.0.3",
+    "ruff>=0.17.6",
 ]
 
 [tool.setuptools]
-py-modules = ["agents", "config", "main", "runtime_settings"]
+py-modules = ["config", "main", "runtime_settings"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["agent*", "api*", "database*", "jobs*", "models*", "services*", "utils*"]
+include = ["api*", "database*", "jobs*", "models*", "services*", "utils*"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+src = ["src"]
+extend-exclude = ["migrations/script.py.mako"]
+
+[tool.ruff.lint]
+# Correctness-focused: pyflakes, core pycodestyle errors, bugbear.
+select = ["E4", "E7", "E9", "F", "B"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Body", "fastapi.Depends", "fastapi.Query", "fastapi.Path"]

@@ -1,6 +1,7 @@
 .env
 .env.*
 !.env.example
+/secrets/
 *.db
 *.sqlite
 *.sqlite3
@@ -17,3 +18,4 @@ app/backend/.venv/
 app/frontend/node_modules/
 app/frontend/dist/
 *.tsbuildinfo
+secrets/

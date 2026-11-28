@@ -217,6 +217,13 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent) 4%, var(--panel));
 .settings-feedback { padding: 12px 15px; border-radius: 9px; font-size: 13px; }
 .settings-feedback.success { color: #b7f4d0; background: rgba(37, 162, 97, .15); }
 .settings-feedback.failure { color: #ffc2c2; background: rgba(220, 65, 65, .15); }
+.mcp-check-indicators { display: flex; flex-wrap: wrap; gap: 14px; padding-top: 12px; color: var(--muted); font-size: 12px; }
+.mcp-check-indicator { display: inline-flex; align-items: center; gap: 6px; }
+.mcp-status-dot { width: 9px; height: 9px; border-radius: 50%; background: #89909d; }
+.mcp-status-dot.ok { background: #31c477; }
+.mcp-status-dot.failed { background: #ed6262; }
+.mcp-status-dot.checking { background: #efb84c; animation: mcp-status-pulse 1s ease-in-out infinite alternate; }
+@keyframes mcp-status-pulse { to { opacity: .4; } }
 @media (max-width: 800px) {
   .settings-test-panel { align-items: flex-start; flex-direction: column; }
   .settings-grid { grid-template-columns: 1fr; }
