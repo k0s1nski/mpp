@@ -73,8 +73,7 @@ If price collection or news synchronization fails, the later summary step is
 skipped. Market data and stock/industry news use explicitly assigned remote
 MCP tools; general news is a separate stateless search API. Summary generation supports Ollama
 and OpenAI. Summaries persist, but the React app has no summary
-view or read route. Crawl and DuckDuckGo tools exist but are not wired into an
-active workflow.
+view or read route.
 
 Settings also exposes a manually invoked, one-time MCP role auto-configuration
 API. It sends enabled-server tool names and descriptions to the already
@@ -120,15 +119,18 @@ intended only for private/trusted-network deployments.
   provisioned Secret. There is no web-service deployment in the provided
   Kubernetes configuration. `deploy/kubernetes/` is reserved for possible
   future Helm work, but there is currently no Helm chart.
-- SQLite is the default database. Initialization uses `create_all` plus a
-  special additive alteration. Alembic contains one purchase-lots base
-  migration, conditional on the `stocks` table; it is not a complete initial
-  schema migration. These existing migration semantics are unchanged and
-  should not be read as a general migration-safety or production-readiness
+- SQLite is the default database. The API applies Alembic migrations at
+  startup (ADR 0015): new databases are built from the models and stamped,
+  tracked databases are upgraded, and the collector only checks that the
+  schema is current. The two revisions (purchase lots, stock industries) are
+  conditional; this is not a general migration-safety or production-readiness
   guarantee.
-- There are twelve pytest modules under `app/backend/tests/`. There are no tests for WebSockets, the main
-  application entry point, frontend behavior, deployment manifests, or
-  migrations; frontend verification is a build only.
+- There are seventeen pytest modules under `app/backend/tests/`, plus a
+  `conftest.py` that isolates them from the local `.env`, secrets, and
+  database. `/api/ws`, the run-agent task API, application startup, and the
+  migration paths (on SQLite) are tested. There are no tests for frontend
+  behavior or deployment manifests, and PostgreSQL migrations are checked
+  manually only; frontend verification is a build only.
 
 These are implementation and deployment facts, not product commitments.
 

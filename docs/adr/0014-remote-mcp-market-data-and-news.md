@@ -166,6 +166,11 @@ LLM provider.
   FastMCP protocol/session handling.
 - Existing Alpha Vantage/Marketaux data and settings remain in place. New
   execution writes provider identity `mcp`; existing records are not rewritten.
+- Follow-up (2026-11-28): the direct Alpha Vantage (`utils/stockService.py`)
+  and Marketaux (`utils/marketaux.py`) clients, their HTTP retry helper and
+  its retry/pacing settings, and an unused crawler were removed because no
+  workflow called them. Historical data and provider credential settings are
+  kept.
 - General-news results are not persisted.
 - Since there is no login, the web application and Settings API must remain
   behind the trusted/private network boundary. Origin validation is defense in

@@ -23,7 +23,7 @@ trading-back
 
 ## Application settings
 
-The portfolio UI includes a **Settings** page for application and provider configuration. Settings are persisted in the database; safe provider, model, retry, summary, and timeout changes are read live. `DATABASE_URL`, `WEBSOCKET_HOST`, and `WEBSOCKET_PORT` are pending-restart settings. The bundled `make run` and backend container entry points load their saved values before binding. Existing direct `uvicorn main:app` deployments must continue to provide their bind host and port through the server command/environment.
+The portfolio UI includes a **Settings** page for application and provider configuration. Settings are persisted in the database; safe provider, model, and summary changes are read live. `DATABASE_URL`, `WEBSOCKET_HOST`, and `WEBSOCKET_PORT` are pending-restart settings. The bundled `make run` and backend container entry points load their saved values before binding. Existing direct `uvicorn main:app` deployments must continue to provide their bind host and port through the server command/environment.
 
 The settings database is a bootstrap dependency:
 
@@ -43,13 +43,13 @@ touch secrets/openai_api_key
 chmod 600 secrets/*
 ```
 
-Add provider credentials to their corresponding files as needed, and keep the PostgreSQL password and encryption key non-empty. The backend entrypoint stages mounted files with app-user-only permissions before dropping root privileges; the application itself runs as the unprivileged `app` user. Restrict access to the source files and back up the encryption key separately from the database. A missing, changed, or damaged key causes startup to fail closed. To rotate the key, stop the backend, back up the settings database and old key, create a replacement key file, set `NEW_SETTINGS_ENCRYPTION_KEY_FILE` to its path, and run `python -m database.rotate_settings_key` from the backend source environment while the configured encryption-key file still contains the old key. After successful completion, replace the mounted encryption-key file with the replacement. Never put secret contents in source control or command output. File-backed Compose secrets keep contents out of container environment variables, but users with access to the Docker daemon or secret files can still access them; use a dedicated secrets manager for shared or production deployments.
+Relative `*_FILE` paths (such as `./secrets/...` in `.env`) are resolved against the repository root, matching Compose, so host-run commands work from any directory. Add provider credentials to their corresponding files as needed, and keep the PostgreSQL password and encryption key non-empty. The backend entrypoint stages mounted files with app-user-only permissions before dropping root privileges; the application itself runs as the unprivileged `app` user. Restrict access to the source files and back up the encryption key separately from the database. A missing, changed, or damaged key causes startup to fail closed. To rotate the key, stop the backend, back up the settings database and old key, create a replacement key file, set `NEW_SETTINGS_ENCRYPTION_KEY_FILE` to its path, and run `python -m database.rotate_settings_key` from the backend source environment while the configured encryption-key file still contains the old key. After successful completion, replace the mounted encryption-key file with the replacement. Never put secret contents in source control or command output. File-backed Compose secrets keep contents out of container environment variables, but users with access to the Docker daemon or secret files can still access them; use a dedicated secrets manager for shared or production deployments.
 
 The Compose PostgreSQL URL is built in the backend from separate host, database, and username values plus the mounted password file. SQLAlchemy encodes URL components, so passwords may contain reserved URI characters. PostgreSQL uses `POSTGRES_PASSWORD_FILE` only to initialize a new data volume; changing the password file later does not rotate credentials in an existing volume. Rotate the database role password explicitly before updating its file.
 
 Secret fields are never returned by the API; responses expose only whether a value is configured. Blank secret inputs preserve saved credentials. Use the explicit **Clear** action to remove a saved credential (an environment fallback may still be configured). Provider tests use saved values only, do not submit or persist draft credentials, and may make external network requests or consume API quota. Database/provider failures are returned as generic messages, not raw URLs or provider responses.
 
-This application intentionally has no login and must remain private/trusted-network-only. Settings mutation and test routes require an exact `Origin` listed in `TRUSTED_SETTINGS_ORIGINS` and a trusted request host; configure the allowed dashboard origin in the environment when using a non-default host or port. These checks are defense in depth, not authentication. Remote MCP endpoints must be public HTTPS on port 443; DNS answers are validated and pinned per connection, redirects and proxies are disabled, TLS verification is enabled, concurrency/request/response sizes and timeouts are bounded, and SDK loggers that might emit remote payloads are suppressed. Configure only MCP operators trusted with task-specific stock symbols and search terms; portfolio holdings, balances, and account data are never sent. The scheduled collector reads the same durable settings database and uses the same encryption key as the backend.
+This application intentionally has no login and must remain private/trusted-network-only. Settings mutation and test routes, the `POST /api/run-agent` and `POST /run-agent` routes, and the `/api/ws` WebSocket handshake require an exact `Origin` listed in `TRUSTED_SETTINGS_ORIGINS` and a trusted request host (the WebSocket is closed with code 1008 otherwise); configure the allowed dashboard origin in the environment when using a non-default host or port. These checks are defense in depth, not authentication. Remote MCP endpoints must be public HTTPS on port 443; DNS answers are validated and pinned per connection, redirects and proxies are disabled, TLS verification is enabled, concurrency/request/response sizes and timeouts are bounded, and SDK loggers that might emit remote payloads are suppressed. Configure only MCP operators trusted with task-specific stock symbols and search terms; portfolio holdings, balances, and account data are never sent. The scheduled collector reads the same durable settings database and uses the same encryption key as the backend.
 
 The Settings page exposes the application and provider runtime values supported by `config.py`, including database and bind settings, OpenAI/Ollama configuration, market/news provider settings, summary limits, retry policy, and timeouts. `CONFIG_DATABASE_URL`, `SETTINGS_ENCRYPTION_KEY`, and `TRUSTED_SETTINGS_ORIGINS` remain environment-managed bootstrap/security controls and are not editable in the page. LLM providers are OpenAI and Ollama.
 
@@ -80,7 +80,7 @@ HTTP/WebSocket contracts or move the root `src/stocks.db`.
    cp .env.example .env
    ```
 
-4. **Install locked backend dependencies** (Python 3.11+ and `uv`):
+4. **Install locked backend dependencies** (Python 3.11, pinned in `app/backend/.python-version` to match CI and the Docker image, and `uv`; `uv python install 3.11` provides it if missing):
    ```
 make sync
    ```
@@ -107,7 +107,7 @@ http://127.0.0.1:8000/api/health
 ws://127.0.0.1:8000/api/ws
 ```
 
-Make targets run Python commands with `uv --project app/backend`; `make db-upgrade` invokes the backend Alembic configuration. Migration behavior has not changed: the existing SQLAlchemy startup bootstrap and the limited Alembic history are not a general-purpose legacy-database migration guarantee. Review the migration and database state before applying it; do not infer that a migration is generally safe or production-ready.
+Make targets run Python commands with `uv --project app/backend`; the API applies database migrations at startup (ADR 0015): a database without application tables is created from the models and stamped at the latest revision, a database already tracked by Alembic is upgraded, and a legacy untracked database is created/upgraded once to start tracking. Only the API migrates; the scheduled collector checks that the schema is current and fails with a clear message otherwise, so start the API before the collector after an upgrade. `make db-upgrade` applies the same revisions manually to the `DATABASE_URL` saved in the settings database (falling back to the environment value) and fails if the settings database cannot be read. The Alembic history is short; it is not a general guarantee for arbitrary legacy databases, so back up before upgrading important data.
 
 ### Local Docker Compose
 
@@ -142,7 +142,8 @@ The Compose database is separate from the local SQLite databases. Compose passes
 
 ## Usage
 
-- Connect to the WebSocket server to perform CRUD operations on stocks, stock values, and stock news.
+- Connect to the WebSocket server (`/api/ws`, with a trusted `Origin` header) to perform CRUD operations on stocks, stock values, stock news, and resumes. Each message is `{"action": ..., "payload": {...}}`; payloads are validated against the action's parameters, so unknown or missing fields return `Invalid payload: <field>: <message>`. Error messages never echo submitted values; unexpected server errors return a generic message, with details in the server logs.
+- Start the stock update workflow with `POST /api/run-agent` (trusted `Origin` required). It returns HTTP 202 with a task ID; poll `GET /api/run-agent/{task_id}` for `queued`, `running`, `succeeded`, or `failed`. A second submission while one is active returns 409. `POST /run-agent` is a deprecated alias. **Breaking change (ADR 0016):** both POST routes previously ran synchronously and returned HTTP 200 with `status`/`message`/`data`.
 - Use the provided API methods to create, read, update, and delete records.
 - Create a position with `POST /api/positions`, supplying `ticker`, `buying_date`, `buying_price_per_share`, and exactly one of `quantity` or `invested_amount`. Multiple purchases of the same ticker are stored as separate lots.
 - Read grouped holdings and portfolio metrics from `GET /api/portfolio`; daily historical portfolio values are available from `GET /api/portfolio/performance`. Use `PATCH /api/positions/{lot_id}` and `DELETE /api/positions/{lot_id}` to maintain a purchase lot.
@@ -159,12 +160,13 @@ Use the Makefile to run the same checks and builds as GitHub Actions:
 
 ```sh
 make sync
+make lint
 make test
 make build
 make docker-build
 ```
 
-`make build` builds the Vite dashboard and the Python distribution. `make docker-build` builds the backend image from `app/backend/Dockerfile` using the repository root as context, tagged `trading-back:local`. GitHub Actions runs the build and backend tests on pull requests and pushes to `main` or `master`; it does not publish images or deploy the application.
+`make lint` runs ruff over the backend sources, tests, and migrations. `make build` builds the Vite dashboard and the Python distribution (it needs Node.js/npm). `make docker-build` builds the backend image from `app/backend/Dockerfile` using the repository root as context, tagged `trading-back:local`; the image installs exactly the dependencies locked in `app/backend/uv.lock` (`uv sync --frozen --no-dev`), and `.dockerignore` keeps `.env`, `secrets/`, virtual environments, and local databases out of the build context. GitHub Actions runs lint, the build, and backend tests on pull requests and pushes to `main` or `master`; it does not publish images or deploy the application.
 
 For the local Compose stack, `make compose-up` builds and starts the services,
 `make compose-logs` follows their logs, and `make compose-down` stops them while
@@ -190,7 +192,7 @@ The dashboard is a React/Vite application under `app/frontend/`; Nginx serves it
 
 ## Stock search configuration
 
-Market data and stock/industry news use remote Streamable HTTP MCP servers configured in **Settings → Remote MCP providers**. The client uses LangChain's built-in `langchain[mcp]` adapter with FastMCP and MCP SDK 2.x. Enter a public HTTPS endpoint, then optionally configure a bearer token or API key. The API key is sent as the `apikey` query parameter for EODHD-compatible endpoints; keep it out of the endpoint URL. Blank preserves a saved key; use **Clear saved API key** to remove it. Query-string credentials may be logged by the remote provider. Discover available tools, then explicitly assign tools to historical prices, symbol search, stock news, industry news, or general-news search. Assignments are checked against fixed input/output schema contracts and remote results are validated before use. Unassigned tools are never called. Existing `MARKET_DATA_PROVIDER`, `ALPHA_VANTAGE_*`, `NEWS_PROVIDER`, and `MARKETAUX_*` configuration and historical records remain compatible as stored data, but do not select providers for the new execution path.
+Market data and stock/industry news use remote Streamable HTTP MCP servers configured in **Settings → Remote MCP providers**. The client uses LangChain's built-in `langchain[mcp]` adapter with FastMCP and MCP SDK 2.x. Enter a public HTTPS endpoint, then optionally configure a bearer token or API key. The API key is sent as the `apikey` query parameter for EODHD-compatible endpoints; keep it out of the endpoint URL. Blank preserves a saved key; use **Clear saved API key** to remove it. Query-string credentials may be logged by the remote provider. Discover available tools, then explicitly assign tools to historical prices, symbol search, stock news, industry news, or general-news search. Assignments are checked against fixed input/output schema contracts and remote results are validated before use. Unassigned tools are never called. Existing `MARKET_DATA_PROVIDER`, `ALPHA_VANTAGE_API_KEY`, `NEWS_PROVIDER`, and `MARKETAUX_API_TOKEN`/`MARKETAUX_BASE_URL` configuration and historical records remain compatible as stored data, but do not select providers for the new execution path. The direct Alpha Vantage and Marketaux clients, and their HTTP retry/pacing settings (`HTTP_MAX_ATTEMPTS`, `HTTP_BACKOFF_SECONDS`, `*_REQUEST_INTERVAL_SECONDS`, `*_TIMEOUT_SECONDS`), were removed; those environment variables are now ignored.
 
 ## News provider configuration
 
@@ -206,7 +208,7 @@ Split news reports are available from `GET /api/news/reports/{report_date}` usin
 
 The standalone job `python -m jobs.daily_collection` collects daily OHLCV history for active stocks that have purchase lots, starting at each stock's earliest purchase date. It runs the assigned MCP stock and industry news tools and generates French summaries after both data collectors succeed. Price rows retain the provider's trading date and are upserted by stock, date, and provider; news sync is guarded and idempotent by UTC date. The job exits non-zero if collection or summary generation fails.
 
-The initial portfolio migration is `20261031_0001` under `app/backend/migrations/versions/`. The application still uses SQLAlchemy metadata creation to bootstrap existing tables at startup; Alembic contains the portfolio migration history. Run `make db-upgrade` to invoke the configured Alembic upgrade. The revision has conditional handling for a startup-created `purchase_lots` table and a database without a `stocks` table; these are revision-specific semantics, not a general migration-safety or production-readiness guarantee.
+Revisions live under `app/backend/migrations/versions/`: `20261031_0001` (purchase lots) and `20261128_0002` (`stocks.industries`, replacing the former ad-hoc startup `ALTER TABLE`). Both are conditional, so the one-time transition of legacy untracked databases is safe. New schema changes must ship as Alembic revisions; see "Local development" above and ADR 0015 for how startup applies them.
 
 MCP calls use short connection/read/write timeouts, a single bounded response, and no retry behavior. The assigned remote service controls its own quotas and availability; monitor failed collection jobs and provider usage.
 
