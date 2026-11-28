@@ -140,6 +140,10 @@ class ProtocolMock:
             yield adapter
 
 
+async def _no_direct_path(_role, _arguments):
+    return None
+
+
 class DeterministicRoleLLM:
     """Deterministic chat-model stub that exercises tool planning and formatting."""
 
@@ -271,7 +275,9 @@ def test_each_role_uses_assigned_tool_and_llm_shapes_provider_result(protocol_mo
     assert stock_articles["articles"][0]["title"] == "Public company update"
     assert industry_articles["articles"][0]["title"] == "Public company update"
     assert articles["articles"][0]["title"] == "Public company update"
-    assert llm.bound_names == [["assigned_tool_0"]] * 5
+    # market_history and market_search are answered directly from the tool rows (no LLM);
+    # the three news roles use the LLM.
+    assert llm.bound_names == [["assigned_tool_0"]] * 3
     assert protocol_mock.calls == [
         ("prices", {"symbol": "ACME"}),
         ("symbols", {"query": "Acme", "limit": 3}),
@@ -339,6 +345,8 @@ def test_llm_cannot_call_discovered_but_unassigned_tools(protocol_mock, monkeypa
         },
     }
     monkeypatch.setattr(mcp_remote, "get_setting", lambda _key, _default=None: registry)
+    # Exercise the LLM-mediated path (the direct path never lets the LLM pick a tool).
+    monkeypatch.setattr(mcp_remote, "_direct_role", _no_direct_path)
 
     class UnassignedToolLLM:
         bound_names = []
@@ -1344,3 +1352,105 @@ def test_auto_configure_rejects_cross_origin_invocation(mcp_settings_client):
     )
 
     assert response.status_code == 403
+
+
+EODHD_SEARCH_ROWS = [
+    {"Code": "AIRBUS80", "Exchange": "BK", "Name": "Airbus SE", "Type": "Common Stock", "Country": "Thailand", "Currency": "THB", "ISIN": None, "isPrimary": False},
+    {"Code": "AIR", "Exchange": "XETRA", "Name": "Airbus SE", "Type": "Common Stock", "Country": "Germany", "Currency": "EUR", "ISIN": "NL0000235190", "isPrimary": False},
+    {"Code": "AIR", "Exchange": "PA", "Name": "Airbus Group SE", "Type": "Common Stock", "Country": "France", "Currency": "EUR", "ISIN": "NL0000235190", "isPrimary": True},
+    {"Code": "AIR", "Exchange": "PA", "Name": "Duplicate listing", "Type": "Common Stock", "Country": "France", "Currency": "EUR", "isPrimary": False},
+    {"Code": "bad symbol!", "Exchange": "US", "Name": "Rejected", "Currency": "USD"},
+    {"Code": "EADSY", "Exchange": "US", "Name": "x" * 500, "Type": "Common Stock", "Country": "USA", "Currency": "USD"},
+]
+
+
+def test_direct_search_maps_eodhd_rows_without_the_llm():
+    # EODHD returns the rows as a JSON string inside structured content.
+    wrapped = {"result": json.dumps(EODHD_SEARCH_ROWS)}
+    rows = mcp_remote._result_rows(wrapped)
+
+    matches = mcp_remote._direct_search_matches(rows, limit=10)
+
+    assert [match["symbol"] for match in matches] == ["AIR.PA", "AIRBUS80.BK", "AIR.XETRA", "EADSY.US"]
+    assert matches[0] == {
+        "symbol": "AIR.PA", "name": "Airbus Group SE", "type": "Common Stock",
+        "region": "France", "exchange": "PA", "currency": "EUR",
+    }
+    assert len(matches[3]["name"]) == 200  # truncated, not rejected
+    assert len(mcp_remote._direct_search_matches(rows, limit=2)) == 2
+
+
+def test_direct_search_arguments_follow_the_tool_schema():
+    schema = {"properties": {"query": {}, "limit": {}, "exchange": {}}, "required": ["query"]}
+    assert mcp_remote._direct_search_arguments(schema, "airbus", 10) == {"query": "airbus", "limit": 10}
+    assert mcp_remote._direct_search_arguments({"properties": {"q": {}}}, "air", 5) == {"q": "air"}
+    # Required inputs we cannot supply, or no query parameter: use the LLM path instead.
+    assert mcp_remote._direct_search_arguments({"properties": {"query": {}, "market": {}}, "required": ["query", "market"]}, "a", 5) is None
+    assert mcp_remote._direct_search_arguments({"properties": {"ticker": {}}}, "a", 5) is None
+
+
+def test_result_rows_finds_nested_lists_and_rejects_unusable_results():
+    assert mcp_remote._result_rows({"matches": [{"symbol": "ACME"}]}) == [{"symbol": "ACME"}]
+    assert mcp_remote._result_rows({"content": ['{"data": [{"Code": "X"}]}']}) == [{"Code": "X"}]
+    assert mcp_remote._result_rows({"result": "[]"}) == []
+    assert mcp_remote._result_rows({"content": ["no data available"]}) is None
+
+
+def test_symbol_search_falls_back_to_the_llm_when_direct_search_does_not_fit(protocol_mock, monkeypatch):
+    llm = DeterministicRoleLLM()
+    monkeypatch.setattr(mcp_remote, "get_llm", lambda: llm)
+    monkeypatch.setattr(mcp_remote, "_direct_search_arguments", lambda *_args: None)
+
+    matches = mcp_remote.MCPMarketDataProvider().search_symbols("Acme", limit=3)
+
+    assert matches[0]["symbol"] == "ACME"
+    assert llm.bound_names == [["assigned_tool_0"]]
+
+
+def test_symbol_search_direct_path_skips_the_llm(protocol_mock, monkeypatch):
+    monkeypatch.setattr(mcp_remote, "get_llm", lambda: pytest.fail("direct search must not use the LLM"))
+
+    matches = mcp_remote.MCPMarketDataProvider().search_symbols("Acme", limit=3)
+
+    assert matches[0]["symbol"] == "ACME"
+    assert ("symbols", {"query": "Acme", "limit": 3}) in protocol_mock.calls
+
+
+def test_direct_history_maps_eodhd_rows():
+    rows = mcp_remote._result_rows({"result": json.dumps([
+        {"date": "2026-11-26", "open": 170.1, "high": 173, "low": 169.5, "close": 172.4, "adjusted_close": 172.4, "volume": 1200000},
+        {"date": "2026-11-27", "open": 172.4, "high": 175, "low": 171, "close": 174.2, "adjusted_close": 174.2, "volume": 980000.0},
+    ])})
+    history = mcp_remote._direct_history(rows)
+    assert history["2026-11-27"] == {"open": 172.4, "high": 175.0, "low": 171.0, "close": 174.2, "volume": 980000, "date": "2026-11-27"}
+    assert list(history) == ["2026-11-26", "2026-11-27"]
+
+
+@pytest.mark.parametrize("bad_row", [
+    {"date": "2026-11-27", "open": 1, "high": 1, "low": 1, "close": -1, "volume": 1},
+    {"date": "not a date", "open": 1, "high": 1, "low": 1, "close": 1, "volume": 1},
+    {"date": "2026-11-27", "open": 1, "high": 1, "low": 1, "close": "1", "volume": 1},
+    {"date": "2026-11-27", "open": 1, "high": 1, "low": 1, "close": 1, "volume": 1.5},
+    {"date": "2026-11-27", "open": 1, "high": 1, "low": 1, "close": float("nan"), "volume": 1},
+    {"symbol": "ACME"},
+])
+def test_direct_history_rejects_rows_that_are_not_clean_prices(bad_row):
+    assert mcp_remote._direct_history([bad_row]) is None
+
+
+def test_direct_history_keeps_the_most_recent_rows(monkeypatch):
+    monkeypatch.setattr(mcp_remote, "MAX_HISTORY_ROWS", 2)
+    rows = [{"date": f"2026-11-2{day}", "open": 1, "high": 1, "low": 1, "close": day, "volume": 1} for day in range(5)]
+    assert list(mcp_remote._direct_history(rows)) == ["2026-11-23", "2026-11-24"]
+
+
+def test_direct_history_arguments_follow_the_tool_schema():
+    assert mcp_remote._direct_history_arguments({"properties": {"ticker": {}, "start_date": {}}, "required": ["ticker"]}, "AIR.PA") == {"ticker": "AIR.PA"}
+    assert mcp_remote._direct_history_arguments({"properties": {"symbol": {}}}, "AIR.PA") == {"symbol": "AIR.PA"}
+    assert mcp_remote._direct_history_arguments({"properties": {"ticker": {}, "interval": {}}, "required": ["ticker", "interval"]}, "X") is None
+
+
+def test_history_direct_path_skips_the_llm(protocol_mock, monkeypatch):
+    monkeypatch.setattr(mcp_remote, "get_llm", lambda: pytest.fail("direct history must not use the LLM"))
+    history = mcp_remote.MCPMarketDataProvider().get_historical_stock_data("ACME")
+    assert history and all(set(row) == {"open", "high", "low", "close", "volume", "date"} for row in history.values())

@@ -588,7 +588,7 @@ def _shape_llm_result(
         for match in matches:
             if not isinstance(match, dict):
                 raise MCPRemoteError("The configured language model returned unusable application data.")
-            if set(match) - {"symbol", "name", "type", "region"}:
+            if set(match) - {"symbol", "name", "type", "region", "exchange", "currency"}:
                 raise MCPRemoteError("The configured language model returned unusable application data.")
             symbol = _bounded_text(match.get("symbol"), 32, required=True).upper()
             if not SYMBOL.fullmatch(symbol):
@@ -598,6 +598,8 @@ def _shape_llm_result(
                 "name": _bounded_text(match.get("name", symbol), 200),
                 "type": _bounded_text(match.get("type", ""), 80),
                 "region": _bounded_text(match.get("region", ""), 80),
+                "exchange": _bounded_text(match.get("exchange", ""), 32),
+                "currency": _bounded_text(match.get("currency", ""), 8).upper(),
             })
         return {"matches": clean_matches}
 
@@ -685,7 +687,9 @@ ROLE_GUIDANCE = {
     ),
     "market_search": (
         "Find matching tradable symbols for the requested company or query. Return JSON with "
-        "a `matches` array containing symbol and any useful name, type, and region."
+        "a `matches` array containing symbol (in the exact form the provider's price tools accept, "
+        "including any exchange suffix such as AIR.PA) and any useful name, type, region, "
+        "exchange, and currency."
     ),
     "stock_news": (
         "Find recent news specifically about the requested stock and date range. Return JSON "
@@ -777,12 +781,192 @@ def _output_instruction(role: str) -> str:
     if role == "market_history":
         return 'Return JSON only: {"currency":"USD","prices":[{"date":"YYYY-MM-DD","open":0,"high":0,"low":0,"close":0,"volume":0}]}.'
     if role == "market_search":
-        return 'Return JSON only: {"matches":[{"symbol":"...","name":"...","type":"...","region":"..."}]}.'
+        return 'Return JSON only: {"matches":[{"symbol":"...","name":"...","type":"...","region":"...","exchange":"...","currency":"..."}]}.'
     return 'Return JSON only: {"articles":[{"id":"...","title":"...","url":"https://...","description":"...","published_at":"...","source":"..."}]}.'
+
+
+# Direct data roles (ADR 0014 amendment): symbol search and price history are answered
+# without the LLM when the primary assigned tool fits. Local models take tens of seconds
+# per step and fail to rewrite long price histories as JSON. When the tool takes the
+# role's input directly (query/limit, or symbol/ticker) and returns rows of objects, it is
+# called with those arguments only and the rows are mapped in code with the same bounds
+# as the LLM path. Anything else falls back to the LLM-mediated path.
+DIRECT_QUERY_PARAMETERS = ("query", "q", "search", "search_query", "keyword", "keywords")
+DIRECT_LIMIT_PARAMETERS = ("limit", "max_results", "count")
+DIRECT_SEARCH_FIELDS = {
+    "symbol": ("Code", "code", "symbol", "Symbol", "ticker", "Ticker"),
+    "name": ("Name", "name", "description", "Description"),
+    "type": ("Type", "type", "instrument_type", "assetType"),
+    "region": ("Country", "country", "region", "Region"),
+    "exchange": ("Exchange", "exchange", "exchange_code", "mic"),
+    "currency": ("Currency", "currency"),
+}
+MAX_DIRECT_ROWS = 500
+
+
+def _direct_search_arguments(input_schema: dict[str, Any], query: str, limit: int) -> dict[str, Any] | None:
+    properties = input_schema.get("properties")
+    if not isinstance(properties, dict):
+        return None
+    query_key = next((key for key in DIRECT_QUERY_PARAMETERS if key in properties), None)
+    if query_key is None:
+        return None
+    arguments: dict[str, Any] = {query_key: query}
+    limit_key = next((key for key in DIRECT_LIMIT_PARAMETERS if key in properties), None)
+    if limit_key is not None:
+        arguments[limit_key] = limit
+    required = input_schema.get("required", [])
+    if not isinstance(required, list) or set(required) - set(arguments):
+        return None  # the tool needs inputs we cannot supply deterministically
+    return arguments
+
+
+def _result_rows(value: Any, depth: int = 0) -> list[dict[str, Any]] | None:
+    """Find the first list of objects in a tool result, decoding JSON strings on the way."""
+    if depth > 4:
+        return None
+    if isinstance(value, str):
+        try:
+            return _result_rows(json.loads(value), depth + 1)
+        except (TypeError, ValueError):
+            return None
+    if isinstance(value, list):
+        if value and all(isinstance(item, dict) for item in value):
+            return value[:MAX_DIRECT_ROWS]
+        for item in value:
+            rows = _result_rows(item, depth + 1)
+            if rows is not None:
+                return rows
+        return [] if not value else None
+    if isinstance(value, dict):
+        for item in value.values():
+            rows = _result_rows(item, depth + 1)
+            if rows is not None:
+                return rows
+    return None
+
+
+def _row_field(row: dict[str, Any], field: str) -> Any:
+    return next((row[key] for key in DIRECT_SEARCH_FIELDS[field] if key in row), None)
+
+
+def _row_text(row: dict[str, Any], field: str, maximum: int) -> str:
+    """Provider text, stripped and truncated (one long name must not fail the search)."""
+    value = _row_field(row, field)
+    return value.strip()[:maximum] if isinstance(value, str) else ""
+
+
+def _direct_search_matches(rows: list[dict[str, Any]], limit: int) -> list[dict[str, str]]:
+    # Providers that flag the primary listing (EODHD's isPrimary) get it listed first.
+    ordered = sorted(rows, key=lambda row: row.get("isPrimary") is not True)
+    matches: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for row in ordered:
+        raw_symbol = _row_field(row, "symbol")
+        if not isinstance(raw_symbol, str) or not raw_symbol.strip():
+            continue
+        symbol = raw_symbol.strip().upper()
+        exchange_value = _row_field(row, "exchange")
+        exchange = exchange_value.strip().upper() if isinstance(exchange_value, str) else ""
+        # EODHD rows ("Code" + "Exchange") are addressed as CODE.EXCHANGE by its other tools.
+        if "Code" in row and exchange and "." not in symbol:
+            symbol = f"{symbol}.{exchange}"
+        if len(symbol) > 32 or not SYMBOL.fullmatch(symbol) or symbol in seen:
+            continue
+        seen.add(symbol)
+        matches.append({
+            "symbol": symbol,
+            "name": _row_text(row, "name", 200) or symbol,
+            "type": _row_text(row, "type", 80),
+            "region": _row_text(row, "region", 80),
+            "exchange": exchange[:32],
+            "currency": _row_text(row, "currency", 8).upper(),
+        })
+        if len(matches) >= limit:
+            break
+    return matches
+
+
+DIRECT_SYMBOL_PARAMETERS = ("symbol", "ticker", "code")
+
+
+def _direct_history_arguments(input_schema: dict[str, Any], symbol: str) -> dict[str, Any] | None:
+    properties = input_schema.get("properties")
+    if not isinstance(properties, dict):
+        return None
+    symbol_key = next((key for key in DIRECT_SYMBOL_PARAMETERS if key in properties), None)
+    if symbol_key is None:
+        return None
+    required = input_schema.get("required", [])
+    if not isinstance(required, list) or set(required) - {symbol_key}:
+        return None
+    return {symbol_key: symbol}
+
+
+def _direct_history(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Map daily OHLCV rows; None when the rows are not price rows (use the LLM path)."""
+    history: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        try:
+            day = date.fromisoformat(str(row["date"])[:10]).isoformat()
+            numbers = {key: row[key] for key in ("open", "high", "low", "close")}
+            volume = row["volume"]
+        except (KeyError, TypeError, ValueError):
+            return None
+        if any(isinstance(value, bool) or not isinstance(value, (int, float)) for value in [*numbers.values(), volume]):
+            return None
+        if any(not math.isfinite(value) or value < 0 for value in [*numbers.values(), volume]):
+            return None
+        if isinstance(volume, float) and not volume.is_integer():
+            return None
+        history[day] = {**{key: float(value) for key, value in numbers.items()}, "volume": int(volume), "date": day}
+    if not history:
+        return None
+    # Keep the most recent rows when a provider returns a very long history.
+    kept = sorted(history)[-MAX_HISTORY_ROWS:]
+    return {day: history[day] for day in kept}
+
+
+async def _direct_call(role: str, build_arguments) -> list[dict[str, Any]] | None:
+    """Call the role's primary tool with deterministic arguments and return its rows.
+
+    None means the tool's schema or result does not fit; the caller then uses the LLM path.
+    """
+    server, tool_name = _configured_assignments(role)[0]
+    async with _open_adapter(server) as adapter:
+        discovered = await adapter.client.list_tools(cache_mode="never")
+        if len(discovered) > MAX_TOOLS:
+            raise MCPConfigurationError("The MCP server exposes too many tools.")
+        _, input_schema, _ = _tool_schema(_find_tool(discovered, tool_name, role))
+    tool_arguments = build_arguments(input_schema)
+    if tool_arguments is None:
+        return None
+    return _result_rows(await _call_tool(server, role, tool_name, tool_arguments))
+
+
+async def _direct_role(role: str, arguments: dict[str, Any]) -> dict[str, Any] | None:
+    if role == "market_search":
+        rows = await _direct_call(role, lambda schema: _direct_search_arguments(schema, arguments["query"], arguments["limit"]))
+        return None if rows is None else {"matches": _direct_search_matches(rows, arguments["limit"])}
+    if role == "market_history":
+        rows = await _direct_call(role, lambda schema: _direct_history_arguments(schema, arguments["symbol"]))
+        history = _direct_history(rows) if rows else None
+        # Price rows carry no currency; callers store prices in the stock's own currency.
+        return None if history is None else {"history": history, "currency": "", "symbol": arguments["symbol"]}
+    return None
 
 
 async def _invoke_role(role: str, arguments: dict[str, Any]) -> dict[str, Any]:
     arguments = _validate_role_request(role, arguments)
+    if role in {"market_search", "market_history"}:
+        try:
+            direct = await asyncio.wait_for(_direct_role(role, arguments), timeout=ROLE_LLM_TIMEOUT_SECONDS)
+        except MCPConfigurationError:
+            raise
+        except (MCPRemoteError, TimeoutError):
+            direct = None  # fall back to the LLM-mediated path below
+        if direct is not None:
+            return direct
     system = (
         f"You are a data transformation assistant for the `{role}` role. "
         f"{ROLE_GUIDANCE[role]} Only use the explicitly provided assigned tools when source data is needed. "
