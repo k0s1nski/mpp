@@ -3,12 +3,13 @@ import json
 from datetime import date
 from typing import Any, Callable, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, ValidationError, create_model
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.orm import Session
 
+from api.settings import require_same_origin
 from api.crud import (
     create_stock,
     get_stock,
@@ -143,6 +144,13 @@ def _handle_message(message: Any) -> dict:
 
 @router.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
+    # Browsers do not apply CORS to WebSockets: check the handshake Origin so a
+    # foreign page in the operator's browser cannot read or modify data.
+    try:
+        require_same_origin(websocket)
+    except HTTPException:
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
     await websocket.accept()
     try:
         while True:

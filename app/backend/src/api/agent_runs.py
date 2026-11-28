@@ -11,7 +11,9 @@ from threading import Lock
 from time import monotonic
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
+
+from api.settings import require_same_origin
 
 from services.price_sync import update_stocks_workflow
 from utils.logger import get_logger
@@ -63,7 +65,13 @@ def _public(task: dict) -> dict:
     return {"task_id": task["task_id"], "status": task["status"], "error": task["error"]}
 
 
-@router.post("/api/run-agent", status_code=status.HTTP_202_ACCEPTED)
+# Same-origin guard: a body-less POST is a CORS "simple request", so without it
+# any page open in the operator's browser could start (quota-consuming) runs.
+@router.post(
+    "/api/run-agent",
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(require_same_origin)],
+)
 def start_agent_run():
     """Queue the stock update workflow; poll GET /api/run-agent/{task_id}."""
     task_id = str(uuid4())
@@ -95,6 +103,7 @@ router.add_api_route(
     start_agent_run,
     methods=["POST"],
     status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(require_same_origin)],
     deprecated=True,
 )
 

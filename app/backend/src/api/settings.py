@@ -8,7 +8,8 @@ from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException
+from starlette.requests import HTTPConnection
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
@@ -61,7 +62,11 @@ class TestRequest(BaseModel):
     provider: Literal["database", "llm"]
 
 
-def require_same_origin(request: Request) -> None:
+def require_same_origin(request: HTTPConnection) -> None:
+    """Reject requests whose Origin is not in TRUSTED_SETTINGS_ORIGINS (not authentication).
+
+    Works for HTTP requests and WebSocket handshakes alike.
+    """
     host = request.headers.get("host")
     if not host or "/" in host or "@" in host:
         raise HTTPException(status_code=403, detail="Invalid request host.")
