@@ -12,6 +12,7 @@ from api.collection import router as collection_router
 from api.health import router as health_router
 from api.holdings import router as holdings_router
 from api.instruments import router as instruments_router
+from api.news import router as news_router
 from api.portfolio import router as portfolio_router
 from api.settings import router as settings_router
 from api.signals import router as signals_router
@@ -50,6 +51,7 @@ app.include_router(transactions_router)
 app.include_router(portfolio_router)
 app.include_router(holdings_router)
 app.include_router(signals_router)
+app.include_router(news_router)
 
 
 @app.get("/")

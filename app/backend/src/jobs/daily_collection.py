@@ -146,6 +146,12 @@ def _benchmark_stage(session, provider, _instrument_id, today):
     return _collect_many(session, provider, [index], today)
 
 
+def _news_stage(session, provider, instrument_id, today):
+    from services.news import collect_news
+
+    return collect_news(session, provider, instrument_id, today)
+
+
 def _signals_stage(session, _provider, _instrument_id, today):
     from services.signals import compute_signals
 
@@ -155,6 +161,7 @@ def _signals_stage(session, _provider, _instrument_id, today):
 STAGE_HANDLERS: dict[str, StageHandler] = {
     "prices": _prices_stage,
     "benchmark": _benchmark_stage,
+    "news": _news_stage,
     "signals": _signals_stage,
 }
 
