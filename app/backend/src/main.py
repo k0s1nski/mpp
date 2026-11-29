@@ -11,6 +11,7 @@ from api.accounts import router as accounts_router
 from api.collection import router as collection_router
 from api.health import router as health_router
 from api.instruments import router as instruments_router
+from api.portfolio import router as portfolio_router
 from api.settings import router as settings_router
 from api.transactions import router as transactions_router
 from config import WEBSOCKET_HOST, WEBSOCKET_PORT
@@ -44,6 +45,7 @@ app.include_router(collection_router)
 app.include_router(accounts_router)
 app.include_router(instruments_router)
 app.include_router(transactions_router)
+app.include_router(portfolio_router)
 
 
 @app.get("/")
