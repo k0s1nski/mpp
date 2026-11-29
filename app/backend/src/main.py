@@ -7,6 +7,7 @@ import os
 import uvicorn
 from fastapi import FastAPI
 
+from api.collection import router as collection_router
 from api.health import router as health_router
 from api.settings import router as settings_router
 from config import WEBSOCKET_HOST, WEBSOCKET_PORT
@@ -36,6 +37,7 @@ app = FastAPI(
 )
 app.include_router(health_router)
 app.include_router(settings_router)
+app.include_router(collection_router)
 
 
 @app.get("/")

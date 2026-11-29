@@ -53,3 +53,20 @@ def _reset_schema_ready_marker():
     init_db._SCHEMA_READY_URL = None
     yield
     init_db._SCHEMA_READY_URL = None
+
+
+@pytest.fixture
+def app_db(tmp_path, monkeypatch):
+    """A migrated, empty application database bound to SessionLocal; yields the session factory."""
+    from sqlalchemy import create_engine
+
+    import database.init_db as init_db
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'app.db'}", connect_args={"check_same_thread": False})
+    init_db.run_migrations(engine)
+    original_bind = init_db.SessionLocal.kw["bind"]
+    monkeypatch.setattr(init_db, "engine", engine)
+    init_db.SessionLocal.configure(bind=engine)
+    yield init_db.SessionLocal
+    init_db.SessionLocal.configure(bind=original_bind)
+    engine.dispose()

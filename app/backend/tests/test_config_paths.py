@@ -16,6 +16,7 @@ def test_backend_modules_live_at_the_source_root():
     assert (source_root / "main.py").is_file()
     assert (source_root / "config.py").is_file()
     assert (source_root / "api" / "health.py").is_file()
+    assert (source_root / "jobs" / "daily_collection.py").is_file()
     assert not (source_root / "trading_back").exists()
     assert not (source_root / "__init__.py").exists()
     assert not (ROOT / "app" / "backend" / "static").exists()
@@ -66,7 +67,7 @@ def test_direct_source_root_imports_and_runtime_modules(tmp_path):
         [
             sys.executable,
             "-c",
-            "import main; import api.health; "
+            "import main; import jobs.daily_collection; import api.health; "
             "assert main.app.title == 'Trading Back'",
         ],
         cwd=tmp_path,

@@ -1,0 +1,193 @@
+"""Daily collection job: each stage records a JobRun; one failing stage never stops the next."""
+
+from __future__ import annotations
+
+import os
+import sys
+from datetime import date, datetime, timedelta, timezone
+from typing import Callable
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from database.init_db import SessionLocal, init_database
+from models.schema import CorporateEvent, FundamentalSnapshot, Instrument, JobRun, PriceDaily, Transaction
+from services.market_data import MarketDataProvider, ProviderError, get_market_data_provider
+from utils.logger import get_logger
+
+logger = get_logger("daily_collection")
+
+STAGES = ("prices", "benchmark", "news", "signals", "explanations")
+BENCHMARK_SYMBOL = "^FCHI"
+BENCHMARK_NAME = "CAC 40"
+HISTORY_BEFORE_FIRST_TRANSACTION = timedelta(days=365)
+HISTORY_WITHOUT_TRANSACTIONS = timedelta(days=400)
+
+StageHandler = Callable[[Session, MarketDataProvider, "int | None", date], dict]
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _first_transaction_date(session: Session, instrument: Instrument) -> date | None:
+    # A share's history must also cover purchases of funds that track it.
+    tracked_by = select(Instrument.id).where(Instrument.tracks_instrument_id == instrument.id)
+    return session.scalar(
+        select(func.min(Transaction.date)).where(
+            (Transaction.instrument_id == instrument.id) | Transaction.instrument_id.in_(tracked_by)
+        )
+    )
+
+
+def _history_start(session: Session, instrument: Instrument, today: date) -> date:
+    last = session.scalar(select(func.max(PriceDaily.date)).where(PriceDaily.instrument_id == instrument.id))
+    if last is not None:
+        return last + timedelta(days=1)
+    first = _first_transaction_date(session, instrument)
+    return first - HISTORY_BEFORE_FIRST_TRANSACTION if first else today - HISTORY_WITHOUT_TRANSACTIONS
+
+
+def _save_prices(session: Session, instrument: Instrument, bars) -> int:
+    existing = set(session.scalars(select(PriceDaily.date).where(PriceDaily.instrument_id == instrument.id)))
+    saved = 0
+    for bar in bars:
+        if bar.date in existing:
+            continue
+        session.add(PriceDaily(
+            instrument_id=instrument.id, date=bar.date, open=bar.open, high=bar.high, low=bar.low,
+            close=bar.close, adjusted_close=bar.adjusted_close, volume=bar.volume,
+        ))
+        existing.add(bar.date)
+        saved += 1
+    return saved
+
+
+def _save_fundamentals(session: Session, instrument: Instrument, provider: MarketDataProvider, today: date) -> None:
+    data = provider.fundamentals(instrument.symbol)
+    snapshot = session.scalar(select(FundamentalSnapshot).filter_by(instrument_id=instrument.id, date=today))
+    if snapshot is None:
+        snapshot = FundamentalSnapshot(instrument_id=instrument.id, date=today)
+        session.add(snapshot)
+    snapshot.pe, snapshot.dividend_yield = data.pe, data.dividend_yield
+    snapshot.high_52w, snapshot.low_52w, snapshot.market_cap = data.high_52w, data.low_52w, data.market_cap
+    instrument.sector = instrument.sector or data.sector
+    instrument.industry = instrument.industry or data.industry
+    instrument.isin = instrument.isin or data.isin
+
+
+def _save_events(session: Session, instrument: Instrument, provider: MarketDataProvider) -> None:
+    for event in provider.events(instrument.symbol):
+        row = session.scalar(select(CorporateEvent).filter_by(
+            instrument_id=instrument.id, kind=event.kind, date=event.date))
+        if row is None:
+            session.add(CorporateEvent(instrument_id=instrument.id, kind=event.kind, date=event.date,
+                                       amount=event.amount))
+        elif event.amount is not None:
+            row.amount = event.amount
+
+
+def collect_instrument(session: Session, provider: MarketDataProvider, instrument: Instrument,
+                       today: date | None = None) -> dict:
+    """Prices (incremental), today's fundamentals snapshot and events for one instrument."""
+    today = today or date.today()
+    result: dict = {"prices_saved": 0, "warnings": []}
+    start = _history_start(session, instrument, today)
+    if start <= today:
+        result["prices_saved"] = _save_prices(session, instrument, provider.history(instrument.symbol, start))
+    if instrument.kind == "share":
+        for label, step in (("fundamentals", lambda: _save_fundamentals(session, instrument, provider, today)),
+                            ("events", lambda: _save_events(session, instrument, provider))):
+            try:
+                step()
+            except ProviderError as error:
+                result["warnings"].append(f"{label}: {error}")
+    return result
+
+
+def _price_targets(session: Session, instrument_id: int | None) -> list[Instrument]:
+    if instrument_id is None:
+        return list(session.scalars(select(Instrument).where(Instrument.kind == "share").order_by(Instrument.symbol)))
+    instrument = session.get(Instrument, instrument_id)
+    if instrument is None:
+        return []
+    if instrument.kind == "fund":
+        tracked = session.get(Instrument, instrument.tracks_instrument_id) if instrument.tracks_instrument_id else None
+        return [tracked] if tracked else []
+    return [instrument]
+
+
+def _collect_many(session: Session, provider: MarketDataProvider, instruments: list[Instrument],
+                  today: date) -> dict:
+    detail: dict = {"prices_saved": 0, "errors": {}, "warnings": {}}
+    for instrument in instruments:
+        try:
+            with session.begin_nested():
+                result = collect_instrument(session, provider, instrument, today)
+        except ProviderError as error:
+            detail["errors"][instrument.symbol] = str(error)
+            continue
+        detail["prices_saved"] += result["prices_saved"]
+        if result["warnings"]:
+            detail["warnings"][instrument.symbol] = result["warnings"]
+    return detail
+
+
+def _prices_stage(session, provider, instrument_id, today):
+    return _collect_many(session, provider, _price_targets(session, instrument_id), today)
+
+
+def _benchmark_stage(session, provider, _instrument_id, today):
+    index = session.scalar(select(Instrument).filter_by(symbol=BENCHMARK_SYMBOL))
+    if index is None:
+        index = Instrument(symbol=BENCHMARK_SYMBOL, name=BENCHMARK_NAME, kind="index")
+        session.add(index)
+        session.flush()
+    return _collect_many(session, provider, [index], today)
+
+
+STAGE_HANDLERS: dict[str, StageHandler] = {
+    "prices": _prices_stage,
+    "benchmark": _benchmark_stage,
+}
+
+
+def run_collection(instrument_id: int | None = None, *, provider: MarketDataProvider | None = None,
+                   stages: tuple[str, ...] = STAGES, today: date | None = None) -> dict:
+    provider = provider or get_market_data_provider()
+    today = today or date.today()
+    outcome: dict = {"success": True, "stages": {}}
+    for stage in stages:
+        handler = STAGE_HANDLERS.get(stage)
+        if handler is None:
+            continue
+        with SessionLocal() as session:
+            run = JobRun(job="daily", stage=stage, started_at=_now(), status="running", detail={})
+            session.add(run)
+            session.commit()
+            try:
+                detail = handler(session, provider, instrument_id, today)
+                failed = bool(detail.get("errors"))
+                session.commit()
+            except Exception as error:  # a failed stage is recorded; later stages still run
+                session.rollback()
+                logger.exception("Collection stage %s failed", stage)
+                detail, failed = {"error": f"{type(error).__name__}: {error}"}, True
+            stage_status = "failed" if failed else "succeeded"
+            run.status, run.detail, run.finished_at = stage_status, detail, _now()
+            session.commit()
+        outcome["stages"][stage] = {"status": stage_status, "detail": detail}
+        outcome["success"] = outcome["success"] and not failed
+    return outcome
+
+
+def main() -> int:
+    os.environ.setdefault("TRADING_PROCESS_ROLE", "collector")
+    init_database()
+    result = run_collection()
+    logger.info("Daily collection finished: %s", {k: v["status"] for k, v in result["stages"].items()})
+    return 0 if result["success"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
