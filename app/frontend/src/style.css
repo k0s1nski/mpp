@@ -364,3 +364,27 @@ a.article-title:hover { color: var(--accent); text-decoration: underline; }
   .settings-test-panel { align-items: flex-start; flex-direction: column; }
   .settings-grid { grid-template-columns: 1fr; }
 }
+
+/* Accounts, returns, transactions (portfolio decision support) */
+.account-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-bottom: 18px; }
+.account-card h3 { margin: 0 0 4px; font-size: 14px; color: var(--muted); }
+.account-card .account-value { display: block; font-size: 22px; margin-bottom: 10px; }
+.account-card dl, .returns { display: grid; gap: 6px; margin: 0; }
+.account-card dl div, .returns div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.account-card dt, .returns dt { color: var(--muted); }
+.account-card dd, .returns dd { margin: 0; font-weight: 600; }
+.returns { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); margin-bottom: 14px; }
+.returns div { flex-direction: column; justify-content: flex-start; gap: 2px; }
+.returns dd { font-size: 18px; }
+.allocation-item small { display: block; margin-top: 4px; font-size: 11px; }
+.inline-form { display: grid; gap: 10px; padding: 12px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--panel-muted); }
+.inline-filter { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.fund-list, .run-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.fund-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.run-list li { display: grid; gap: 2px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--raised); font-size: 13px; }
+.run-list li.failed { border-left: 3px solid var(--negative); }
+.run-list li.succeeded { border-left: 3px solid var(--positive); }
+.run-list small { color: var(--muted); }
+.position-modal .field { display: grid; gap: 7px; }
+.position-modal select { width: 100%; min-height: 40px; padding: 9px 11px; border: 1px solid var(--border); border-radius: 9px; color: var(--text); background: var(--panel-muted); font-size: 14px; }
+.position-modal .text-button { justify-self: start; }

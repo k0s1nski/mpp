@@ -4,10 +4,8 @@ import { expect, test } from "./fixtures";
 test.skip(!process.env.SCREENSHOTS, "set SCREENSHOTS=1 to capture review screenshots");
 
 const views = [
-  { name: "portfolio", hash: "#/", ready: "Holdings" },
-  { name: "holding", hash: "#/holding/1", ready: "Purchases" },
-  { name: "news", hash: "#/news", ready: "Your holdings" },
-  { name: "data", hash: "#/data", ready: "Stock update" },
+  { name: "portfolio", hash: "#/", ready: "Positions" },
+  { name: "transactions", hash: "#/transactions", ready: "Historique" },
 ];
 
 for (const theme of ["light", "dark"]) {

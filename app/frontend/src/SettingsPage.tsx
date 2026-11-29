@@ -189,7 +189,7 @@ export default function SettingsPage() {
       <div className="page-heading settings-heading">
         <div>
           <p className="eyebrow">APPLICATION <span>·</span> CONFIGURATION</p>
-          <h1>Settings</h1>
+          <h1>Réglages</h1>
           <p className="subtitle">Manage provider credentials and application behavior.</p>
         </div>
         <button className="button button-primary" onClick={() => void saveSettings()} disabled={saving}>

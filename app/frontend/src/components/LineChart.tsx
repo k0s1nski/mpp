@@ -101,7 +101,7 @@ export default function LineChart({
         height={height}
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label={`${label}. Use the left and right arrow keys to read values.`}
+        aria-label={`${label}. Flèches gauche et droite pour lire les valeurs.`}
         tabIndex={0}
         onPointerMove={pointerMove}
         onPointerLeave={() => setActive(null)}

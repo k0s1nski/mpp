@@ -3,73 +3,65 @@ import { test as base, expect, type Page, type Route } from "@playwright/test";
 /** Every test runs on Friday 27 November 2026, 10:00 Paris time. */
 export const TODAY = "2026-11-27";
 
-type Lot = { id: number; purchase_date: string; purchase_price: number; quantity: number; invested_amount: number };
+export const accounts = [
+  { id: 1, name: "Trade Republic", kind: "cto", broker: "Trade Republic" },
+  { id: 2, name: "Amundi PEE", kind: "employee_savings", broker: "Amundi" },
+];
 
-function position(stockId: number, ticker: string, name: string, lots: Lot[], price: number | null, priceDate: string | null, previous: number | null, weight: number | null) {
-  const quantity = lots.reduce((sum, lot) => sum + lot.quantity, 0);
-  const invested = lots.reduce((sum, lot) => sum + lot.invested_amount, 0);
-  const value = price === null ? null : price * quantity;
+export const instruments = [
+  { id: 1, symbol: "AIR.PA", name: "Airbus SE", isin: null, kind: "share", sector: "Industrials", industry: null, tracks_instrument_id: null },
+  { id: 2, symbol: "SOP.PA", name: "Sopra Steria Group", isin: null, kind: "share", sector: "Technology", industry: null, tracks_instrument_id: null },
+  { id: 3, symbol: "FCPE-SOPRA", name: "FCPE Sopra Steria Actions", isin: null, kind: "fund", sector: null, industry: null, tracks_instrument_id: 2 },
+  { id: 4, symbol: "NEWCO.PA", name: "Newco", isin: null, kind: "share", sector: null, industry: null, tracks_instrument_id: null },
+];
+
+function position(fields: Record<string, unknown>) {
   return {
-    stock_id: stockId,
-    ticker,
-    name,
-    currency: "EUR",
-    quantity,
-    invested_amount: invested,
-    average_cost_per_share: invested / quantity,
-    current_price: price,
-    current_price_date: priceDate,
-    current_value: value,
-    gain_loss: value === null ? null : value - invested,
-    gain_loss_percent: value === null ? null : ((value - invested) / invested) * 100,
-    daily_change: price === null || previous === null ? null : (price - previous) * quantity,
-    daily_change_percent: price === null || previous === null ? null : ((price - previous) / previous) * 100,
-    weight_percent: weight,
-    lots,
+    kind: "share", quantity: "10.0000", locked_quantity: "0.0000", next_unlock: null, pmp: "100.00", invested: "1000.00",
+    price: "110.00", price_date: "2026-11-26", value: "1100.00", value_is_estimate: false, unrealised: "100.00",
+    realised: "0.00", dividends: "0.00", fees: "0.00", tax_if_sold: "30.00", net_if_sold: "1070.00", tax_note: null,
+    missing: null, ...fields,
   };
 }
 
 export const positions = [
-  position(1, "AIR", "Airbus SE", [
-    { id: 11, purchase_date: "2026-09-01", purchase_price: 150, quantity: 10, invested_amount: 1500 },
-    { id: 12, purchase_date: "2026-10-15", purchase_price: 165, quantity: 5, invested_amount: 825 },
-  ], 172.4, "2026-11-26", 170.1, 70.2),
-  position(2, "MC", "LVMH Moët Hennessy", [
-    { id: 21, purchase_date: "2026-08-20", purchase_price: 640, quantity: 2, invested_amount: 1280 },
-  ], 612.5, "2026-11-14", 615, 29.8),
-  position(3, "NEWCO", "Newco Industries", [
-    { id: 31, purchase_date: "2026-11-20", purchase_price: 12, quantity: 50, invested_amount: 600 },
-  ], null, null, null, null),
+  position({ account_id: 1, instrument_id: 1, symbol: "AIR.PA", name: "Airbus SE", group: "AIR.PA" }),
+  position({ account_id: 1, instrument_id: 2, symbol: "SOP.PA", name: "Sopra Steria Group", group: "SOP.PA",
+    quantity: "5.0000", pmp: "180.00", invested: "900.00", price: "200.00", value: "1000.00", unrealised: "100.00" }),
+  position({ account_id: 2, instrument_id: 3, symbol: "FCPE-SOPRA", name: "FCPE Sopra Steria Actions", kind: "fund",
+    group: "SOP.PA", quantity: "40.0000", locked_quantity: "25.0000", next_unlock: "2029-06-01", pmp: "40.00",
+    invested: "1600.00", price: "45.00", value: "1800.00", value_is_estimate: true, unrealised: "200.00",
+    tax_if_sold: "34.40", net_if_sold: "1765.60", tax_note: "Plus-value PEE : prélèvements sociaux uniquement (estimation)" }),
+  position({ account_id: 1, instrument_id: 4, symbol: "NEWCO.PA", name: "Newco", group: "NEWCO.PA", price: null,
+    price_date: null, value: null, unrealised: null, tax_if_sold: null, net_if_sold: null, missing: "no_price" }),
 ];
 
-const invested = positions.reduce((sum, item) => sum + item.invested_amount, 0);
-const value = positions.reduce((sum, item) => sum + (item.current_value ?? 0), 0);
-
 export const portfolio = {
-  base_currency: "EUR",
-  totals: {
-    invested_amount: invested,
-    current_value: value,
-    gain_loss: value - invested,
-    gain_loss_percent: ((value - invested) / invested) * 100,
-    daily_change: positions.reduce((sum, item) => sum + (item.daily_change ?? 0), 0),
-    daily_change_percent: 0.84,
-  },
-  currency_totals: {},
+  as_of: TODAY,
   positions,
-  requires_fx_conversion: false,
+  accounts: [
+    { id: 1, name: "Trade Republic", kind: "cto", broker: "Trade Republic", value: "2100.00", invested: "1900.00",
+      unrealised: "200.00", realised: "50.00", dividends: "12.00", incomplete: true, cash: "250.00" },
+    { id: 2, name: "Amundi PEE", kind: "employee_savings", broker: "Amundi", value: "1800.00", invested: "1600.00",
+      unrealised: "200.00", realised: "0.00", dividends: "0.00", incomplete: false, cash: null },
+  ],
+  exposure: [
+    { group: "SOP.PA", name: "Sopra Steria Group", weight_pct: "71.79" },
+    { group: "AIR.PA", name: "Airbus SE", weight_pct: "28.21" },
+  ],
+  totals: { value: "3900.00", invested: "3500.00", unrealised: "400.00", realised: "50.00", dividends: "12.00", incomplete: true },
 };
 
-/** Weekday closes from 2026-07-01 to the given last day. */
-function weekdayCloses(lastDay: string, start: number, drift: number) {
-  const rows: { date: string; close: number }[] = [];
+/** Weekday points from 2026-07-01 to the given last day. */
+export function weekdays(lastDay: string, start: number, drift: number) {
+  const rows: { date: string; value: number }[] = [];
   const day = new Date("2026-07-01T00:00:00Z");
-  let close = start;
+  let value = start;
   let index = 0;
   while (day.toISOString().slice(0, 10) <= lastDay) {
     if (day.getUTCDay() !== 0 && day.getUTCDay() !== 6) {
-      close += drift + Math.sin(index / 3) * 1.8;
-      rows.push({ date: day.toISOString().slice(0, 10), close: Math.round(close * 100) / 100 });
+      value += drift + Math.sin(index / 3) * 1.8;
+      rows.push({ date: day.toISOString().slice(0, 10), value: Math.round(value * 100) / 100 });
       index += 1;
     }
     day.setUTCDate(day.getUTCDate() + 1);
@@ -77,51 +69,27 @@ function weekdayCloses(lastDay: string, start: number, drift: number) {
   return rows;
 }
 
-export const stockValues: Record<number, unknown[]> = {
-  1: weekdayCloses("2026-11-26", 140, 0.3).map((row, index) => ({
-    id: index + 1, stock_id: 1, date: row.date, open: row.close, high: row.close + 1, low: row.close - 1,
-    close: row.close, adjusted_close: null, volume: 1000, currency: "EUR", provider: "mcp",
-  })),
-  2: [],
-  3: [],
-};
-
 export const performance = {
-  currency: "EUR",
-  requires_fx_conversion: false,
-  points: weekdayCloses("2026-11-26", 3600, 3).slice(-60).map((row) => ({ date: row.date, value: row.close, invested_amount: 3605 })),
+  start: "2026-07-01",
+  series: weekdays("2026-11-26", 3500, 3).map((row) => ({ date: row.date, value: row.value, invested: 3500 })),
+  xirr: 0.084,
+  twr: 0.061,
+  benchmark: { symbol: "^FCHI", return: 0.032 },
 };
 
-export const reports: Record<string, unknown> = {
-  [TODAY]: {
-    report_date: TODAY,
-    stock_reports: [
-      {
-        scope_key: "1", scope_label: "Airbus SE", title: "Airbus SE", article_count: 2, status: "complete",
-        articles: [
-          { id: 101, title: "Airbus raises delivery target after strong November", description: "The planemaker now expects more deliveries this year.", url: "https://news.example/airbus-deliveries", source: "Reuters", published_at: "2026-11-27T07:30:00Z", sentiment_score: 0.6 },
-          { id: 102, title: "Supply chain delays weigh on aerospace suppliers", description: null, url: "javascript:alert(1)", source: "Les Echos", published_at: "2026-11-27T06:00:00Z", sentiment_score: -0.4 },
-        ],
-      },
-    ],
-    industry_reports: [
-      {
-        scope_key: "industrials", scope_label: "Industrials", title: "Industrials", article_count: 1, status: "partial",
-        articles: [{ id: 201, title: "European industrial output edges up", description: "Factory activity improved for a second month.", url: "https://news.example/industry", source: "Bloomberg", published_at: "2026-11-27T05:00:00Z", sentiment_score: 0.05 }],
-      },
-    ],
-  },
-};
+export const transactions = [
+  { id: 1, account_id: 1, instrument_id: 1, kind: "buy", date: "2026-07-01", quantity: "10", unit_price: "100", fees: "1", amount: null, unlock_date: null, note: null },
+  { id: 2, account_id: 2, instrument_id: 3, kind: "buy", date: "2026-07-02", quantity: "40", unit_price: "40", fees: "0", amount: null, unlock_date: "2029-06-01", note: null },
+  { id: 3, account_id: 1, instrument_id: null, kind: "deposit", date: "2026-06-30", quantity: null, unit_price: null, fees: "0", amount: "3000", unlock_date: null, note: null },
+];
 
-export const searchResults = {
-  articles: [
-    { id: "s1", title: "ECB holds rates steady", url: "https://news.example/ecb", description: "Policymakers kept the deposit rate unchanged.", published_at: "2026-11-26T13:00:00Z", source: "FT" },
-    { id: "s2", title: "Euro area inflation slows", url: "https://news.example/inflation", description: "Inflation fell to 2.1%.", published_at: "2026-11-25T09:00:00Z", source: "Reuters" },
-  ],
-};
+export const jobRuns = [
+  { id: 2, job: "daily", stage: "benchmark", status: "succeeded", started_at: "2026-11-26T17:31:00Z", finished_at: "2026-11-26T17:31:02Z", detail: { prices_saved: 1 } },
+  { id: 1, job: "daily", stage: "prices", status: "failed", started_at: "2026-11-26T17:30:00Z", finished_at: "2026-11-26T17:31:00Z", detail: { prices_saved: 3, errors: { "NEWCO.PA": "no data" } } },
+];
 
 export type ApiMock = {
-  /** Requests received, as "METHOD path". */
+  /** Requests received, as "METHOD path?query". */
   calls: string[];
   /** Requests no mock handled; must stay empty. */
   unmocked: string[];
@@ -129,7 +97,7 @@ export type ApiMock = {
   override: (method: string, path: string | RegExp, handler: (route: Route) => Promise<void> | void) => void;
 };
 
-function json(route: Route, body: unknown, status = 200) {
+export function json(route: Route, body: unknown, status = 200) {
   return route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 }
 
@@ -138,8 +106,7 @@ export async function mockApi(page: Page): Promise<ApiMock> {
   const unmocked: string[] = [];
   const bodies: Record<string, unknown[]> = {};
   const overrides: { method: string; path: string | RegExp; handler: (route: Route) => Promise<void> | void }[] = [];
-  const collectionPolls: Record<string, number> = {};
-
+  const polls: Record<string, number> = {};
   await page.clock.setFixedTime(new Date(`${TODAY}T10:00:00+01:00`));
   await page.route("**/api/**", async (route) => {
     const request = route.request();
@@ -148,39 +115,35 @@ export async function mockApi(page: Page): Promise<ApiMock> {
     const method = request.method();
     calls.push(`${method} ${path}${url.search}`);
     if (request.postData()) (bodies[`${method} ${path}`] ??= []).push(request.postDataJSON());
-
     const override = overrides.find((item) => item.method === method && (typeof item.path === "string" ? item.path === path : item.path.test(path)));
     if (override) return override.handler(route);
-
     if (method === "GET" && path === "/api/portfolio") return json(route, portfolio);
     if (method === "GET" && path === "/api/portfolio/performance") return json(route, performance);
-    const values = /^\/api\/stocks\/(\d+)\/values$/.exec(path);
-    if (method === "GET" && values) return json(route, stockValues[Number(values[1])] ?? []);
-    if (method === "GET" && /^\/api\/stocks\/\d+\/news$/.test(path)) return json(route, []);
-    const report = /^\/api\/news\/reports\/(\d{4}-\d{2}-\d{2})$/.exec(path);
-    if (method === "GET" && report) return json(route, reports[report[1]] ?? { report_date: report[1], stock_reports: [], industry_reports: [] });
-    if (method === "GET" && path === "/api/news/search") return json(route, searchResults);
-    if (method === "GET" && path === "/api/stocks/search") return json(route, [{ symbol: "SAN.PA", name: "Sanofi", exchange: "EPA", currency: "EUR", region: "France" }]);
-    if (method === "POST" && path === "/api/positions") return json(route, { id: 99 }, 201);
-    if (method === "PATCH" && /^\/api\/positions\/\d+$/.test(path)) return json(route, { id: 11 });
-    if (method === "DELETE" && /^\/api\/positions\/\d+$/.test(path)) return route.fulfill({ status: 204 });
-    if (method === "POST" && path === "/api/collection/run") return json(route, { task_id: "collect-1", status: "queued" }, 202);
+    if (method === "GET" && path === "/api/accounts") return json(route, accounts);
+    if (method === "POST" && path === "/api/accounts") return json(route, { id: 9, ...request.postDataJSON() }, 201);
+    if (method === "GET" && path === "/api/instruments") return json(route, instruments);
+    if (method === "GET" && path === "/api/instruments/search") return json(route, [{ symbol: "SAN.PA", name: "Sanofi", exchange: "PAR", kind: "share" }]);
+    if (method === "POST" && path === "/api/instruments") return json(route, { id: 7, isin: null, sector: null, industry: null, tracks_instrument_id: null, ...request.postDataJSON() }, 201);
+    if (method === "GET" && /^\/api\/instruments\/\d+\/nav$/.test(path)) return json(route, [{ date: "2026-11-02", nav: "44.10" }]);
+    if (method === "POST" && /^\/api\/instruments\/\d+\/nav$/.test(path)) return json(route, request.postDataJSON(), 201);
+    if (method === "GET" && path === "/api/transactions") return json(route, transactions);
+    if (method === "POST" && path === "/api/transactions") return json(route, { id: 99, ...request.postDataJSON() }, 201);
+    if (method === "PATCH" && /^\/api\/transactions\/\d+$/.test(path)) return json(route, { id: 1, ...request.postDataJSON() });
+    if (method === "DELETE" && /^\/api\/transactions\/\d+$/.test(path)) return route.fulfill({ status: 204 });
+    if (method === "GET" && path === "/api/collection/runs") return json(route, jobRuns);
+    if (method === "POST" && path === "/api/collection/run") return json(route, { task_id: "collect-1" }, 202);
     const poll = /^\/api\/collection\/run\/(.+)$/.exec(path);
     if (method === "GET" && poll) {
-      collectionPolls[poll[1]] = (collectionPolls[poll[1]] ?? 0) + 1;
-      if (collectionPolls[poll[1]] === 1) return json(route, { task_id: poll[1], status: "running", result: null, error: null });
-      return json(route, { task_id: poll[1], status: "succeeded", error: null, result: { prices: { stocks_processed: 3, rows_saved: 42 }, news_sync: true, summaries: { generated: 2 } } });
+      polls[poll[1]] = (polls[poll[1]] ?? 0) + 1;
+      if (polls[poll[1]] === 1) return json(route, { status: "running", result: null, error: null });
+      return json(route, { status: "succeeded", error: null, result: { success: true, stages: {} } });
     }
-    if (method === "POST" && path === "/api/run-agent") return json(route, { task_id: "agent-1", status: "queued" }, 202);
-    if (method === "GET" && /^\/api\/run-agent\/.+$/.test(path)) return json(route, { task_id: "agent-1", status: "succeeded", error: null });
     if (method === "GET" && path === "/api/settings") {
-      return json(route, { settings: [{ key: "OPENAI_MODEL", label: "OpenAI model", group: "Language model", kind: "string", value: "gpt-4o-mini", options: [], configured: true, restart_required: false, pending_restart: false, description: "Model used for summaries." }] });
+      return json(route, { settings: [{ key: "OPENAI_MODEL", label: "OpenAI model", group: "Language model", kind: "string", value: "gpt-4o-mini", options: [], configured: true, restart_required: false, pending_restart: false, description: "" }] });
     }
-    if (method === "GET" && path === "/api/settings/mcp") return json(route, { servers: [], roles: [], role_assignments: {} });
     unmocked.push(`${method} ${path}`);
     return json(route, { detail: `Unmocked ${method} ${path}` }, 501);
   });
-
   return {
     calls,
     unmocked,

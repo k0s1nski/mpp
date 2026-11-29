@@ -1,25 +1,51 @@
-export function money(value: number | null | undefined, currency: string): string {
+const LOCALE = "fr-FR";
+const NBSP = " ";
+
+/** API money and quantities are decimal strings; null stays null. */
+export function num(value: string | number | null | undefined): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+export function money(value: string | number | null | undefined, currency = "EUR"): string {
+  const parsed = num(value);
+  if (parsed === null) return "—";
+  return new Intl.NumberFormat(LOCALE, { style: "currency", currency, maximumFractionDigits: 2, minimumFractionDigits: 2 }).format(parsed);
+}
+
+export function signedMoney(value: string | number | null | undefined, currency = "EUR"): string {
+  const parsed = num(value);
+  if (parsed === null) return "—";
+  return `${parsed > 0 ? "+" : ""}${money(parsed, currency)}`;
+}
+
+function decimal(value: number, digits: number): string {
+  return new Intl.NumberFormat(LOCALE, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
+}
+
+/** A fraction (0.084) as a signed percentage ("+8,4 %"). */
+export function ratio(value: number | null | undefined, digits = 1): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "—";
-  return new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: 2 }).format(value);
+  const percentValue = value * 100;
+  return `${percentValue > 0 ? "+" : ""}${decimal(percentValue, digits)}${NBSP}%`;
 }
 
-export function signedMoney(value: number | null | undefined, currency: string): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
-  return `${value > 0 ? "+" : ""}${money(value, currency)}`;
+/** A percentage value ("71.79") as "71,8 %". */
+export function weight(value: string | number | null | undefined, digits = 1): string {
+  const parsed = num(value);
+  return parsed === null ? "—" : `${decimal(parsed, digits)}${NBSP}%`;
 }
 
-export function percent(value: number | null | undefined, digits = 2): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
-  return `${value > 0 ? "+" : ""}${value.toFixed(digits)}%`;
+export function quantity(value: string | number | null | undefined): string {
+  const parsed = num(value);
+  return parsed === null ? "—" : new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 4 }).format(parsed);
 }
 
-export function quantity(value: number): string {
-  return new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 }).format(value);
-}
-
-export function trendClass(value: number | null | undefined): string {
-  if (value === null || value === undefined || value === 0) return "";
-  return value < 0 ? "negative" : "positive";
+export function trendClass(value: string | number | null | undefined): string {
+  const parsed = num(value);
+  if (parsed === null || parsed === 0) return "";
+  return parsed < 0 ? "negative" : "positive";
 }
 
 /** Parse a YYYY-MM-DD string as a local calendar date (no timezone shift). */
@@ -38,18 +64,12 @@ export function today(): string {
   return toDay(new Date());
 }
 
-export function shiftDay(day: string, days: number): string {
-  const date = parseDay(day);
-  date.setDate(date.getDate() + days);
-  return toDay(date);
-}
-
 export function longDay(day: string): string {
-  return parseDay(day).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  return parseDay(day).toLocaleDateString(LOCALE, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 }
 
 export function shortDay(day: string): string {
-  return parseDay(day).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  return parseDay(day).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" });
 }
 
 export function daysBetween(fromDay: string, toDayValue: string): number {
@@ -57,14 +77,14 @@ export function daysBetween(fromDay: string, toDayValue: string): number {
 }
 
 export function ageLabel(days: number): string {
-  if (days <= 0) return "today";
-  if (days === 1) return "yesterday";
-  return `${days} days ago`;
+  if (days <= 0) return "aujourd'hui";
+  if (days === 1) return "hier";
+  return `il y a ${days} jours`;
 }
 
 export function dateTime(value: string | null | undefined): string {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return date.toLocaleString(LOCALE, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }

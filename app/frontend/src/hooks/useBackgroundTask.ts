@@ -27,7 +27,7 @@ export function useBackgroundTask(options: {
       setOutcome({ kind: "success", message: describeSuccess(finished) });
       void onFinished?.();
     } else if (failedTaskStatuses.includes(status)) {
-      setOutcome({ kind: "error", message: finished.error || "The run failed. Check the server logs." });
+      setOutcome({ kind: "error", message: finished.error || "L'exécution a échoué. Consultez les journaux du serveur." });
     }
   }
 
@@ -36,12 +36,12 @@ export function useBackgroundTask(options: {
     setTask(null);
     try {
       const started = await request<BackgroundTask>(startPath, { method: "POST", body: JSON.stringify(body ?? {}) });
-      if (!started.task_id) throw new Error("The server started the run but returned no task ID.");
+      if (!started.task_id) throw new Error("Le serveur n'a pas renvoyé d'identifiant de tâche.");
       setStartedAt(Date.now());
       if (isTaskFinished(started)) finish(started);
       else setTask({ ...started, status: started.status?.toLowerCase() || "queued" });
     } catch (failure) {
-      setOutcome({ kind: "error", message: errorMessage(failure, "The run could not be started.") });
+      setOutcome({ kind: "error", message: errorMessage(failure, "L'exécution n'a pas pu démarrer.") });
     }
   }
 
@@ -50,14 +50,14 @@ export function useBackgroundTask(options: {
     let cancelled = false;
     const timer = window.setTimeout(async () => {
       try {
-        const latest = await request<BackgroundTask>(pollPath(task.task_id));
+        const latest = { ...(await request<BackgroundTask>(pollPath(task.task_id))), task_id: task.task_id };
         if (cancelled) return;
         if (isTaskFinished(latest)) finish(latest);
         else setTask(latest);
       } catch (failure) {
         if (!cancelled) {
           setTask(null);
-          setOutcome({ kind: "error", message: errorMessage(failure, "The run status could not be checked.") });
+          setOutcome({ kind: "error", message: errorMessage(failure, "L'état de l'exécution n'a pas pu être vérifié.") });
         }
       }
     }, POLL_MS);
