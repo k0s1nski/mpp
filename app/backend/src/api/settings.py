@@ -31,6 +31,12 @@ SETTING_DEFINITIONS: tuple[dict[str, Any], ...] = (
     {"key": "OPENAI_MODEL", "label": "OpenAI model", "group": "Language model", "kind": "string", "default": OPENAI_MODEL, "restart": False},
     {"key": "OLLAMA_BASE_URL", "label": "Ollama base URL", "group": "Language model", "kind": "string", "default": OLLAMA_BASE_URL, "restart": False},
     {"key": "OLLAMA_MODEL", "label": "Ollama model", "group": "Language model", "kind": "string", "default": OLLAMA_MODEL, "restart": False},
+    {"key": "SIGNAL_SMA_LONG", "label": "Moyenne longue (jours)", "group": "Signaux", "kind": "integer", "default": 200, "restart": False, "minimum": 50, "maximum": 400},
+    {"key": "SIGNAL_SMA_SHORT", "label": "Moyenne courte (jours)", "group": "Signaux", "kind": "integer", "default": 50, "restart": False, "minimum": 10, "maximum": 200},
+    {"key": "SIGNAL_DRAWDOWN", "label": "Baisse depuis le plus haut (fraction)", "group": "Signaux", "kind": "decimal", "default": 0.20, "restart": False, "minimum": 0.05, "maximum": 0.8},
+    {"key": "SIGNAL_EXTENSION", "label": "Écart à la moyenne longue (fraction)", "group": "Signaux", "kind": "decimal", "default": 0.30, "restart": False, "minimum": 0.05, "maximum": 2},
+    {"key": "SIGNAL_CONCENTRATION", "label": "Poids maximal d'une ligne (fraction)", "group": "Signaux", "kind": "decimal", "default": 0.15, "restart": False, "minimum": 0.01, "maximum": 1},
+    {"key": "SIGNAL_EVENT_DAYS", "label": "Fenêtre des événements (jours)", "group": "Signaux", "kind": "integer", "default": 14, "restart": False, "minimum": 1, "maximum": 90},
 )
 DEFINITIONS_BY_KEY = {item["key"]: item for item in SETTING_DEFINITIONS}
 
