@@ -23,7 +23,7 @@ application has never been deployed, so no data needs migrating.
 - **Accounting:** one `transaction` table (buy, sell, dividend, fee, deposit,
   withdrawal) per `account` (`cto`, `employee_savings`). Positions are computed
   with the French weighted-average cost (PMP), acquisition fees included.
-  After-tax estimate: 30 % PFU (CTO), 17.2 % social charges (PEE).
+  After-tax estimate: 31.4 % PFU (CTO) and 18.6 % social charges (PEE) since 1 January 2026 (LFSS 2026), editable as settings.
 - **FCPE:** the owner enters the unit value (NAV) from Amundi statements; between
   entries the value is estimated from `SOP.PA` and labelled as an estimate.
 - **Signals:** fixed rules over a months-to-years horizon (trend vs SMA 200 /

@@ -122,7 +122,7 @@ def test_performance_endpoint_empty(app_db):
     app = FastAPI()
     app.include_router(portfolio_router)
     body = TestClient(app).get("/api/portfolio/performance").json()
-    assert body == {"start": None, "series": [], "xirr": None, "twr": None,
+    assert body == {"start": None, "series": [], "xirr": None, "twr": None, "incomplete": False,
                     "benchmark": {"symbol": "^FCHI", "return": None}}
 
 
@@ -179,3 +179,37 @@ def test_twr_ignores_a_holding_until_it_is_priced(db):
     result = performance(db, start + timedelta(days=4))
     assert result["twr"] == pytest.approx(0.0, abs=1e-9)  # nothing moved once priced
     assert [point["value"] for point in result["series"]] == [1000.0, 1000.0, 1000.0, 5500.0, 5500.0]
+
+
+def test_xirr_ignores_unpriced_holdings_and_flags_incomplete(db):
+    from services.performance import performance
+
+    account, share = _setup(db)
+    pee = Account(name="PEE", kind="employee_savings", broker="Amundi")
+    db.add(pee)
+    db.flush()
+    fund = Instrument(symbol="FCPE", name="FCPE", kind="fund", tracks_instrument_id=share.id)
+    db.add(fund)
+    db.flush()
+    _buy(db, account, share, date(2025, 11, 27), 10, 100)
+    _buy(db, pee, fund, date(2025, 11, 27), 10, 100)  # no NAV entered yet
+    _close(db, share, date(2025, 11, 27), 100)
+    _close(db, share, date(2026, 11, 27), 110)
+    result = performance(db, date(2026, 11, 27))
+    assert result["xirr"] == pytest.approx(0.10, abs=1e-3)
+    assert result["incomplete"] is True
+
+
+def test_fee_with_instrument_lowers_returns(db):
+    from services.performance import performance
+
+    account, share = _setup(db)
+    _buy(db, account, share, date(2025, 1, 6), 10, 100)
+    db.add(Transaction(account_id=account.id, instrument_id=share.id, kind="fee", date=date(2025, 1, 7), amount=50))
+    db.flush()
+    for day in (date(2025, 1, 6), date(2025, 1, 7), date(2026, 1, 6)):
+        _close(db, share, day, 100)
+    result = performance(db, date(2026, 1, 6))
+    assert result["twr"] == pytest.approx(-0.05)
+    assert result["xirr"] == pytest.approx(-0.0476, abs=1e-3)
+    assert result["incomplete"] is False

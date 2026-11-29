@@ -37,6 +37,8 @@ SETTING_DEFINITIONS: tuple[dict[str, Any], ...] = (
     {"key": "SIGNAL_EXTENSION", "label": "Écart à la moyenne longue (fraction)", "group": "Signaux", "kind": "decimal", "default": 0.30, "restart": False, "minimum": 0.05, "maximum": 2},
     {"key": "SIGNAL_CONCENTRATION", "label": "Poids maximal d'une ligne (fraction)", "group": "Signaux", "kind": "decimal", "default": 0.15, "restart": False, "minimum": 0.01, "maximum": 1},
     {"key": "SIGNAL_EVENT_DAYS", "label": "Fenêtre des événements (jours)", "group": "Signaux", "kind": "integer", "default": 14, "restart": False, "minimum": 1, "maximum": 90},
+    {"key": "TAX_RATE_CTO", "label": "Flat tax sur plus-values CTO (fraction)", "group": "Fiscalité", "kind": "decimal", "default": 0.314, "restart": False, "minimum": 0, "maximum": 1, "description": "PFU 31,4 % depuis le 1er janvier 2026 (LFSS 2026)."},
+    {"key": "TAX_RATE_EMPLOYEE_SAVINGS", "label": "Prélèvements sociaux PEE (fraction)", "group": "Fiscalité", "kind": "decimal", "default": 0.186, "restart": False, "minimum": 0, "maximum": 1, "description": "18,6 % depuis 2026 ; vérifiez le taux applicable à votre plan."},
 )
 DEFINITIONS_BY_KEY = {item["key"]: item for item in SETTING_DEFINITIONS}
 

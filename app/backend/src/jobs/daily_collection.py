@@ -53,21 +53,25 @@ def _history_start(session: Session, instrument: Instrument, today: date) -> dat
     # A purchase dated before the stored history (entered after the first collection) needs a backfill.
     if first is not None and earliest > needed + BACKFILL_TOLERANCE:
         return needed
-    return last + timedelta(days=1)
+    # Re-request the last stored day: a bar fetched during market hours is replaced by the real close.
+    return last
 
 
 def _save_prices(session: Session, instrument: Instrument, bars) -> int:
-    existing = set(session.scalars(select(PriceDaily.date).where(PriceDaily.instrument_id == instrument.id)))
+    """Insert new bars and overwrite existing ones (a stored intraday bar becomes the real close)."""
+    start = min((bar.date for bar in bars), default=None)
+    existing = {row.date: row for row in session.scalars(select(PriceDaily).where(
+        PriceDaily.instrument_id == instrument.id, PriceDaily.date >= start))} if start else {}
     saved = 0
     for bar in bars:
-        if bar.date in existing:
-            continue
-        session.add(PriceDaily(
-            instrument_id=instrument.id, date=bar.date, open=bar.open, high=bar.high, low=bar.low,
-            close=bar.close, adjusted_close=bar.adjusted_close, volume=bar.volume,
-        ))
-        existing.add(bar.date)
-        saved += 1
+        row = existing.get(bar.date)
+        if row is None:
+            row = PriceDaily(instrument_id=instrument.id, date=bar.date)
+            session.add(row)
+            existing[bar.date] = row
+            saved += 1
+        row.open, row.high, row.low, row.close = bar.open, bar.high, bar.low, bar.close
+        row.adjusted_close, row.volume = bar.adjusted_close, bar.volume
     return saved
 
 
@@ -101,11 +105,19 @@ def collect_instrument(session: Session, provider: MarketDataProvider, instrumen
                        today: date | None = None) -> dict:
     """Prices (incremental), today's fundamentals snapshot and events for one instrument."""
     today = today or date.today()
-    result: dict = {"prices_saved": 0, "warnings": []}
+    result: dict = {"prices_saved": 0, "warnings": [], "error": None}
+    has_history = session.scalar(select(func.count()).where(PriceDaily.instrument_id == instrument.id)) > 0
     start = _history_start(session, instrument, today)
     if start <= today:
-        result["prices_saved"] = _save_prices(session, instrument, provider.history(instrument.symbol, start))
-    if instrument.kind == "share":
+        try:
+            bars = provider.history(instrument.symbol, start)
+        except ProviderError as error:
+            bars, result["error"] = [], str(error)
+        if not bars and not has_history and result["error"] is None:
+            result["error"] = f"Yahoo returned no history for {instrument.symbol}."
+        # An empty incremental answer (weekend, holiday, before the open) just means nothing new.
+        result["prices_saved"] = _save_prices(session, instrument, bars)
+    if instrument.kind == "share":  # independent of the price history call
         for label, step in (("fundamentals", lambda: _save_fundamentals(session, instrument, provider, today)),
                             ("events", lambda: _save_events(session, instrument, provider))):
             try:
@@ -137,6 +149,8 @@ def _collect_many(session: Session, provider: MarketDataProvider, instruments: l
         except ProviderError as error:
             detail["errors"][instrument.symbol] = str(error)
             continue
+        if result["error"]:
+            detail["errors"][instrument.symbol] = result["error"]
         detail["prices_saved"] += result["prices_saved"]
         if result["warnings"]:
             detail["warnings"][instrument.symbol] = result["warnings"]

@@ -11,10 +11,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from models.schema import Account, FundNav, Instrument, PriceDaily, Transaction
+from runtime_settings import get_setting
 from services.ledger import ordered
 
 ZERO = Decimal(0)
-TAX_RATES = {"cto": Decimal("0.30"), "employee_savings": Decimal("0.172")}
+# PFU 31.4 % and social charges 18.6 % on capital income from 1 January 2026 (LFSS 2026); editable in settings.
+TAX_RATE_DEFAULTS = {"cto": 0.314, "employee_savings": 0.186}
+TAX_RATE_SETTINGS = {"cto": "TAX_RATE_CTO", "employee_savings": "TAX_RATE_EMPLOYEE_SAVINGS"}
 EMPLOYEE_SAVINGS_TAX_NOTE = "Plus-value PEE : prélèvements sociaux uniquement (estimation)"
 
 
@@ -139,7 +142,7 @@ def _value(session: Session, position: Position, instrument: Instrument, account
     position.price, position.price_date = price, price_date
     position.value = position.quantity * price
     position.unrealised = position.value - position.invested
-    rate = TAX_RATES[account.kind]
+    rate = Decimal(str(get_setting(TAX_RATE_SETTINGS[account.kind], TAX_RATE_DEFAULTS[account.kind])))
     position.tax_if_sold = rate * max(position.unrealised, ZERO)
     position.net_if_sold = position.value - position.tax_if_sold
     if account.kind == "employee_savings":

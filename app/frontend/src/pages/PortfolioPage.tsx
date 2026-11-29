@@ -97,6 +97,7 @@ export default function PortfolioPage({ portfolio, performance, accounts, signal
             <div><dt>Rendement pondéré (TWR)</dt><dd className={trendClass(performance?.twr)}>{ratio(performance?.twr)}</dd></div>
             <div><dt>CAC 40 sur la période</dt><dd className={trendClass(performance?.benchmark.return)}>{ratio(performance?.benchmark.return)}</dd></div>
           </dl>
+          {performance?.incomplete && <p className="muted-line"><span className="status-pill warn">Incomplet</span> Rendements calculés hors positions sans cours (valeur liquidative à saisir ou cours à collecter).</p>}
           {!performance ? <div className="chart-empty">Chargement…</div>
             : performance.series.length < 2 ? <div className="chart-empty">L'historique apparaît après deux jours de cours collectés.</div>
             : (

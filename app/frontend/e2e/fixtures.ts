@@ -75,6 +75,7 @@ export const performance = {
   xirr: 0.084,
   twr: 0.061,
   benchmark: { symbol: "^FCHI", return: 0.032 },
+  incomplete: false,
 };
 
 export const transactions = [

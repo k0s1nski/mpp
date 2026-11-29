@@ -209,8 +209,13 @@ def serialize_explanation(explanation: Explanation | None) -> dict | None:
     return {"text": explanation.text, "date": explanation.date.isoformat(), "model": explanation.model}
 
 
-def latest_holding_explanation(session: Session, instrument_id: int) -> dict | None:
-    return serialize_explanation(_latest(session, "holding", instrument_id))
+def latest_holding_explanation(session: Session, instrument_id: int, as_of: date) -> dict | None:
+    """The latest text only if it was written for today's inputs; never a stale story next to a new signal."""
+    latest = _latest(session, "holding", instrument_id)
+    payload = holding_payload(session, instrument_id, as_of) if latest else None
+    if latest is None or payload is None or latest.input_hash != _hash(payload):
+        return None
+    return serialize_explanation(latest)
 
 
 def latest_digest(session: Session) -> dict | None:

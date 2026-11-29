@@ -65,7 +65,7 @@ def holding_detail(session: Session, instrument_id: int, as_of: date | None = No
         "price_symbol": priced.symbol,
         "positions": [serialize_position(p) for p in positions(session, as_of) if p.instrument_id == instrument_id],
         "signal": serialize_signal(*evaluated[0], as_of) if evaluated else None,
-        "explanation": latest_holding_explanation(session, instrument_id),
+        "explanation": latest_holding_explanation(session, instrument_id, as_of),
         "rule": serialize_rule(session.scalar(select(HoldingRule).where(HoldingRule.instrument_id == instrument_id))),
         "events_upcoming": [{"kind": e.kind, "date": e.date.isoformat(), "amount": e.amount} for e in events],
         "prices": _prices(session, priced.id, as_of, thresholds),

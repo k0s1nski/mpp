@@ -22,7 +22,7 @@ router = APIRouter(prefix="/api/transactions", tags=["transactions"])
 Kind = Literal["buy", "sell", "dividend", "fee", "deposit", "withdrawal"]
 _FIELDS = ("account_id", "instrument_id", "kind", "date", "quantity", "unit_price", "fees", "amount",
            "unlock_date", "note")
-QUANTITY_STEP = Decimal("0.0000000001")
+QUANTITY_STEP = Decimal("0.000001")  # the precision shown everywhere, so "sell all" is always possible
 
 
 class TransactionIn(BaseModel):
@@ -90,6 +90,8 @@ def _normalise(db: Session, values: dict) -> dict:
             values["quantity"] = ((values["amount"] - values["fees"]) / price).quantize(QUANTITY_STEP)
         if values.get("quantity") is None or values["quantity"] <= 0:
             _reject("La quantité doit être positive.")
+        if values["quantity"] != values["quantity"].quantize(QUANTITY_STEP):
+            _reject("La quantité est limitée à 6 décimales.")
     else:
         if values.get("amount") is None or values["amount"] <= 0:
             _reject("Le montant doit être positif.")

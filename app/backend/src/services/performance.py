@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from models.schema import FundNav, Instrument, PriceDaily, Transaction
-from services.accounting import ZERO, Book, estimate_fund_price, latest_close
+from services.accounting import ZERO, Book, estimate_fund_price, latest_close, positions
 from services.ledger import ordered
 
 BENCHMARK_SYMBOL = "^FCHI"
@@ -22,7 +22,7 @@ def _f(value) -> float:
 
 
 def _transactions(session: Session, account_id: int | None, end: date | None = None) -> list[Transaction]:
-    statement = select(Transaction).where(Transaction.kind.in_(("buy", "sell", "dividend")))
+    statement = select(Transaction).where(Transaction.kind.in_(("buy", "sell", "dividend", "fee")))
     if account_id is not None:
         statement = statement.where(Transaction.account_id == account_id)
     if end is not None:
@@ -36,6 +36,8 @@ def _flow(tx: Transaction) -> float:
         return _f(tx.quantity) * _f(tx.unit_price) + _f(tx.fees)
     if tx.kind == "sell":
         return -(_f(tx.quantity) * _f(tx.unit_price) - _f(tx.fees))
+    if tx.kind == "fee":
+        return _f(tx.amount)  # money spent on the holding without adding value
     return -_f(tx.amount)  # dividend
 
 
@@ -200,16 +202,20 @@ def benchmark_return(session: Session, start: date, end: date) -> float | None:
 def performance(session: Session, as_of: date, account_id: int | None = None) -> dict:
     start = first_transaction_date(session, account_id)
     if start is None:
-        return {"start": None, "series": [], "xirr": None, "twr": None,
+        return {"start": None, "series": [], "xirr": None, "twr": None, "incomplete": False,
                 "benchmark": {"symbol": BENCHMARK_SYMBOL, "return": None}}
     series = value_series(session, start, as_of, account_id)
     final_value = series[-1]["value"] if series else 0.0
-    flows = investor_flows(session, account_id, as_of) + [(as_of, final_value)]
+    # XIRR uses the same priced-holdings flows as TWR, so an unpriced fund never distorts it.
+    flows = [(point["date"], -point["flow"]) for point in series] + [(as_of, final_value)]
+    incomplete = any(p.missing for p in positions(session, as_of)
+                     if p.quantity > 0 and (account_id is None or p.account_id == account_id))
     return {
         "start": start.isoformat(),
         "series": [{"date": point["date"].isoformat(), "value": point["value"], "invested": point["invested"]}
                    for point in series],
         "xirr": xirr(flows),
         "twr": twr(series, {point["date"]: point["flow"] for point in series}),
+        "incomplete": incomplete,
         "benchmark": {"symbol": BENCHMARK_SYMBOL, "return": benchmark_return(session, start, as_of)},
     }

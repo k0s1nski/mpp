@@ -7,7 +7,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from services.accounting import Position
 
 CENT = Decimal("0.01")
-QUANTITY = Decimal("0.0001")
+QUANTITY = Decimal("0.000001")
 
 
 def money(value: Decimal | None) -> str | None:

@@ -192,3 +192,18 @@ def test_mutations_require_same_origin(client):
 def test_duplicate_account_name_conflicts(client):
     _account(client)
     assert client.post("/api/accounts", json={"name": "cto", "kind": "cto", "broker": "b"}).status_code == 409
+
+
+def test_buy_by_amount_rounds_quantity_to_six_decimals_and_can_be_sold_out(client):
+    account, instrument = _account(client), _instrument(client)
+    bought = _tx(client, account_id=account, instrument_id=instrument, kind="buy", date="2026-01-10",
+                 amount=1000, unit_price=3)
+    assert bought.json()["quantity"] == "333.333333"
+    sold = _tx(client, account_id=account, instrument_id=instrument, kind="sell", date="2026-02-01",
+               quantity="333.333333", unit_price=3)
+    assert sold.status_code == 201
+
+
+def test_quantity_with_more_than_six_decimals_is_rejected(client):
+    account, instrument = _account(client), _instrument(client)
+    assert _buy(client, account, instrument, quantity="1.1234567").status_code == 422

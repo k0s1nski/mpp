@@ -172,9 +172,9 @@ def test_tax_cto_and_employee_savings(db):
     db.add(FundNav(instrument_id=fund.id, date=TODAY, nav=150))
     db.flush()
     by_symbol = {position.symbol: position for position in positions(db, TODAY)}
-    assert by_symbol["AAA.PA"].tax_if_sold == D("150")  # 30 % of 500
-    assert by_symbol["AAA.PA"].net_if_sold == D("1350")
-    assert by_symbol["FCPE-SOPRA"].tax_if_sold == D("86")  # 17.2 % of 500
+    assert by_symbol["AAA.PA"].tax_if_sold == D("157")  # 31.4 % of 500 (PFU 2026)
+    assert by_symbol["AAA.PA"].net_if_sold == D("1343")
+    assert by_symbol["FCPE-SOPRA"].tax_if_sold == D("93")  # 18.6 % of 500
 
 
 def test_no_tax_on_a_loss(db):
@@ -243,6 +243,16 @@ def test_portfolio_endpoint_shape(app_db):
     body = TestClient(app).get(f"/api/portfolio?as_of={TODAY.isoformat()}").json()
     assert body["totals"] == {"value": "1100.00", "invested": "1000.00", "unrealised": "100.00",
                               "realised": "0.00", "dividends": "0.00", "incomplete": False}
-    assert body["positions"][0]["quantity"] == "10.0000"
+    assert body["positions"][0]["quantity"] == "10.000000"
     assert body["exposure"] == [{"group": "AAA.PA", "name": "AAA.PA", "weight_pct": "100.00"}]
     assert body["accounts"][0]["value"] == "1100.00"
+
+
+def test_tax_rates_come_from_settings(db, monkeypatch):
+    import services.accounting as accounting
+
+    monkeypatch.setattr(accounting, "get_setting", lambda key, default=None: {"TAX_RATE_CTO": 0.30}.get(key, default))
+    account, share = _account(db), _share(db)
+    _tx(db, account, share, "buy", date(2026, 1, 5), 10, 100)
+    _close(db, share, TODAY, 150)
+    assert _only(db).tax_if_sold == D("150")

@@ -3,7 +3,7 @@
 A private portfolio app for Euronext Paris shares (a Trade Republic compte-titres) and an employee-savings fund (FCPE) at Amundi. For each holding it answers one question with facts you can check: **is now a good moment to buy more, or to sell?** It is a decision aid, not investment advice.
 
 - **Fast:** pages read only the local database. One daily job (after the Paris close) collects free Yahoo Finance data and Google News RSS.
-- **Accounting:** buys, sells, dividends, fees and deposits per account; weighted-average cost (PMP) with fees; gain after the 30 % flat tax (CTO) or 17.2 % social charges (PEE); XIRR, time-weighted return and the CAC 40 over the same period.
+- **Accounting:** buys, sells, dividends, fees and deposits per account; weighted-average cost (PMP) with fees; gain after the 31.4 % flat tax (CTO) or 18.6 % social charges (PEE), the 2026 rates, editable in Réglages; XIRR, time-weighted return and the CAC 40 over the same period.
 - **Signals:** fixed rules over a months-to-years horizon (trend vs 200/50-day averages, drop from the 52-week high, stretch above the average, valuation vs its own history, your buy/sell/stop levels, concentration including combined Sopra Steria exposure, upcoming earnings and dividend dates). Every signal lists its reasons.
 - **AI only where it helps:** OpenAI or Ollama writes a short French explanation per holding, a weekly digest and filters news relevance. Any number it writes that is not in its input causes the text to be thrown away.
 - **MCP the other way round:** a read-only MCP server lets Claude Desktop query your portfolio.

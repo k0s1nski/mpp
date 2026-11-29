@@ -60,7 +60,7 @@ class YahooProvider:
         except Exception as error:
             raise ProviderError(f"Yahoo history failed for {symbol}.") from error
         if frame is None or frame.empty:
-            raise ProviderError(f"Yahoo returned no history for {symbol}.")
+            return []  # the caller decides whether "nothing" is an error (first fetch) or normal
         bars = []
         for index, row in frame.iterrows():
             close = _number(row.get("Close"))
@@ -85,7 +85,7 @@ class YahooProvider:
         except Exception as error:
             raise ProviderError(f"Yahoo fundamentals failed for {symbol}.") from error
         dividend_yield = _number(info.get("dividendYield"))
-        if dividend_yield is not None and dividend_yield > 1:
+        if dividend_yield is not None:  # yfinance 1.x reports a percentage (2.5 means 2.5 %)
             dividend_yield /= 100
         return Fundamentals(
             pe=_number(info.get("trailingPE")),

@@ -81,16 +81,18 @@ def test_incremental_collection_requests_from_day_after_last_price(app_db):
                                open=1, high=1, low=1, close=1, volume=1))
     provider = FakeProvider()
     run_collection(provider=provider, stages=("prices",), today=TODAY)
-    assert provider.history_calls == [("AAA.PA", TODAY - timedelta(days=2))]
+    assert provider.history_calls == [("AAA.PA", TODAY - timedelta(days=3))]
 
 
-def test_collection_is_skipped_when_prices_are_current(app_db):
+def test_collection_rerequests_today_to_replace_a_partial_bar(app_db):
     with app_db.begin() as session:
         instrument = _share(session, "AAA.PA")
         session.add(PriceDaily(instrument_id=instrument.id, date=TODAY, open=1, high=1, low=1, close=1, volume=1))
     provider = FakeProvider()
     run_collection(provider=provider, stages=("prices",), today=TODAY)
-    assert provider.history_calls == []
+    assert provider.history_calls == [("AAA.PA", TODAY)]
+    with app_db() as session:
+        assert session.query(PriceDaily).filter_by(date=TODAY).one().close == 11.5
 
 
 def test_one_symbol_failure_does_not_stop_others(app_db):
@@ -204,3 +206,50 @@ def test_benchmark_history_covers_the_whole_portfolio(app_db):
     provider = FakeProvider()
     run_collection(provider=provider, stages=("benchmark",), today=TODAY)
     assert provider.history_calls == [("^FCHI", date(2025, 3, 10) - timedelta(days=365))]
+
+
+def test_incremental_collection_overwrites_last_stored_bar(app_db):
+    with app_db.begin() as session:
+        instrument = _share(session, "AAA.PA")
+        session.add(PriceDaily(instrument_id=instrument.id, date=TODAY - timedelta(days=1),
+                               open=1, high=1, low=1, close=1, volume=1))  # intraday bar stored at noon
+    run_collection(provider=FakeProvider(), stages=("prices",), today=TODAY)
+    with app_db() as session:
+        closes = {row.date: row.close for row in session.query(PriceDaily)}
+        assert closes == {TODAY - timedelta(days=1): 10.5, TODAY: 11.5}
+
+
+def test_empty_incremental_history_is_not_an_error(app_db):
+    class Weekend(FakeProvider):
+        def history(self, symbol, start):
+            self.history_calls.append((symbol, start))
+            return []
+
+    with app_db.begin() as session:
+        instrument = _share(session, "AAA.PA")
+        session.add(PriceDaily(instrument_id=instrument.id, date=TODAY - timedelta(days=1),
+                               open=1, high=1, low=1, close=1, volume=1))
+    result = run_collection(provider=Weekend(), stages=("prices",), today=TODAY)
+    assert result["stages"]["prices"]["status"] == "succeeded"
+    with app_db() as session:
+        assert session.query(FundamentalSnapshot).count() == 1
+
+
+def test_first_fetch_returning_nothing_is_an_error(app_db):
+    class Empty(FakeProvider):
+        def history(self, symbol, start):
+            return []
+
+    with app_db.begin() as session:
+        _share(session, "AAA.PA")
+    result = run_collection(provider=Empty(), stages=("prices",), today=TODAY)
+    assert set(result["stages"]["prices"]["detail"]["errors"]) == {"AAA.PA"}
+
+
+def test_fundamentals_saved_when_history_fails(app_db):
+    with app_db.begin() as session:
+        _share(session, "AAA.PA")
+    run_collection(provider=FakeProvider(failing={"AAA.PA"}), stages=("prices",), today=TODAY)
+    with app_db() as session:
+        assert session.query(FundamentalSnapshot).count() == 1
+        assert session.query(CorporateEvent).count() == 1

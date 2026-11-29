@@ -83,9 +83,8 @@ def test_history_maps_rows_to_price_bars():
     assert bars[1].close == 184.5 and bars[0].adjusted_close == 181.0 and bars[1].volume == 1200
 
 
-def test_history_empty_raises_provider_error():
-    with pytest.raises(ProviderError):
-        YahooProvider().history("NOPE.PA", date(2026, 1, 1))
+def test_history_empty_returns_no_bars():
+    assert YahooProvider().history("NOPE.PA", date(2026, 1, 1)) == []
 
 
 def test_history_yfinance_exception_raises_provider_error(monkeypatch):
@@ -127,6 +126,11 @@ def test_dividend_yield_percent_is_normalised_to_a_fraction():
     fundamentals = YahooProvider().fundamentals("SOP.PA")
     assert fundamentals.dividend_yield == pytest.approx(0.025)
     assert fundamentals.pe == 14.2
+
+
+def test_dividend_yield_below_one_percent_is_still_a_percent():
+    FakeTicker.infos["AIR.PA"] = {"dividendYield": 0.8}
+    assert YahooProvider().fundamentals("AIR.PA").dividend_yield == pytest.approx(0.008)
 
 
 def test_news_maps_content_items():

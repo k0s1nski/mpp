@@ -92,3 +92,15 @@ test("lists buy-zone holdings first with their top reason", async ({ page }) => 
   await expect(items.nth(1)).toContainText("Zone de vente");
   await expect(items.nth(2)).toContainText("Rien à faire");
 });
+
+test("flags returns that leave out a holding without a price", async ({ page, api }) => {
+  api.override("GET", "/api/portfolio/performance", (route) => json(route, { start: "2026-07-01", series: [], xirr: 0.1, twr: 0.1, incomplete: true, benchmark: { symbol: "^FCHI", return: 0.02 } }));
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: "Performance" }).getByText(/hors positions sans cours/)).toBeVisible();
+});
+
+test("shows fractional quantities to six decimals", async ({ page, api }) => {
+  api.override("GET", "/api/portfolio", (route) => json(route, { ...portfolio, positions: [{ ...portfolio.positions[0], quantity: "3.123456" }] }));
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: "Positions" }).getByText("3,123456")).toBeVisible();
+});

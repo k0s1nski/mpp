@@ -141,3 +141,17 @@ def test_explanations_stage_survives_missing_llm(held, monkeypatch):
     result = run_collection(stages=("explanations",), today=TODAY, provider=object())
     assert result["stages"]["explanations"]["status"] == "succeeded"
     assert result["stages"]["explanations"]["detail"]["explanations"] == 0
+
+
+def test_stale_explanation_is_not_shown(held, monkeypatch):
+    app_db, share_id = held
+    monkeypatch.setattr(holdings, "_today", lambda: TODAY)
+    with app_db() as session:
+        explain_holding(session, share_id, TODAY, llm=FakeLLM("Alpha vaut 1100 €."))
+        account = session.query(Account).one()
+        session.add(Transaction(account_id=account.id, instrument_id=share_id, kind="buy", date=TODAY,
+                                quantity=5, unit_price=110, fees=0))  # inputs changed, no new text yet
+        session.commit()
+    app = FastAPI()
+    app.include_router(holdings_router)
+    assert TestClient(app).get(f"/api/holdings/{share_id}").json()["explanation"] is None

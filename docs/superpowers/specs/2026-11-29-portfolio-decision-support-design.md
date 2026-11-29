@@ -125,7 +125,7 @@ weighted-average cost method (PMP, prix moyen pondéré).
   date) and labelled "estimate" with the date of the last real NAV.
 - Per position and per account: quantity, PMP, invested, market value,
   unrealised P&L, realised P&L, dividends received, fees paid.
-- **Estimated after-tax gain if sold today** (CTO: 30 % PFU on the gain;
+- **Estimated after-tax gain if sold today** (CTO: PFU on the gain — 31.4 % since 2026, a setting;
   employee savings: shown separately, social charges only, with a note).
 - Portfolio return: money-weighted annualised return (XIRR) and
   time-weighted return; comparison against CAC 40 over the same periods.

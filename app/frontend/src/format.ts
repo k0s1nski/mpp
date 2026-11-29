@@ -39,7 +39,7 @@ export function weight(value: string | number | null | undefined, digits = 1): s
 
 export function quantity(value: string | number | null | undefined): string {
   const parsed = num(value);
-  return parsed === null ? "—" : new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 4 }).format(parsed);
+  return parsed === null ? "—" : new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 6 }).format(parsed);
 }
 
 export function trendClass(value: string | number | null | undefined): string {

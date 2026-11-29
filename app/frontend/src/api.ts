@@ -75,6 +75,8 @@ export type Performance = {
   xirr: number | null;
   twr: number | null;
   benchmark: { symbol: string; return: number | null };
+  /** A held position has no price yet: returns cover the priced holdings only. */
+  incomplete: boolean;
 };
 
 export type JobRun = {
