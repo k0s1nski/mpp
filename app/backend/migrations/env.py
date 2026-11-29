@@ -4,7 +4,7 @@ from logging.config import fileConfig
 from alembic import context
 from config import DATABASE_URL
 from database.init_db import Base
-import models.stocks  # noqa: F401
+import models.schema  # noqa: F401
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

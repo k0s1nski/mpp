@@ -2,7 +2,6 @@ from pathlib import Path
 from typing import Generator
 import os
 
-from sqlalchemy import inspect
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import declarative_base, sessionmaker, Session
 
@@ -90,27 +89,19 @@ def _current_revision(connection: Connection) -> str | None:
 def run_migrations(target_engine: Engine) -> None:
     """Bring the application schema to the Alembic head (API role only; ADR 0015).
 
-    - No application tables yet: build the current schema with create_all and
-      stamp it at head, so revisions never replay over freshly created tables.
-    - Already tracked by Alembic: apply pending revisions only.
-    - Legacy database created before Alembic tracking: create missing tables,
-      then apply the (idempotent) revisions once to start tracking it.
+    - Not tracked by Alembic yet: build the schema with create_all and stamp head.
+    - Already tracked: apply pending revisions only.
     """
     from alembic import command
 
-    import models.stocks  # noqa: F401  (register every model on Base.metadata)
+    import models.schema  # noqa: F401  (register every model on Base.metadata)
 
     with target_engine.begin() as connection:
         alembic_config = _alembic_config(connection)
-        inspector = inspect(connection)
-        has_application_tables = inspector.has_table("stocks")
-        if not has_application_tables:
+        if _current_revision(connection) is None:
             Base.metadata.create_all(connection)
             command.stamp(alembic_config, "head")
-        elif _current_revision(connection) is not None:
-            command.upgrade(alembic_config, "head")
         else:
-            Base.metadata.create_all(connection)
             command.upgrade(alembic_config, "head")
 
 
