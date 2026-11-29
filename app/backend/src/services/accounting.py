@@ -59,44 +59,68 @@ def latest_close(session: Session, instrument_id: int, as_of: date) -> tuple[Dec
     return None if row is None else (_d(row.close), row.date)
 
 
+def estimate_fund_price(nav: Decimal, nav_date: date, close_now: tuple[Decimal, date] | None,
+                        close_at_nav: tuple[Decimal, date] | None) -> tuple[Decimal, date, bool]:
+    """Move the NAV by the tracked share's change since the NAV date; else the NAV unchanged."""
+    if close_now and close_at_nav and close_now[1] > nav_date and close_at_nav[0] > 0:
+        return nav * close_now[0] / close_at_nav[0], close_now[1], True
+    return nav, nav_date, False
+
+
 def fund_price(session: Session, fund: Instrument, as_of: date) -> tuple[Decimal | None, date | None, bool]:
     """Latest manual NAV, moved by the tracked share since the NAV date (estimate)."""
     nav = session.scalar(select(FundNav).where(FundNav.instrument_id == fund.id, FundNav.date <= as_of)
                          .order_by(FundNav.date.desc()).limit(1))
     if nav is None:
         return None, None, False
+    close_now = close_at_nav = None
     if fund.tracks_instrument_id:
-        today = latest_close(session, fund.tracks_instrument_id, as_of)
-        at_nav = latest_close(session, fund.tracks_instrument_id, nav.date)
-        if today and at_nav and today[1] > nav.date and at_nav[0] > 0:
-            return _d(nav.nav) * today[0] / at_nav[0], today[1], True
-    return _d(nav.nav), nav.date, False
+        close_now = latest_close(session, fund.tracks_instrument_id, as_of)
+        close_at_nav = latest_close(session, fund.tracks_instrument_id, nav.date)
+    return estimate_fund_price(_d(nav.nav), nav.date, close_now, close_at_nav)
+
+
+class Book:
+    """Running PMP state of one (account, instrument); apply transactions in ledger order."""
+
+    def __init__(self) -> None:
+        self.quantity = self.cost = self.realised = self.dividends = self.fees = ZERO
+        self.unlock_dates: list[tuple[date, Decimal]] = []
+
+    def apply(self, tx: Transaction) -> None:
+        fees = _d(tx.fees)
+        self.fees += fees
+        if tx.kind == "buy":
+            self.cost += _d(tx.quantity) * _d(tx.unit_price) + fees
+            self.quantity += _d(tx.quantity)
+            if tx.unlock_date:
+                self.unlock_dates.append((tx.unlock_date, _d(tx.quantity)))
+        elif tx.kind == "sell":
+            if self.quantity <= 0:  # rejected by the API; never divide by zero on bad data
+                return
+            quantity = _d(tx.quantity)
+            average = self.cost / self.quantity
+            self.realised += quantity * _d(tx.unit_price) - fees - quantity * average
+            self.cost -= quantity * average
+            self.quantity -= quantity
+        elif tx.kind == "dividend":
+            self.dividends += _d(tx.amount)
+        elif tx.kind == "fee":
+            self.fees += _d(tx.amount)
+
+    @property
+    def invested(self) -> Decimal:
+        return self.cost if self.quantity else ZERO
 
 
 def _replay(position: Position, transactions: list[Transaction]) -> None:
-    cost = ZERO
+    book = Book()
     for tx in ordered(transactions):
-        fees = _d(tx.fees)
-        position.fees += fees
-        if tx.kind == "buy":
-            cost += _d(tx.quantity) * _d(tx.unit_price) + fees
-            position.quantity += _d(tx.quantity)
-            if tx.unlock_date:
-                position.unlock_dates.append((tx.unlock_date, _d(tx.quantity)))
-        elif tx.kind == "sell":
-            quantity = _d(tx.quantity)
-            if position.quantity <= 0:  # rejected by the API; never divide by zero on bad data
-                continue
-            average = cost / position.quantity
-            position.realised += quantity * _d(tx.unit_price) - fees - quantity * average
-            cost -= quantity * average
-            position.quantity -= quantity
-        elif tx.kind == "dividend":
-            position.dividends += _d(tx.amount)
-        elif tx.kind == "fee":
-            position.fees += _d(tx.amount)
-    position.invested = cost if position.quantity else ZERO
-    position.pmp = cost / position.quantity if position.quantity else ZERO
+        book.apply(tx)
+    position.quantity, position.realised = book.quantity, book.realised
+    position.dividends, position.fees, position.unlock_dates = book.dividends, book.fees, book.unlock_dates
+    position.invested = book.invested
+    position.pmp = book.cost / book.quantity if book.quantity else ZERO
 
 
 def _value(session: Session, position: Position, instrument: Instrument, account: Account, as_of: date) -> None:

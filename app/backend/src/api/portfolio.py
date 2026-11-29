@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from database.init_db import get_session
 from models.schema import Instrument
 from services.accounting import Position, account_summary, exposure_by_group, positions, summarise
+from services.performance import performance
 
 router = APIRouter(prefix="/api/portfolio", tags=["portfolio"])
 
@@ -59,3 +60,9 @@ def read_portfolio(as_of: date | None = Query(None), db: Session = Depends(get_s
                      for group, weight in exposure_by_group(held).items()],
         "totals": _serialize_totals(summarise(items)),
     }
+
+
+@router.get("/performance")
+def read_performance(account_id: int | None = Query(None), as_of: date | None = Query(None),
+                     db: Session = Depends(get_session)) -> dict:
+    return performance(db, as_of or date.today(), account_id)
