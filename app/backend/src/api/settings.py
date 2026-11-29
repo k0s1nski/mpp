@@ -1,50 +1,36 @@
-"""Configuration API with masked secrets and explicit restart boundaries."""
+"""Configuration API with masked secrets."""
 
 from __future__ import annotations
 
 import asyncio
 from ipaddress import ip_address
-from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException
 from starlette.requests import HTTPConnection
 from pydantic import BaseModel, Field
-from sqlalchemy import text
-from sqlalchemy.engine import make_url
 
 from config import (
-    DATABASE_URL,
     LLM_PROVIDER,
     OLLAMA_BASE_URL,
     OLLAMA_MODEL,
     OPENAI_API_KEY,
     OPENAI_MODEL,
-    SUMMARY_NEWS_ARTICLES_PER_SCOPE,
-    SUMMARY_PRICE_HISTORY_DAYS,
     SETTINGS_ENCRYPTION_KEY,
     TRUSTED_SETTINGS_ORIGINS,
-    WEBSOCKET_HOST,
-    WEBSOCKET_PORT,
 )
 from database.configuration import delete_settings, write_settings
-import database.init_db as application_database
 from runtime_settings import get_setting
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
 SETTING_DEFINITIONS: tuple[dict[str, Any], ...] = (
-    {"key": "DATABASE_URL", "label": "Application database URL", "group": "Database", "kind": "secret", "default": DATABASE_URL, "restart": True, "description": "Pending application database target. It is not used until restart; CONFIG_DATABASE_URL must keep pointing to the durable settings database."},
-    {"key": "WEBSOCKET_HOST", "label": "WebSocket host", "group": "Application", "kind": "string", "default": WEBSOCKET_HOST, "restart": True, "description": "Bind address used when starting the backend through its bundled entry point."},
-    {"key": "WEBSOCKET_PORT", "label": "WebSocket port", "group": "Application", "kind": "integer", "default": WEBSOCKET_PORT, "restart": True, "minimum": 1, "maximum": 65535, "description": "Bind port used when starting the backend through its bundled entry point."},
     {"key": "LLM_PROVIDER", "label": "LLM provider", "group": "Language model", "kind": "choice", "options": ["openai", "ollama"], "default": LLM_PROVIDER, "restart": False},
     {"key": "OPENAI_API_KEY", "label": "OpenAI API key", "group": "Language model", "kind": "secret", "default": OPENAI_API_KEY, "restart": False},
     {"key": "OPENAI_MODEL", "label": "OpenAI model", "group": "Language model", "kind": "string", "default": OPENAI_MODEL, "restart": False},
     {"key": "OLLAMA_BASE_URL", "label": "Ollama base URL", "group": "Language model", "kind": "string", "default": OLLAMA_BASE_URL, "restart": False},
     {"key": "OLLAMA_MODEL", "label": "Ollama model", "group": "Language model", "kind": "string", "default": OLLAMA_MODEL, "restart": False},
-    {"key": "SUMMARY_PRICE_HISTORY_DAYS", "label": "Summary price-history days", "group": "Summaries", "kind": "integer", "default": SUMMARY_PRICE_HISTORY_DAYS, "restart": False, "minimum": 1},
-    {"key": "SUMMARY_NEWS_ARTICLES_PER_SCOPE", "label": "Summary articles per scope", "group": "Summaries", "kind": "integer", "default": SUMMARY_NEWS_ARTICLES_PER_SCOPE, "restart": False, "minimum": 1},
 )
 DEFINITIONS_BY_KEY = {item["key"]: item for item in SETTING_DEFINITIONS}
 
@@ -55,7 +41,7 @@ class SettingsUpdate(BaseModel):
 
 
 class TestRequest(BaseModel):
-    provider: Literal["database", "llm"]
+    provider: Literal["llm"]
 
 
 def require_same_origin(request: HTTPConnection) -> None:
@@ -148,10 +134,6 @@ def _coerce_value(key: str, value: Any) -> Any:
             result = value.strip()
             if not result:
                 raise ValueError
-        if key == "DATABASE_URL":
-            parsed = urlparse(result)
-            if parsed.scheme not in {"sqlite", "postgresql", "postgresql+psycopg"}:
-                raise ValueError
         if key == "OLLAMA_BASE_URL":
             parsed = urlparse(result)
             hostname = parsed.hostname or ""
@@ -201,31 +183,9 @@ def _setting_response() -> dict[str, Any]:
         if definition["kind"] == "secret":
             item.pop("value", None)
             item["configured"] = bool(value)
-        if definition["restart"]:
-            active_value = {
-                "DATABASE_URL": application_database.ACTIVE_DATABASE_URL,
-                "WEBSOCKET_HOST": application_database.ACTIVE_WEBSOCKET_HOST or WEBSOCKET_HOST,
-                "WEBSOCKET_PORT": application_database.ACTIVE_WEBSOCKET_PORT or WEBSOCKET_PORT,
-            }.get(key)
-            if key == "DATABASE_URL":
-                item["pending_restart"] = bool(value) and str(value) != str(active_value)
-            else:
-                item["pending_restart"] = value != active_value
-        else:
-            item["pending_restart"] = False
+        item["pending_restart"] = False
         response.append(item)
 
-    response.append({
-        "key": "CONFIG_DATABASE_URL",
-        "label": "Settings bootstrap database URL",
-        "group": "Database",
-        "kind": "secret",
-        "restart_required": True,
-        "pending_restart": False,
-        "configured": True,
-        "description": "Read from the CONFIG_DATABASE_URL process environment variable; intentionally not editable here. Keep this database stable and available so pending settings remain accessible.",
-        "options": [],
-    })
     response.append({
         "key": "SETTINGS_ENCRYPTION_KEY",
         "label": "Settings encryption key",
@@ -270,23 +230,6 @@ def update_settings(payload: SettingsUpdate) -> dict[str, Any]:
 
 def _test_connection(provider: str) -> tuple[bool, str]:
     try:
-        if provider == "database":
-            database_url = get_setting("DATABASE_URL", DATABASE_URL)
-            parsed_url = make_url(database_url)
-            if (
-                parsed_url.get_backend_name() == "sqlite"
-                and parsed_url.database not in {None, "", ":memory:"}
-            ):
-                database_path = Path(parsed_url.database)
-                if not database_path.exists():
-                    return False, "Configured SQLite database file does not exist."
-            test_engine = application_database._create_database_engine(database_url)
-            try:
-                with test_engine.connect() as connection:
-                    connection.execute(text("SELECT 1"))
-            finally:
-                test_engine.dispose()
-            return True, "Configured application database connection succeeded."
         from utils.llm import get_llm
 
         async def invoke_with_timeout():

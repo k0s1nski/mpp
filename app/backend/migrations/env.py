@@ -18,25 +18,8 @@ if config.config_file_name is not None and config.attributes.get("configure_logg
 target_metadata = Base.metadata
 
 
-def _database_url() -> str:
-    """Use the persisted application DATABASE_URL, falling back to the environment."""
-    from database.configuration import initialize_configuration_database, load_all_settings
-
-    try:
-        initialize_configuration_database()
-        persisted = load_all_settings().get("DATABASE_URL")
-    except Exception as error:
-        # Never fall back silently: that could migrate a different database
-        # than the one the application uses.
-        raise RuntimeError(
-            "Unable to read the persisted DATABASE_URL from the settings database "
-            f"({type(error).__name__}). Check CONFIG_DATABASE_URL and SETTINGS_ENCRYPTION_KEY."
-        ) from None
-    return persisted if isinstance(persisted, str) and persisted.strip() else DATABASE_URL
-
-
 if config.attributes.get("connection") is None:
-    config.set_main_option("sqlalchemy.url", _database_url().replace("%", "%%"))
+    config.set_main_option("sqlalchemy.url", DATABASE_URL.replace("%", "%%"))
 
 
 def run_migrations_offline() -> None:

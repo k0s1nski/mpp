@@ -7,34 +7,14 @@ from sqlalchemy.orm import declarative_base, sessionmaker, Session
 
 from config import DATABASE_URL
 from database.configuration import _create_database_engine
-from database.configuration import (
-    delete_settings,
-    initialize_configuration_database,
-    load_all_settings,
-    seed_settings,
-)
+from database.configuration import initialize_configuration_database, seed_settings
 
 Base = declarative_base()
 engine = _create_database_engine(DATABASE_URL)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, future=True)
-ACTIVE_DATABASE_URL = DATABASE_URL
-ACTIVE_WEBSOCKET_HOST = None
-ACTIVE_WEBSOCKET_PORT = None
 # URL whose schema this process already prepared; init_database can run twice
 # (python -m main, then the lifespan handler) without repeating migrations.
 _SCHEMA_READY_URL = None
-# Settings no longer defined by the application (ADR 0013); removed from the
-# settings database on backend startup so stale credentials are not retained.
-RETIRED_SETTING_KEYS = frozenset({
-    "AZURE_OPENAI_API_KEY",
-    "AZURE_OPENAI_ENDPOINT",
-    "AZURE_OPENAI_DEPLOYMENT",
-    "AZURE_OPENAI_API_VERSION",
-    "USE_OLLAMA",
-    # HTTP retry settings lost their only consumer with the direct provider clients.
-    "HTTP_MAX_ATTEMPTS",
-    "HTTP_BACKOFF_SECONDS",
-})
 
 
 def _find_alembic_ini() -> Path:
@@ -52,11 +32,7 @@ def _find_alembic_ini() -> Path:
 
 
 def get_engine() -> Engine:
-    """Return the active application engine.
-
-    ``init_database`` may replace the engine with one for the persisted
-    DATABASE_URL, so callers must not hold on to an engine imported earlier.
-    """
+    """Return the application engine (tests may replace it)."""
     return engine
 
 
@@ -120,36 +96,21 @@ def verify_schema_is_current(target_engine: Engine) -> None:
 
 
 def init_database() -> None:
-    global engine, ACTIVE_DATABASE_URL, ACTIVE_WEBSOCKET_HOST, ACTIVE_WEBSOCKET_PORT, _SCHEMA_READY_URL
-    from config import WEBSOCKET_HOST, WEBSOCKET_PORT
+    global _SCHEMA_READY_URL
 
     is_collector = os.getenv("TRADING_PROCESS_ROLE") == "collector"
+    if _SCHEMA_READY_URL != DATABASE_URL:
+        # Only the API migrates; the collector must not race it (ADR 0015).
+        if is_collector:
+            verify_schema_is_current(engine)
+        else:
+            run_migrations(engine)
+        _SCHEMA_READY_URL = DATABASE_URL
     initialize_configuration_database()
     if not is_collector:
         from api.settings import SETTING_DEFINITIONS
-        delete_settings(set(RETIRED_SETTING_KEYS))
-        seed_settings(
-            {definition["key"]: definition["default"] for definition in SETTING_DEFINITIONS}
-        )
-    persisted_settings = load_all_settings()
-    target_database_url = persisted_settings.get("DATABASE_URL", DATABASE_URL)
-    ACTIVE_WEBSOCKET_HOST = persisted_settings.get("WEBSOCKET_HOST", WEBSOCKET_HOST)
-    ACTIVE_WEBSOCKET_PORT = persisted_settings.get("WEBSOCKET_PORT", WEBSOCKET_PORT)
-    if not isinstance(target_database_url, str) or not target_database_url.strip():
-        raise RuntimeError("The configured application database URL is invalid.")
-    if target_database_url != ACTIVE_DATABASE_URL:
-        engine.dispose()
-        engine = _create_database_engine(target_database_url)
-        SessionLocal.configure(bind=engine)
-        ACTIVE_DATABASE_URL = target_database_url
-    if _SCHEMA_READY_URL == ACTIVE_DATABASE_URL:
-        return
-    # Only the API migrates; the collector must not race it (ADR 0015).
-    if is_collector:
-        verify_schema_is_current(engine)
-    else:
-        run_migrations(engine)
-    _SCHEMA_READY_URL = ACTIVE_DATABASE_URL
+
+        seed_settings({definition["key"]: definition["default"] for definition in SETTING_DEFINITIONS})
 
 
 def get_session() -> Generator[Session, None, None]:
