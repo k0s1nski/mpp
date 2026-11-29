@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { errorMessage, request, sortSignals, type Account, type Instrument, type Performance, type Portfolio, type SignalItem } from "./api";
 import TransactionDialog, { type DialogTarget } from "./components/TransactionDialog";
 import HoldingPage from "./pages/HoldingPage";
+import NewsPage from "./pages/NewsPage";
 import PortfolioPage from "./pages/PortfolioPage";
 import TransactionsPage from "./pages/TransactionsPage";
 import { routeHref, useRoute, type Route } from "./router";
@@ -10,6 +11,7 @@ import SettingsPage from "./SettingsPage";
 const tabs: { route: Route; label: string }[] = [
   { route: { page: "portfolio" }, label: "Portefeuille" },
   { route: { page: "transactions" }, label: "Opérations" },
+  { route: { page: "news" }, label: "Actualités" },
   { route: { page: "settings" }, label: "Réglages" },
 ];
 
@@ -116,6 +118,7 @@ export default function App() {
         {route.page === "portfolio" && <PortfolioPage {...state} />}
         {route.page === "holding" && <HoldingPage {...state} instrumentId={route.instrumentId} />}
         {route.page === "transactions" && <TransactionsPage {...state} />}
+        {route.page === "news" && <NewsPage {...state} />}
         {route.page === "settings" && <SettingsPage />}
       </main>
 

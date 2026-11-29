@@ -180,6 +180,7 @@ export type HoldingDetail = {
   price_symbol: string;
   positions: Position[];
   signal: SignalItem | null;
+  explanation: GeneratedText | null;
   rule: HoldingRule | null;
   events_upcoming: { kind: string; date: string; amount: number | null }[];
   prices: { date: string; close: number; sma50: number | null; sma200: number | null }[];
@@ -191,3 +192,6 @@ export const eventLabels: Record<string, string> = {
   ex_dividend: "Détachement du dividende",
   dividend_payment: "Paiement du dividende",
 };
+
+export type NewsArticle = { id: number; url: string; title: string; source: string | null; published_at: string | null; provider: string; symbol: string };
+export type GeneratedText = { text: string; date: string; model: string };

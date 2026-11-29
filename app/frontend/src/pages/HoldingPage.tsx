@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { AppState } from "../App";
-import { errorMessage, eventLabels, request, transactionLabels, type HoldingDetail, type HoldingRule, type Transaction } from "../api";
+import { errorMessage, eventLabels, request, transactionLabels, type HoldingDetail, type HoldingRule, type NewsArticle, type Transaction } from "../api";
+import ArticleList from "../components/ArticleList";
 import LineChart from "../components/LineChart";
 import SignalCard from "../components/SignalCard";
 import { money, quantity, ratio, signedMoney, trendClass } from "../format";
@@ -18,12 +19,14 @@ function toForm(rule: HoldingRule | null): RuleForm {
 export default function HoldingPage({ accounts, version, instrumentId, openDialog, setError }: Props) {
   const [detail, setDetail] = useState<HoldingDetail | null | "missing">(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [news, setNews] = useState<NewsArticle[]>([]);
 
   useEffect(() => {
     setDetail(null);
     request<HoldingDetail>(`/api/holdings/${instrumentId}`)
       .then(setDetail)
       .catch(() => setDetail("missing"));
+    request<NewsArticle[]>(`/api/news?instrument_id=${instrumentId}`).then(setNews).catch(() => setNews([]));
     request<Transaction[]>(`/api/transactions?instrument_id=${instrumentId}`)
       .then((rows) => setTransactions(rows.filter((row) => row.instrument_id === instrumentId)))
       .catch((failure) => setError(errorMessage(failure, "Les opérations n'ont pas pu être chargées.")));
@@ -85,7 +88,18 @@ export default function HoldingPage({ accounts, version, instrumentId, openDialo
             </dl>
           )}
         </section>
-        <SignalCard signal={detail.signal} />
+        <div className="stack">
+          <SignalCard signal={detail.signal} />
+          <section className="panel ai-text" aria-labelledby="explanation-title">
+            <div className="panel-heading"><h2 id="explanation-title">Explication</h2><span className="status-pill">Texte généré par IA</span></div>
+            {detail.explanation ? (
+              <>
+                <p>{detail.explanation.text}</p>
+                <small className="muted-line">Le {detail.explanation.date}, d'après les chiffres et les actualités ci-dessous ({detail.explanation.model}).</small>
+              </>
+            ) : <p className="muted-line">Pas encore d'explication : elle est rédigée lors de la collecte du soir, si un modèle de langage est configuré.</p>}
+          </section>
+        </div>
       </section>
 
       <section className="account-grid" aria-label="Positions par compte">
@@ -119,6 +133,11 @@ export default function HoldingPage({ accounts, version, instrumentId, openDialo
             </ul>
           )}
         </section>
+      </section>
+
+      <section className="panel" aria-labelledby="holding-news">
+        <div className="panel-heading"><h2 id="holding-news">Actualités récentes</h2></div>
+        <ArticleList articles={news} empty="Aucun article pertinent cette semaine." />
       </section>
 
       <section className="panel holdings-panel" aria-labelledby="holding-transactions">

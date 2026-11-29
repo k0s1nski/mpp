@@ -117,12 +117,20 @@ export function holdingDetail(instrumentId: number) {
     price_symbol: instrument.kind === "fund" ? "SOP.PA" : instrument.symbol,
     positions: positions.filter((item) => item.instrument_id === instrumentId),
     signal: signals.find((item) => item.instrument_id === instrumentId) ?? null,
+    explanation: instrumentId === 1 ? { text: "Airbus est sous votre seuil d'achat de 115 € et sa tendance reste haussière.", date: TODAY, model: "gpt-4o-mini" } : null,
     rule: instrumentId === 1 ? { target_weight_pct: null, buy_below: 115, sell_above: null, stop: null, note: "Renforcer sous 115" } : null,
     events_upcoming: [{ kind: "earnings", date: "2026-12-04", amount: null }],
     prices: closes.map((row, index) => ({ date: row.date, close: row.value, sma50: index >= 49 ? row.value - 2 : null, sma200: null })),
     fundamentals_latest: { date: TODAY, pe: 21.4, dividend_yield: 0.012, high_52w: 140, low_52w: 95 },
   };
 }
+
+export const news = [
+  { id: 1, url: "https://news.example/airbus", title: "Airbus relève son objectif de livraisons", source: "Les Echos", published_at: "2026-11-27T07:30:00Z", provider: "google_rss", symbol: "AIR.PA" },
+  { id: 2, url: "javascript:alert(1)", title: "Sopra Steria signe un contrat public", source: "Zonebourse", published_at: "2026-11-26T15:00:00Z", provider: "yahoo", symbol: "SOP.PA" },
+];
+
+export const digest = { text: "Semaine calme : le portefeuille progresse, Airbus passe en zone d'achat.", date: "2026-11-23", model: "gpt-4o-mini" };
 
 export type ApiMock = {
   /** Requests received, as "METHOD path?query". */
@@ -157,6 +165,14 @@ export async function mockApi(page: Page): Promise<ApiMock> {
     if (method === "GET" && path === "/api/portfolio/performance") return json(route, performance);
     if (method === "GET" && path === "/api/accounts") return json(route, accounts);
     if (method === "GET" && path === "/api/signals") return json(route, signals);
+    if (method === "GET" && path === "/api/portfolio/digest") return json(route, digest);
+    if (method === "GET" && path === "/api/news") {
+      const id = url.searchParams.get("instrument_id");
+      if (!id) return json(route, news);
+      const known = instruments.some((item) => item.id === Number(id));
+      const symbol = known ? holdingDetail(Number(id)).price_symbol : null;
+      return json(route, news.filter((item) => item.symbol === symbol));
+    }
     const holding = /^\/api\/holdings\/(\d+)$/.exec(path);
     if (method === "GET" && holding) {
       const id = Number(holding[1]);

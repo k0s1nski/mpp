@@ -3,6 +3,7 @@ import { expect, test } from "./fixtures";
 const pages = [
   { hash: "#/", heading: "Votre portefeuille", tab: "Portefeuille" },
   { hash: "#/transactions", heading: "Opérations", tab: "Opérations" },
+  { hash: "#/news", heading: "Actualités", tab: "Actualités" },
   { hash: "#/settings", heading: "Réglages", tab: "Réglages" },
 ];
 
@@ -26,7 +27,7 @@ test.describe("Navigation", () => {
     test.skip(isMobile, "no hardware keyboard on mobile");
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    const order = ["Mon Pti’Pécule", "Portefeuille", "Opérations", "Réglages", "Passer au thème sombre", "Ajouter une opération"];
+    const order = ["Mon Pti’Pécule", "Portefeuille", "Opérations", "Actualités", "Réglages", "Passer au thème sombre", "Ajouter une opération"];
     for (const name of order) {
       await page.keyboard.press("Tab");
       await expect(page.locator(":focus")).toHaveAccessibleName(name);

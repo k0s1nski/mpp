@@ -53,3 +53,23 @@ test.describe("Valeur", () => {
     await expectNoHorizontalScroll(page);
   });
 });
+
+test("holding page shows the AI explanation with its label", async ({ page }) => {
+  await page.goto("/#/holding/1");
+  const block = page.getByRole("region", { name: "Explication" });
+  await expect(block.getByText("Texte généré par IA")).toBeVisible();
+  await expect(block.getByText(/sous votre seuil d'achat de 115 €/)).toBeVisible();
+});
+
+test("holding page still shows the signal when the explanation is absent", async ({ page }) => {
+  await page.goto("/#/holding/2");
+  await expect(page.getByRole("region", { name: "Signal" }).getByText("Zone de vente")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Explication" }).getByText("Pas encore d'explication")).toBeVisible();
+});
+
+test("holding page lists its relevant news with safe links", async ({ page }) => {
+  await page.goto("/#/holding/2");
+  const list = page.getByRole("region", { name: "Actualités récentes" });
+  await expect(list.getByText("Sopra Steria signe un contrat public")).toBeVisible();
+  await expect(list.getByRole("link")).toHaveCount(0); // javascript: URLs are never rendered as links
+});

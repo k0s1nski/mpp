@@ -1,5 +1,6 @@
+import { useEffect, useState } from "react";
 import type { AppState } from "../App";
-import type { AccountSummary, Position } from "../api";
+import { request, type AccountSummary, type GeneratedText, type Position } from "../api";
 import LineChart from "../components/LineChart";
 import { StatusPill } from "../components/SignalCard";
 import { longDay, money, num, quantity, ratio, signedMoney, today, trendClass, weight } from "../format";
@@ -8,7 +9,9 @@ import { routeHref } from "../router";
 /** Default concentration threshold of the signals (spec §5.4). */
 const CONCENTRATION_PCT = 15;
 
-export default function PortfolioPage({ portfolio, performance, accounts, signals, loading, openDialog }: AppState) {
+export default function PortfolioPage({ portfolio, performance, accounts, signals, loading, version, openDialog }: AppState) {
+  const [digest, setDigest] = useState<GeneratedText | null>(null);
+  useEffect(() => { request<GeneratedText | null>("/api/portfolio/digest").then(setDigest).catch(() => setDigest(null)); }, [version]);
   const positions = portfolio?.positions ?? [];
   const totals = portfolio?.totals;
   const show = (value: string) => (loading ? "…" : value);
@@ -45,6 +48,14 @@ export default function PortfolioPage({ portfolio, performance, accounts, signal
           <small>Dividendes {money(totals?.dividends)}</small>
         </article>
       </section>
+
+      {digest && (
+        <section className="panel ai-text" aria-labelledby="digest-title">
+          <div className="panel-heading"><h2 id="digest-title">Résumé de la semaine</h2><span className="status-pill">Texte généré par IA</span></div>
+          <p>{digest.text}</p>
+          <small className="muted-line">Semaine se terminant le {digest.date}.</small>
+        </section>
+      )}
 
       {signals.length > 0 && (
         <section className="panel" aria-labelledby="signals-title">

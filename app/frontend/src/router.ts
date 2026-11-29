@@ -4,13 +4,14 @@ export type Route =
   | { page: "portfolio" }
   | { page: "holding"; instrumentId: number }
   | { page: "transactions" }
+  | { page: "news" }
   | { page: "settings" };
 
 export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#\/?/, "");
   const holding = /^holding\/(\d+)$/.exec(path);
   if (holding) return { page: "holding", instrumentId: Number(holding[1]) };
-  if (path === "transactions" || path === "settings") return { page: path };
+  if (path === "transactions" || path === "news" || path === "settings") return { page: path };
   return { page: "portfolio" };
 }
 
