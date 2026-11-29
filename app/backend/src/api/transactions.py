@@ -1,0 +1,161 @@
+"""Manual transaction entry (spec §5.6) with holdings validation (Review Focus 1)."""
+
+from __future__ import annotations
+
+import datetime as dt
+from datetime import date
+from decimal import Decimal
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from api.settings import require_same_origin
+from database.init_db import get_session
+from models.schema import Account, Instrument, Transaction
+from services.ledger import SELL_EXCEEDS_HOLDINGS, holdings_never_negative
+
+router = APIRouter(prefix="/api/transactions", tags=["transactions"])
+
+Kind = Literal["buy", "sell", "dividend", "fee", "deposit", "withdrawal"]
+_FIELDS = ("account_id", "instrument_id", "kind", "date", "quantity", "unit_price", "fees", "amount",
+           "unlock_date", "note")
+QUANTITY_STEP = Decimal("0.0000000001")
+
+
+class TransactionIn(BaseModel):
+    account_id: int
+    instrument_id: int | None = None
+    kind: Kind
+    date: dt.date
+    quantity: Decimal | None = None
+    unit_price: Decimal | None = None
+    fees: Decimal = Field(default=Decimal(0), ge=0)
+    amount: Decimal | None = None
+    unlock_date: dt.date | None = None
+    note: str | None = Field(default=None, max_length=500)
+
+
+class TransactionPatch(BaseModel):
+    account_id: int | None = None
+    instrument_id: int | None = None
+    kind: Kind | None = None
+    date: dt.date | None = None
+    quantity: Decimal | None = None
+    unit_price: Decimal | None = None
+    fees: Decimal | None = Field(default=None, ge=0)
+    amount: Decimal | None = None
+    unlock_date: dt.date | None = None
+    note: str | None = Field(default=None, max_length=500)
+
+
+def _decimal(value: Decimal | None) -> str | None:
+    return None if value is None else format(Decimal(value).normalize(), "f")
+
+
+def serialize_transaction(tx: Transaction) -> dict:
+    return {
+        "id": tx.id, "account_id": tx.account_id, "instrument_id": tx.instrument_id, "kind": tx.kind,
+        "date": tx.date.isoformat(), "quantity": _decimal(tx.quantity), "unit_price": _decimal(tx.unit_price),
+        "fees": _decimal(tx.fees), "amount": _decimal(tx.amount),
+        "unlock_date": tx.unlock_date.isoformat() if tx.unlock_date else None, "note": tx.note,
+    }
+
+
+def _reject(message: str) -> None:
+    raise HTTPException(status_code=422, detail=message)
+
+
+def _normalise(db: Session, values: dict) -> dict:
+    """Validate one transaction's fields; returns the values to store."""
+    account = db.get(Account, values["account_id"])
+    if account is None:
+        _reject("Compte introuvable.")
+    kind = values["kind"]
+    if values["date"] > date.today():
+        _reject("La date ne peut pas être dans le futur.")
+    if values.get("unlock_date") and account.kind != "employee_savings":
+        _reject("Une date de déblocage ne s'applique qu'à un compte d'épargne salariale.")
+    if values.get("instrument_id") is not None and db.get(Instrument, values["instrument_id"]) is None:
+        _reject("Instrument introuvable.")
+    if kind in {"buy", "sell"}:
+        if values.get("instrument_id") is None:
+            _reject("Un achat ou une vente doit indiquer un instrument.")
+        price = values.get("unit_price")
+        if price is None or price <= 0:
+            _reject("Le prix unitaire doit être positif.")
+        if values.get("quantity") is None and kind == "buy" and values.get("amount") is not None:
+            values["quantity"] = ((values["amount"] - values["fees"]) / price).quantize(QUANTITY_STEP)
+        if values.get("quantity") is None or values["quantity"] <= 0:
+            _reject("La quantité doit être positive.")
+    else:
+        if values.get("amount") is None or values["amount"] <= 0:
+            _reject("Le montant doit être positif.")
+        if kind in {"deposit", "withdrawal"}:
+            values["instrument_id"] = None
+        values["quantity"] = values["unit_price"] = None
+    return values
+
+
+def _check_holdings(db: Session, pairs: set[tuple[int, int | None]]) -> None:
+    for account_id, instrument_id in pairs:
+        if instrument_id is not None and not holdings_never_negative(db, account_id, instrument_id):
+            db.rollback()
+            _reject(SELL_EXCEEDS_HOLDINGS)
+
+
+def _get(db: Session, transaction_id: int) -> Transaction:
+    tx = db.get(Transaction, transaction_id)
+    if tx is None:
+        raise HTTPException(status_code=404, detail="Opération introuvable.")
+    return tx
+
+
+@router.get("")
+def list_transactions(account_id: int | None = Query(None), instrument_id: int | None = Query(None),
+                      db: Session = Depends(get_session)) -> list[dict]:
+    statement = select(Transaction).order_by(Transaction.date.desc(), Transaction.id.desc())
+    if account_id is not None:
+        statement = statement.where(Transaction.account_id == account_id)
+    if instrument_id is not None:
+        statement = statement.where(Transaction.instrument_id == instrument_id)
+    return [serialize_transaction(tx) for tx in db.scalars(statement)]
+
+
+@router.post("", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_same_origin)])
+def create_transaction(payload: TransactionIn, db: Session = Depends(get_session)) -> dict:
+    values = _normalise(db, payload.model_dump())
+    tx = Transaction(**values, source="manual")
+    db.add(tx)
+    _check_holdings(db, {(tx.account_id, tx.instrument_id)})
+    db.commit()
+    return serialize_transaction(tx)
+
+
+@router.patch("/{transaction_id}", dependencies=[Depends(require_same_origin)])
+def update_transaction(transaction_id: int, payload: TransactionPatch, db: Session = Depends(get_session)) -> dict:
+    tx = _get(db, transaction_id)
+    before = (tx.account_id, tx.instrument_id)
+    values = {field: getattr(tx, field) for field in _FIELDS}
+    changes = payload.model_dump(exclude_unset=True)
+    if "quantity" in changes and "amount" not in changes and values["kind"] == "buy":
+        values["amount"] = None  # an explicit quantity replaces a previously entered amount
+    values.update(changes)
+    values = _normalise(db, values)
+    for field in _FIELDS:
+        setattr(tx, field, values[field])
+    _check_holdings(db, {before, (tx.account_id, tx.instrument_id)})
+    db.commit()
+    return serialize_transaction(tx)
+
+
+@router.delete("/{transaction_id}", status_code=status.HTTP_204_NO_CONTENT,
+               dependencies=[Depends(require_same_origin)])
+def delete_transaction(transaction_id: int, db: Session = Depends(get_session)) -> None:
+    tx = _get(db, transaction_id)
+    pair = (tx.account_id, tx.instrument_id)
+    db.delete(tx)
+    _check_holdings(db, {pair})
+    db.commit()
