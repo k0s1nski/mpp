@@ -147,3 +147,47 @@ export const accountKindLabels: Record<AccountKind, string> = {
   cto: "Compte-titres (CTO)",
   employee_savings: "Épargne salariale",
 };
+
+export type SignalStatus = "buy_zone" | "sell_zone" | "neutral";
+export type Reason = { rule: string; value: number | string | null; threshold: number | string | null; effect: number; text: string };
+export type SignalItem = {
+  instrument_id: number;
+  symbol: string;
+  name: string;
+  date: string;
+  status: SignalStatus;
+  score: number;
+  reasons: Reason[];
+};
+
+export const statusLabels: Record<SignalStatus, string> = {
+  buy_zone: "Zone d'achat",
+  sell_zone: "Zone de vente",
+  neutral: "Rien à faire",
+};
+
+export const statusOrder: Record<SignalStatus, number> = { buy_zone: 0, sell_zone: 1, neutral: 2 };
+
+export function sortSignals(items: SignalItem[]): SignalItem[] {
+  return [...items].sort((a, b) => statusOrder[a.status] - statusOrder[b.status] || Math.abs(b.score) - Math.abs(a.score) || a.symbol.localeCompare(b.symbol));
+}
+
+export type HoldingRule = { target_weight_pct: number | null; buy_below: number | null; sell_above: number | null; stop: number | null; note: string | null };
+
+export type HoldingDetail = {
+  as_of: string;
+  instrument: { id: number; symbol: string; name: string; kind: "share" | "fund"; isin: string | null; sector: string | null; industry: string | null };
+  price_symbol: string;
+  positions: Position[];
+  signal: SignalItem | null;
+  rule: HoldingRule | null;
+  events_upcoming: { kind: string; date: string; amount: number | null }[];
+  prices: { date: string; close: number; sma50: number | null; sma200: number | null }[];
+  fundamentals_latest: { date: string; pe: number | null; dividend_yield: number | null; high_52w: number | null; low_52w: number | null } | null;
+};
+
+export const eventLabels: Record<string, string> = {
+  earnings: "Résultats",
+  ex_dividend: "Détachement du dividende",
+  dividend_payment: "Paiement du dividende",
+};

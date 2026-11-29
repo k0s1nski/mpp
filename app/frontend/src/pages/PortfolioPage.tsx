@@ -1,13 +1,14 @@
 import type { AppState } from "../App";
 import type { AccountSummary, Position } from "../api";
 import LineChart from "../components/LineChart";
+import { StatusPill } from "../components/SignalCard";
 import { longDay, money, num, quantity, ratio, signedMoney, today, trendClass, weight } from "../format";
 import { routeHref } from "../router";
 
 /** Default concentration threshold of the signals (spec §5.4). */
 const CONCENTRATION_PCT = 15;
 
-export default function PortfolioPage({ portfolio, performance, accounts, loading, openDialog }: AppState) {
+export default function PortfolioPage({ portfolio, performance, accounts, signals, loading, openDialog }: AppState) {
   const positions = portfolio?.positions ?? [];
   const totals = portfolio?.totals;
   const show = (value: string) => (loading ? "…" : value);
@@ -44,6 +45,29 @@ export default function PortfolioPage({ portfolio, performance, accounts, loadin
           <small>Dividendes {money(totals?.dividends)}</small>
         </article>
       </section>
+
+      {signals.length > 0 && (
+        <section className="panel" aria-labelledby="signals-title">
+          <div className="panel-heading">
+            <h2 id="signals-title">Signaux</h2>
+            <span className="panel-note">Faits et règles, pas des conseils : ouvrez une valeur pour toutes les raisons</span>
+          </div>
+          <ul className="signal-list">
+            {signals.map((signal) => {
+              const top = [...signal.reasons].filter((reason) => reason.effect !== 0).sort((a, b) => Math.abs(b.effect) - Math.abs(a.effect))[0]
+                ?? signal.reasons.find((reason) => reason.rule === "locked");
+              return (
+                <li key={signal.instrument_id}>
+                  <a href={routeHref({ page: "holding", instrumentId: signal.instrument_id })}><strong>{signal.symbol}</strong> {signal.name}</a>
+                  <span />
+                  <StatusPill status={signal.status} />
+                  {top && <small>{top.text}</small>}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       {portfolio && portfolio.accounts.length > 0 && (
         <section className="account-grid" aria-label="Comptes">

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { errorMessage, request, type Account, type Instrument, type Performance, type Portfolio } from "./api";
+import { errorMessage, request, sortSignals, type Account, type Instrument, type Performance, type Portfolio, type SignalItem } from "./api";
 import TransactionDialog, { type DialogTarget } from "./components/TransactionDialog";
 import HoldingPage from "./pages/HoldingPage";
 import PortfolioPage from "./pages/PortfolioPage";
@@ -18,6 +18,7 @@ export type AppState = {
   performance: Performance | null;
   accounts: Account[];
   instruments: Instrument[];
+  signals: SignalItem[];
   loading: boolean;
   /** Bumped after every save so pages refetch what they own. */
   version: number;
@@ -40,6 +41,7 @@ export default function App() {
   const [performance, setPerformance] = useState<Performance | null>(null);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [instruments, setInstruments] = useState<Instrument[]>([]);
+  const [signals, setSignals] = useState<SignalItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [version, setVersion] = useState(0);
   const [error, setError] = useState("");
@@ -49,12 +51,14 @@ export default function App() {
   const reload = useCallback(async () => {
     setError("");
     try {
-      const [portfolioData, performanceData, accountData, instrumentData] = await Promise.all([
+      const [portfolioData, performanceData, accountData, instrumentData, signalData] = await Promise.all([
         request<Portfolio>("/api/portfolio"),
         request<Performance>("/api/portfolio/performance"),
         request<Account[]>("/api/accounts"),
         request<Instrument[]>("/api/instruments"),
+        request<SignalItem[]>("/api/signals"),
       ]);
+      setSignals(sortSignals(signalData));
       setPortfolio(portfolioData);
       setPerformance(performanceData);
       setAccounts(accountData);
@@ -80,7 +84,7 @@ export default function App() {
     }
   }, [darkMode]);
 
-  const state: AppState = { portfolio, performance, accounts, instruments, loading, version, reload, openDialog: setDialog, setError };
+  const state: AppState = { portfolio, performance, accounts, instruments, signals, loading, version, reload, openDialog: setDialog, setError };
   const activeTab = route.page === "holding" ? "portfolio" : route.page;
 
   return (

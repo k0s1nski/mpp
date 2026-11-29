@@ -3,6 +3,9 @@ import { shortDay } from "../format";
 
 export type ChartPoint = { date: string; value: number };
 export type ChartMarker = { date: string; label: string };
+/** A secondary line on the same dates; null values leave a gap (e.g. a moving average warming up). */
+export type ChartOverlay = { label: string; points: { date: string; value: number | null }[] };
+export type ChartLevel = { label: string; value: number };
 
 type LineChartProps = {
   points: ChartPoint[];
@@ -12,6 +15,9 @@ type LineChartProps = {
   /** Horizontal reference line (e.g. average cost per share). */
   reference?: { value: number; label: string };
   markers?: ChartMarker[];
+  overlays?: ChartOverlay[];
+  /** Horizontal levels (e.g. the owner's buy and sell prices). */
+  levels?: ChartLevel[];
   formatValue: (value: number) => string;
   label: string;
   height?: number;
@@ -25,6 +31,8 @@ export default function LineChart({
   comparisonLabel,
   reference,
   markers = [],
+  overlays = [],
+  levels: extraLevels = [],
   formatValue,
   label,
   height = 260,
@@ -41,11 +49,13 @@ export default function LineChart({
     return () => observer.disconnect();
   }, []);
 
+  const levels = useMemo(() => [...(reference ? [reference] : []), ...extraLevels], [reference, extraLevels]);
   const geometry = useMemo(() => {
     const values = [
       ...points.map((point) => point.value),
       ...(comparison ?? []).map((point) => point.value),
-      ...(reference ? [reference.value] : []),
+      ...overlays.flatMap((overlay) => overlay.points.map((point) => point.value).filter((value): value is number => value !== null)),
+      ...levels.map((level) => level.value),
     ];
     const low = Math.min(...values);
     const high = Math.max(...values);
@@ -56,10 +66,18 @@ export default function LineChart({
     const innerHeight = height - PAD.top - PAD.bottom;
     const x = (index: number) => PAD.left + (points.length === 1 ? innerWidth / 2 : (index / (points.length - 1)) * innerWidth);
     const y = (value: number) => PAD.top + (1 - (value - min) / (max - min)) * innerHeight;
-    const path = (series: ChartPoint[]) => series.map((point, index) => `${index ? "L" : "M"}${x(index).toFixed(1)},${y(point.value).toFixed(1)}`).join(" ");
+    const path = (series: { value: number | null }[]) => {
+      let pen = "M";
+      return series.map((point, index) => {
+        if (point.value === null) { pen = "M"; return ""; }
+        const segment = `${pen}${x(index).toFixed(1)},${y(point.value).toFixed(1)}`;
+        pen = "L";
+        return segment;
+      }).filter(Boolean).join(" ");
+    };
     const indexByDate = new Map(points.map((point, index) => [point.date, index]));
     return { x, y, path, indexByDate, baseline: height - PAD.bottom };
-  }, [points, comparison, reference, width, height]);
+  }, [points, comparison, overlays, levels, width, height]);
 
   if (points.length === 0) return null;
 
@@ -115,13 +133,16 @@ export default function LineChart({
           </linearGradient>
         </defs>
         <path d={areaPath} fill={`url(#fill-${label.replace(/\W/g, "")})`} />
-        {reference && (
-          <g className="chart-reference">
-            <line x1={PAD.left} x2={width - PAD.right} y1={geometry.y(reference.value)} y2={geometry.y(reference.value)} />
-            <text x={width - PAD.right} y={geometry.y(reference.value) - 6} textAnchor="end">{reference.label} {formatValue(reference.value)}</text>
+        {levels.map((level) => (
+          <g className="chart-reference" key={level.label}>
+            <line x1={PAD.left} x2={width - PAD.right} y1={geometry.y(level.value)} y2={geometry.y(level.value)} />
+            <text x={width - PAD.right} y={geometry.y(level.value) - 6} textAnchor="end">{level.label} {formatValue(level.value)}</text>
           </g>
-        )}
+        ))}
         {comparison && <path className="chart-comparison" d={geometry.path(comparison)} />}
+        {overlays.map((overlay, index) => (
+          <path key={overlay.label} className={`chart-overlay overlay-${index}`} d={geometry.path(overlay.points)}><title>{overlay.label}</title></path>
+        ))}
         <path className="chart-line" d={linePath} />
         {markerIndexes.map((marker) => (
           <circle key={`${marker.date}-${marker.label}`} className="chart-marker" cx={geometry.x(marker.index)} cy={geometry.y(points[marker.index].value)} r={5}>

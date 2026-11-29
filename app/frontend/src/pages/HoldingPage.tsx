@@ -1,24 +1,35 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import type { AppState } from "../App";
-import { errorMessage, request, transactionLabels, type Transaction } from "../api";
-import { money, quantity, signedMoney, trendClass } from "../format";
+import { errorMessage, eventLabels, request, transactionLabels, type HoldingDetail, type HoldingRule, type Transaction } from "../api";
+import LineChart from "../components/LineChart";
+import SignalCard from "../components/SignalCard";
+import { money, quantity, ratio, signedMoney, trendClass } from "../format";
 import { routeHref } from "../router";
 import { priceNote } from "./PortfolioPage";
 
 type Props = AppState & { instrumentId: number };
+type RuleForm = Record<"target_weight_pct" | "buy_below" | "sell_above" | "stop" | "note", string>;
 
-export default function HoldingPage({ portfolio, accounts, instruments, version, instrumentId, openDialog, setError }: Props) {
-  const instrument = instruments.find((item) => item.id === instrumentId);
-  const positions = (portfolio?.positions ?? []).filter((item) => item.instrument_id === instrumentId);
+function toForm(rule: HoldingRule | null): RuleForm {
+  const text = (value: number | string | null | undefined) => (value === null || value === undefined ? "" : String(value));
+  return { target_weight_pct: text(rule?.target_weight_pct), buy_below: text(rule?.buy_below), sell_above: text(rule?.sell_above), stop: text(rule?.stop), note: text(rule?.note) };
+}
+
+export default function HoldingPage({ accounts, version, instrumentId, openDialog, setError }: Props) {
+  const [detail, setDetail] = useState<HoldingDetail | null | "missing">(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
 
   useEffect(() => {
+    setDetail(null);
+    request<HoldingDetail>(`/api/holdings/${instrumentId}`)
+      .then(setDetail)
+      .catch(() => setDetail("missing"));
     request<Transaction[]>(`/api/transactions?instrument_id=${instrumentId}`)
       .then((rows) => setTransactions(rows.filter((row) => row.instrument_id === instrumentId)))
       .catch((failure) => setError(errorMessage(failure, "Les opérations n'ont pas pu être chargées.")));
   }, [instrumentId, version, setError]);
 
-  if (!instrument) {
+  if (detail === "missing") {
     return (
       <section className="empty-state">
         <h1>Valeur inconnue</h1>
@@ -26,8 +37,16 @@ export default function HoldingPage({ portfolio, accounts, instruments, version,
       </section>
     );
   }
+  if (detail === null) return <p className="table-state">Chargement…</p>;
 
+  const { instrument, rule } = detail;
   const accountName = (id: number) => accounts.find((item) => item.id === id)?.name ?? "";
+  const levels = [
+    rule?.buy_below ? { label: "Seuil d'achat", value: rule.buy_below } : null,
+    rule?.sell_above ? { label: "Objectif de vente", value: rule.sell_above } : null,
+    rule?.stop ? { label: "Stop", value: rule.stop } : null,
+  ].filter((level): level is { label: string; value: number } => level !== null);
+
   return (
     <>
       <nav className="breadcrumb" aria-label="Fil d'Ariane"><a href={routeHref({ page: "portfolio" })}>Portefeuille</a> / {instrument.symbol}</nav>
@@ -39,8 +58,38 @@ export default function HoldingPage({ portfolio, accounts, instruments, version,
         <button className="button button-primary" onClick={() => openDialog({ mode: "create", instrumentId })}>Ajouter une opération</button>
       </section>
 
+      <section className="content-grid">
+        <section className="panel price-panel" aria-labelledby="price-title">
+          <div className="panel-heading">
+            <h2 id="price-title">Cours</h2>
+            <span className="legend"><i className="legend-line" /> Cours <i className="legend-ma50" /> Moyenne 50 j <i className="legend-ma200" /> Moyenne 200 j</span>
+          </div>
+          {instrument.kind === "fund" && <p className="muted-line">Cours suivi : {detail.price_symbol}</p>}
+          {detail.prices.length < 2 ? <div className="chart-empty">Pas encore assez de cours collectés.</div> : (
+            <LineChart
+              label={`Cours de ${detail.price_symbol}`}
+              points={detail.prices.map((point) => ({ date: point.date, value: point.close }))}
+              overlays={[
+                { label: "Moyenne 50 jours", points: detail.prices.map((point) => ({ date: point.date, value: point.sma50 })) },
+                { label: "Moyenne 200 jours", points: detail.prices.map((point) => ({ date: point.date, value: point.sma200 })) },
+              ]}
+              levels={levels}
+              formatValue={(value) => money(value)}
+            />
+          )}
+          {detail.fundamentals_latest && (
+            <dl className="returns">
+              <div><dt>PER</dt><dd>{detail.fundamentals_latest.pe?.toFixed(1) ?? "—"}</dd></div>
+              <div><dt>Rendement</dt><dd>{ratio(detail.fundamentals_latest.dividend_yield).replace("+", "")}</dd></div>
+              <div><dt>Plus haut 1 an</dt><dd>{money(detail.fundamentals_latest.high_52w)}</dd></div>
+            </dl>
+          )}
+        </section>
+        <SignalCard signal={detail.signal} />
+      </section>
+
       <section className="account-grid" aria-label="Positions par compte">
-        {positions.map((position) => (
+        {detail.positions.map((position) => (
           <article className="panel account-card" key={position.account_id} aria-label={accountName(position.account_id)}>
             <h3>{accountName(position.account_id)}</h3>
             <strong className="account-value">{money(position.value)}</strong>
@@ -56,6 +105,20 @@ export default function HoldingPage({ portfolio, accounts, instruments, version,
             {position.tax_note && <small>{position.tax_note}</small>}
           </article>
         ))}
+      </section>
+
+      <section className="content-grid">
+        <RuleEditor instrumentId={instrumentId} rule={rule} onSaved={(saved) => setDetail(saved)} />
+        <section className="panel" aria-labelledby="events-title">
+          <div className="panel-heading"><h2 id="events-title">Événements à venir</h2></div>
+          {detail.events_upcoming.length === 0 ? <p className="muted-line">Aucun événement annoncé.</p> : (
+            <ul className="run-list">
+              {detail.events_upcoming.map((event) => (
+                <li key={`${event.kind}-${event.date}`}><strong>{eventLabels[event.kind] ?? event.kind}</strong><span>{event.date}{event.amount ? ` · ${money(event.amount)}` : ""}</span></li>
+              ))}
+            </ul>
+          )}
+        </section>
       </section>
 
       <section className="panel holdings-panel" aria-labelledby="holding-transactions">
@@ -77,5 +140,57 @@ export default function HoldingPage({ portfolio, accounts, instruments, version,
         )}
       </section>
     </>
+  );
+}
+
+function RuleEditor({ instrumentId, rule, onSaved }: { instrumentId: number; rule: HoldingRule | null; onSaved: (detail: HoldingDetail) => void }) {
+  const [form, setForm] = useState<RuleForm>(() => toForm(rule));
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => setForm(toForm(rule)), [rule]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setMessage(null);
+    const value = (text: string) => (text.trim() === "" ? null : Number(text));
+    try {
+      const saved = await request<HoldingDetail>(`/api/holdings/${instrumentId}/rule`, {
+        method: "PUT",
+        body: JSON.stringify({
+          target_weight_pct: value(form.target_weight_pct), buy_below: value(form.buy_below), sell_above: value(form.sell_above),
+          stop: value(form.stop), note: form.note.trim() || null,
+        }),
+      });
+      onSaved(saved);
+      setMessage({ ok: true, text: "Niveaux enregistrés." });
+    } catch (failure) {
+      setMessage({ ok: false, text: errorMessage(failure, "Les niveaux n'ont pas pu être enregistrés.") });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const field = (key: keyof RuleForm, label: string) => (
+    <label>{label}<input type="number" step="any" min="0" value={form[key]} onChange={(event) => setForm({ ...form, [key]: event.target.value })} /></label>
+  );
+  return (
+    <section className="panel" aria-labelledby="rule-title">
+      <div className="panel-heading"><h2 id="rule-title">Vos niveaux</h2></div>
+      <form className="rule-form" aria-labelledby="rule-title" onSubmit={(event) => void submit(event)}>
+        <div className="form-row">
+          {field("buy_below", "Seuil d'achat (€)")}
+          {field("sell_above", "Objectif de vente (€)")}
+        </div>
+        <div className="form-row">
+          {field("stop", "Stop (€)")}
+          {field("target_weight_pct", "Poids cible (%)")}
+        </div>
+        <label>Note<input maxLength={500} value={form.note} onChange={(event) => setForm({ ...form, note: event.target.value })} /></label>
+        {message && <div className={message.ok ? "notice" : "alert"} role="status">{message.text}</div>}
+        <button className="button button-primary" disabled={saving}>{saving ? "Enregistrement…" : "Enregistrer les niveaux"}</button>
+      </form>
+    </section>
   );
 }

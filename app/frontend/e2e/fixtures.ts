@@ -88,6 +88,42 @@ export const jobRuns = [
   { id: 1, job: "daily", stage: "prices", status: "failed", started_at: "2026-11-26T17:30:00Z", finished_at: "2026-11-26T17:31:00Z", detail: { prices_saved: 3, errors: { "NEWCO.PA": "no data" } } },
 ];
 
+
+const reason = (rule: string, effect: number, text: string) => ({ rule, value: null, threshold: null, effect, text });
+
+export const signals = [
+  { instrument_id: 1, symbol: "AIR.PA", name: "Airbus SE", date: TODAY, status: "buy_zone", score: 3, reasons: [
+    reason("trend", 1, "Cours au-dessus de la moyenne 200 jours, moyenne 50 jours en hausse"),
+    reason("buy_below", 2, "Sous votre seuil d'achat de 115 €"),
+    reason("valuation", 0, "Historique de valorisation insuffisant"),
+  ] },
+  { instrument_id: 3, symbol: "FCPE-SOPRA", name: "FCPE Sopra Steria Actions", date: TODAY, status: "neutral", score: -2, reasons: [
+    reason("trend", -1, "Cours sous la moyenne 200 jours, moyenne 50 jours en baisse"),
+    reason("concentration", -1, "72 % du portefeuille, au-dessus de la limite de 15 %"),
+    reason("locked", 0, "Parts bloquées jusqu'au 2029-06-01"),
+  ] },
+  { instrument_id: 2, symbol: "SOP.PA", name: "Sopra Steria Group", date: TODAY, status: "sell_zone", score: -2, reasons: [
+    reason("trend", -1, "Cours sous la moyenne 200 jours, moyenne 50 jours en baisse"),
+    reason("concentration", -1, "72 % du portefeuille, au-dessus de la limite de 15 %"),
+  ] },
+];
+
+export function holdingDetail(instrumentId: number) {
+  const instrument = instruments.find((item) => item.id === instrumentId)!;
+  const closes = weekdays("2026-11-26", 100, 0.2);
+  return {
+    as_of: TODAY,
+    instrument: { id: instrument.id, symbol: instrument.symbol, name: instrument.name, kind: instrument.kind, isin: null, sector: instrument.sector, industry: null },
+    price_symbol: instrument.kind === "fund" ? "SOP.PA" : instrument.symbol,
+    positions: positions.filter((item) => item.instrument_id === instrumentId),
+    signal: signals.find((item) => item.instrument_id === instrumentId) ?? null,
+    rule: instrumentId === 1 ? { target_weight_pct: null, buy_below: 115, sell_above: null, stop: null, note: "Renforcer sous 115" } : null,
+    events_upcoming: [{ kind: "earnings", date: "2026-12-04", amount: null }],
+    prices: closes.map((row, index) => ({ date: row.date, close: row.value, sma50: index >= 49 ? row.value - 2 : null, sma200: null })),
+    fundamentals_latest: { date: TODAY, pe: 21.4, dividend_yield: 0.012, high_52w: 140, low_52w: 95 },
+  };
+}
+
 export type ApiMock = {
   /** Requests received, as "METHOD path?query". */
   calls: string[];
@@ -120,6 +156,14 @@ export async function mockApi(page: Page): Promise<ApiMock> {
     if (method === "GET" && path === "/api/portfolio") return json(route, portfolio);
     if (method === "GET" && path === "/api/portfolio/performance") return json(route, performance);
     if (method === "GET" && path === "/api/accounts") return json(route, accounts);
+    if (method === "GET" && path === "/api/signals") return json(route, signals);
+    const holding = /^\/api\/holdings\/(\d+)$/.exec(path);
+    if (method === "GET" && holding) {
+      const id = Number(holding[1]);
+      return instruments.some((item) => item.id === id) ? json(route, holdingDetail(id)) : json(route, { detail: "Valeur introuvable." }, 404);
+    }
+    const rule = /^\/api\/holdings\/(\d+)\/rule$/.exec(path);
+    if (method === "PUT" && rule) return json(route, { ...holdingDetail(Number(rule[1])), rule: request.postDataJSON() });
     if (method === "POST" && path === "/api/accounts") return json(route, { id: 9, ...request.postDataJSON() }, 201);
     if (method === "GET" && path === "/api/instruments") return json(route, instruments);
     if (method === "GET" && path === "/api/instruments/search") return json(route, [{ symbol: "SAN.PA", name: "Sanofi", exchange: "PAR", kind: "share" }]);

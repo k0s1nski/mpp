@@ -81,3 +81,14 @@ test.describe("Portefeuille", () => {
     await expectNoHorizontalScroll(page);
   });
 });
+
+test("lists buy-zone holdings first with their top reason", async ({ page }) => {
+  await page.goto("/");
+  const items = page.getByRole("region", { name: "Signaux" }).getByRole("listitem");
+  await expect(items).toHaveCount(3);
+  await expect(items.nth(0)).toContainText("AIR.PA");
+  await expect(items.nth(0)).toContainText("Zone d'achat");
+  await expect(items.nth(0)).toContainText("Sous votre seuil d'achat de 115 €");
+  await expect(items.nth(1)).toContainText("Zone de vente");
+  await expect(items.nth(2)).toContainText("Rien à faire");
+});
