@@ -158,11 +158,18 @@ def _signals_stage(session, _provider, _instrument_id, today):
     return {"signals": compute_signals(session, today)}
 
 
+def _explanations_stage(session, _provider, _instrument_id, today):
+    from services.explanations import explanations_stage
+
+    return explanations_stage(session, today)
+
+
 STAGE_HANDLERS: dict[str, StageHandler] = {
     "prices": _prices_stage,
     "benchmark": _benchmark_stage,
     "news": _news_stage,
     "signals": _signals_stage,
+    "explanations": _explanations_stage,
 }
 
 

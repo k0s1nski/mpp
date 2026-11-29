@@ -19,6 +19,7 @@ from services import indicators
 from services.accounting import Position, exposure_by_group, positions
 
 BUY_ZONE, SELL_ZONE = 2, -2
+STATUS_LABELS = {"buy_zone": "Zone d'achat", "sell_zone": "Zone de vente", "neutral": "Rien à faire"}
 DRAWDOWN_TREND_LOOKBACK = 60
 EVENT_LABELS = {"earnings": "Résultats", "ex_dividend": "Détachement du dividende",
                 "dividend_payment": "Paiement du dividende"}

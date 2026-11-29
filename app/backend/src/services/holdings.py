@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from models.schema import CorporateEvent, FundamentalSnapshot, HoldingRule, Instrument, PriceDaily
 from services import indicators
 from services.accounting import positions
+from services.explanations import latest_holding_explanation
 from services.serialize import serialize_position
 from services.signals import Thresholds, evaluate_holdings, serialize_signal
 
@@ -64,6 +65,7 @@ def holding_detail(session: Session, instrument_id: int, as_of: date | None = No
         "price_symbol": priced.symbol,
         "positions": [serialize_position(p) for p in positions(session, as_of) if p.instrument_id == instrument_id],
         "signal": serialize_signal(*evaluated[0], as_of) if evaluated else None,
+        "explanation": latest_holding_explanation(session, instrument_id),
         "rule": serialize_rule(session.scalar(select(HoldingRule).where(HoldingRule.instrument_id == instrument_id))),
         "events_upcoming": [{"kind": e.kind, "date": e.date.isoformat(), "amount": e.amount} for e in events],
         "prices": _prices(session, priced.id, as_of, thresholds),
