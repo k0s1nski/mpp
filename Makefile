@@ -8,11 +8,15 @@ HOST ?= 127.0.0.1
 PORT ?= 8000
 DEBUG_PORT ?= 5678
 
-.PHONY: run test lint frontend-e2e build sync debug frontend-install frontend-build docker-build db-upgrade compose-up compose-down compose-logs compose-collector
+.PHONY: run mcp test lint frontend-e2e build sync debug frontend-install frontend-build docker-build db-upgrade compose-up compose-down compose-logs compose-collector
 
 run:
 	@echo "Starting Trading Back..."
 	UVICORN_RELOAD=true WEBSOCKET_HOST=$(HOST) WEBSOCKET_PORT=$(PORT) PYTHONPATH=app/backend/src $(UV) run --project app/backend -- python -m main
+
+mcp:
+	@# Read-only MCP server over stdio (for Claude Desktop); logs go to stderr.
+	PYTHONPATH=app/backend/src $(UV) run --project app/backend -- python -m mcp_server.server
 
 test:
 	@echo "Running tests..."
