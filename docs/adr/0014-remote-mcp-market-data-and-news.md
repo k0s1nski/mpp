@@ -1,6 +1,6 @@
 # ADR 0014: Use restricted remote MCP servers for market data and news
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR 0017
 - **Date:** 2026-11-01
 - **Updated:** 2026-11-07
 

@@ -96,6 +96,7 @@ class YahooProvider:
             sector=info.get("sector"),
             industry=info.get("industry"),
             isin=isin if isinstance(isin, str) and len(isin) == 12 else None,
+            name=info.get("longName") or info.get("shortName"),
         )
 
     def events(self, symbol: str) -> list[Event]:

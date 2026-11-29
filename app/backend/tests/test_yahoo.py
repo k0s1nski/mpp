@@ -144,3 +144,10 @@ def test_news_maps_content_items():
     assert items[0].url == "https://example.com/a"
     assert items[0].source == "Zonebourse"
     assert items[0].published_at == datetime(2026, 11, 27, 8, tzinfo=timezone.utc)
+
+
+def test_fundamentals_carry_the_company_name():
+    FakeTicker.infos["SOP.PA"] = {"longName": "Sopra Steria Group SA", "shortName": "SOPRA STERIA"}
+    assert YahooProvider().fundamentals("SOP.PA").name == "Sopra Steria Group SA"
+    FakeTicker.infos["SOP.PA"] = {"shortName": "SOPRA STERIA"}
+    assert YahooProvider().fundamentals("SOP.PA").name == "SOPRA STERIA"

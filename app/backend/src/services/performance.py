@@ -92,6 +92,11 @@ class _Prices:
 
 
 def value_series(session: Session, start: date, end: date, account_id: int | None = None) -> list[dict]:
+    """Daily value of the priced holdings, with each day's external `flow` for the time-weighted return.
+
+    A holding counts only once it has a price: its purchases made while unpriced are not flows, and the day it
+    gets its first price (e.g. the first FCPE unit value) its market value enters as a flow, not as a return.
+    """
     days = sorted(set(session.scalars(
         select(PriceDaily.date).join(Instrument, Instrument.id == PriceDaily.instrument_id)
         .where(Instrument.kind != "index", PriceDaily.date >= start, PriceDaily.date <= end)
@@ -103,22 +108,29 @@ def value_series(session: Session, start: date, end: date, account_id: int | Non
     transactions = ordered(session.scalars(statement))
     prices = _Prices(session, end)
     books: dict[tuple[int, int], Book] = defaultdict(Book)
+    previous: dict[tuple[int, int], Decimal] = {}  # value of each book counted on the previous point
     series, cursor = [], 0
     for day in days:
+        day_flows: dict[tuple[int, int], Decimal] = defaultdict(lambda: ZERO)
         while cursor < len(transactions) and transactions[cursor].date <= day:
             tx = transactions[cursor]
             books[(tx.account_id, tx.instrument_id)].apply(tx)
+            day_flows[(tx.account_id, tx.instrument_id)] += Decimal(str(_flow(tx)))
             cursor += 1
-        value = invested = ZERO
-        for (_account, instrument_id), book in books.items():
-            if book.quantity <= 0:
-                continue
-            price = prices.price(instruments[instrument_id], day)
-            if price is None:
-                continue
-            value += book.quantity * price
-            invested += book.invested
-        series.append({"date": day, "value": float(value), "invested": float(invested)})
+        value = invested = flow = ZERO
+        current: dict[tuple[int, int], Decimal] = {}
+        for key, book in books.items():
+            price = prices.price(instruments[key[1]], day) if book.quantity > 0 else None
+            if price is not None:
+                current[key] = book.quantity * price
+                value += current[key]
+                invested += book.invested
+                flow += day_flows[key] if key in previous else current[key]
+            elif key in previous:
+                # Sold out (proceeds are the flow) or, rarely, lost its price (leaves at its last value).
+                flow += day_flows[key] if book.quantity <= 0 else -previous[key]
+        previous = current
+        series.append({"date": day, "value": float(value), "invested": float(invested), "flow": float(flow)})
     return series
 
 
@@ -195,8 +207,9 @@ def performance(session: Session, as_of: date, account_id: int | None = None) ->
     flows = investor_flows(session, account_id, as_of) + [(as_of, final_value)]
     return {
         "start": start.isoformat(),
-        "series": [{**point, "date": point["date"].isoformat()} for point in series],
+        "series": [{"date": point["date"].isoformat(), "value": point["value"], "invested": point["invested"]}
+                   for point in series],
         "xirr": xirr(flows),
-        "twr": twr(series, portfolio_flows(session, account_id, as_of)),
+        "twr": twr(series, {point["date"]: point["flow"] for point in series}),
         "benchmark": {"symbol": BENCHMARK_SYMBOL, "return": benchmark_return(session, start, as_of)},
     }

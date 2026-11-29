@@ -40,6 +40,7 @@ class Fundamentals:
     sector: str | None = None
     industry: str | None = None
     isin: str | None = None
+    name: str | None = None
 
 
 @dataclass(frozen=True)

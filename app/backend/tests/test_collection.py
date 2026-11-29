@@ -164,3 +164,43 @@ def test_stage_exception_is_recorded_and_next_stage_runs(app_db, monkeypatch):
     assert result["stages"]["prices"]["status"] == "failed"
     assert "stage exploded" in result["stages"]["prices"]["detail"]["error"]
     assert result["stages"]["benchmark"]["status"] == "succeeded"
+
+
+def test_backdated_transaction_triggers_backfill(app_db):
+    with app_db.begin() as session:
+        instrument = _share(session, "AAA.PA")
+        for offset in range(10):
+            session.add(PriceDaily(instrument_id=instrument.id, date=TODAY - timedelta(days=offset),
+                                   open=1, high=1, low=1, close=1, volume=1))
+        _buy(session, instrument, date(2025, 3, 10))  # entered after the first collection
+    provider = FakeProvider()
+    run_collection(provider=provider, stages=("prices",), today=TODAY)
+    assert provider.history_calls == [("AAA.PA", date(2025, 3, 10) - timedelta(days=365))]
+
+
+def test_collection_names_instrument_from_yahoo_when_name_is_symbol(app_db):
+    class NamedProvider(FakeProvider):
+        def fundamentals(self, symbol):
+            return Fundamentals(pe=12.0, name="Sopra Steria Group SA")
+
+    with app_db.begin() as session:
+        _share(session, "SOP.PA")  # auto-created as a fund's tracked share: name == symbol
+        _share(session, "AAA.PA", )
+        session.query(Instrument).filter_by(symbol="AAA.PA").one().name = "Alpha chosen by the owner"
+    run_collection(provider=NamedProvider(), stages=("prices",), today=TODAY)
+    with app_db() as session:
+        assert session.query(Instrument).filter_by(symbol="SOP.PA").one().name == "Sopra Steria Group SA"
+        assert session.query(Instrument).filter_by(symbol="AAA.PA").one().name == "Alpha chosen by the owner"
+
+
+def test_benchmark_history_covers_the_whole_portfolio(app_db):
+    with app_db.begin() as session:
+        instrument = _share(session, "AAA.PA")
+        _buy(session, instrument, date(2025, 3, 10))
+        index = Instrument(symbol="^FCHI", name="CAC 40", kind="index")
+        session.add(index)
+        session.flush()
+        session.add(PriceDaily(instrument_id=index.id, date=TODAY, open=1, high=1, low=1, close=1, volume=1))
+    provider = FakeProvider()
+    run_collection(provider=provider, stages=("benchmark",), today=TODAY)
+    assert provider.history_calls == [("^FCHI", date(2025, 3, 10) - timedelta(days=365))]

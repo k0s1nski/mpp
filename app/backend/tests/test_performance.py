@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from fastapi import FastAPI
@@ -155,3 +155,27 @@ def test_series_matches_daily_positions_with_fund_and_sale(db):
         expected = [p for p in positions(db, point["date"]) if p.value is not None]
         assert point["value"] == pytest.approx(sum(float(p.value) for p in expected))
         assert point["invested"] == pytest.approx(sum(float(p.invested) for p in expected))
+
+
+def test_twr_ignores_a_holding_until_it_is_priced(db):
+    from models.schema import FundNav
+    from services.performance import performance
+
+    account, share = _setup(db)
+    pee = Account(name="PEE", kind="employee_savings", broker="Amundi")
+    sop = Instrument(symbol="SOP.PA", name="Sopra", kind="share")
+    db.add_all([pee, sop])
+    db.flush()
+    fund = Instrument(symbol="FCPE", name="FCPE", kind="fund", tracks_instrument_id=sop.id)
+    db.add(fund)
+    db.flush()
+    start = date(2026, 1, 5)
+    _buy(db, account, share, start, 10, 100)
+    _buy(db, pee, fund, start, 100, 40)  # no NAV yet: unpriced
+    for offset in range(5):
+        _close(db, share, start + timedelta(days=offset), 100)  # flat
+    db.add(FundNav(instrument_id=fund.id, date=start + timedelta(days=3), nav=45))
+    db.flush()
+    result = performance(db, start + timedelta(days=4))
+    assert result["twr"] == pytest.approx(0.0, abs=1e-9)  # nothing moved once priced
+    assert [point["value"] for point in result["series"]] == [1000.0, 1000.0, 1000.0, 5500.0, 5500.0]

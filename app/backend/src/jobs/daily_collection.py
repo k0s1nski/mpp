@@ -22,6 +22,7 @@ BENCHMARK_SYMBOL = "^FCHI"
 BENCHMARK_NAME = "CAC 40"
 HISTORY_BEFORE_FIRST_TRANSACTION = timedelta(days=365)
 HISTORY_WITHOUT_TRANSACTIONS = timedelta(days=400)
+BACKFILL_TOLERANCE = timedelta(days=7)  # weekends and holidays at the start of the window
 
 StageHandler = Callable[[Session, MarketDataProvider, "int | None", date], dict]
 
@@ -31,6 +32,8 @@ def _now() -> datetime:
 
 
 def _first_transaction_date(session: Session, instrument: Instrument) -> date | None:
+    if instrument.kind == "index":  # the benchmark must cover the whole portfolio's history
+        return session.scalar(select(func.min(Transaction.date)))
     # A share's history must also cover purchases of funds that track it.
     tracked_by = select(Instrument.id).where(Instrument.tracks_instrument_id == instrument.id)
     return session.scalar(
@@ -41,11 +44,16 @@ def _first_transaction_date(session: Session, instrument: Instrument) -> date | 
 
 
 def _history_start(session: Session, instrument: Instrument, today: date) -> date:
-    last = session.scalar(select(func.max(PriceDaily.date)).where(PriceDaily.instrument_id == instrument.id))
-    if last is not None:
-        return last + timedelta(days=1)
+    earliest, last = session.execute(select(func.min(PriceDaily.date), func.max(PriceDaily.date))
+                                     .where(PriceDaily.instrument_id == instrument.id)).one()
     first = _first_transaction_date(session, instrument)
-    return first - HISTORY_BEFORE_FIRST_TRANSACTION if first else today - HISTORY_WITHOUT_TRANSACTIONS
+    needed = first - HISTORY_BEFORE_FIRST_TRANSACTION if first else today - HISTORY_WITHOUT_TRANSACTIONS
+    if last is None:
+        return needed
+    # A purchase dated before the stored history (entered after the first collection) needs a backfill.
+    if first is not None and earliest > needed + BACKFILL_TOLERANCE:
+        return needed
+    return last + timedelta(days=1)
 
 
 def _save_prices(session: Session, instrument: Instrument, bars) -> int:
@@ -71,6 +79,8 @@ def _save_fundamentals(session: Session, instrument: Instrument, provider: Marke
         session.add(snapshot)
     snapshot.pe, snapshot.dividend_yield = data.pe, data.dividend_yield
     snapshot.high_52w, snapshot.low_52w, snapshot.market_cap = data.high_52w, data.low_52w, data.market_cap
+    if instrument.name == instrument.symbol and data.name:  # auto-created (e.g. a fund's tracked share)
+        instrument.name = data.name
     instrument.sector = instrument.sector or data.sector
     instrument.industry = instrument.industry or data.industry
     instrument.isin = instrument.isin or data.isin
