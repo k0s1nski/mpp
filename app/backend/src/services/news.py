@@ -120,7 +120,7 @@ def collect_news(session: Session, provider: MarketDataProvider, instrument_id: 
             if session.scalar(select(NewsArticleInstrument).filter_by(article_id=article.id,
                                                                      instrument_id=instrument.id)) is None:
                 session.add(NewsArticleInstrument(article_id=article.id, instrument_id=instrument.id))
-        for (_, article), relevant in zip(new, classify_relevance([item for item, _ in new], name, llm)):
+        for (_, article), relevant in zip(new, classify_relevance([item for item, _ in new], name, llm), strict=True):
             article.relevant = relevant
         detail["saved"] += len(new)
     if not detail["warnings"]:
