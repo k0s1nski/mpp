@@ -50,3 +50,33 @@ jobs:
 
       - name: Build Docker image
         run: make docker-build
+
+  frontend-e2e:
+    runs-on: ubuntu-latest
+    # Same pinned image as `make frontend-e2e`; keep in step with @playwright/test.
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      options: --ipc=host
+    defaults:
+      run:
+        working-directory: app/frontend
+    env:
+      CI: "1"
+      HOME: /root
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install locked frontend dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Run browser tests (API mocked)
+        run: npx playwright test
+
+      - name: Keep the report when tests fail
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: app/frontend/playwright-report
+          retention-days: 7

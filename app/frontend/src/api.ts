@@ -1,0 +1,199 @@
+/** Decimal values arrive as strings from the API (exact money); null when unknown. */
+export type Dec = string | null;
+
+export type AccountKind = "cto" | "employee_savings";
+export type Account = { id: number; name: string; kind: AccountKind; broker: string };
+
+export type Instrument = {
+  id: number;
+  symbol: string;
+  name: string;
+  isin: string | null;
+  kind: "share" | "fund";
+  sector: string | null;
+  industry: string | null;
+  tracks_instrument_id: number | null;
+};
+
+export type SymbolMatch = { symbol: string; name: string; exchange: string; kind: string };
+
+export type TransactionKind = "buy" | "sell" | "dividend" | "fee" | "deposit" | "withdrawal";
+export type Transaction = {
+  id: number;
+  account_id: number;
+  instrument_id: number | null;
+  kind: TransactionKind;
+  date: string;
+  quantity: Dec;
+  unit_price: Dec;
+  fees: Dec;
+  amount: Dec;
+  unlock_date: string | null;
+  note: string | null;
+};
+
+export type Position = {
+  account_id: number;
+  instrument_id: number;
+  symbol: string;
+  name: string;
+  kind: "share" | "fund";
+  group: string;
+  quantity: Dec;
+  locked_quantity: Dec;
+  next_unlock: string | null;
+  pmp: Dec;
+  invested: Dec;
+  price: Dec;
+  price_date: string | null;
+  value: Dec;
+  value_is_estimate: boolean;
+  unrealised: Dec;
+  realised: Dec;
+  dividends: Dec;
+  fees: Dec;
+  tax_if_sold: Dec;
+  net_if_sold: Dec;
+  tax_note: string | null;
+  missing: "no_price" | "no_nav" | null;
+};
+
+export type Totals = { value: Dec; invested: Dec; unrealised: Dec; realised: Dec; dividends: Dec; incomplete: boolean };
+export type AccountSummary = Account & Totals & { cash: Dec };
+
+export type Portfolio = {
+  as_of: string;
+  positions: Position[];
+  accounts: AccountSummary[];
+  exposure: { group: string; name: string; weight_pct: Dec }[];
+  totals: Totals;
+};
+
+export type Performance = {
+  start: string | null;
+  series: { date: string; value: number; invested: number }[];
+  xirr: number | null;
+  twr: number | null;
+  benchmark: { symbol: string; return: number | null };
+  /** A held position has no price yet: returns cover the priced holdings only. */
+  incomplete: boolean;
+};
+
+export type JobRun = {
+  id: number;
+  job: string;
+  stage: string;
+  status: "running" | "succeeded" | "failed";
+  started_at: string;
+  finished_at: string | null;
+  detail: { prices_saved?: number; errors?: Record<string, string>; error?: string } & Record<string, unknown>;
+};
+
+export type BackgroundTask = { task_id: string; status: string; error?: string | null; result?: unknown };
+
+export const successfulTaskStatuses = ["succeeded"];
+export const failedTaskStatuses = ["failed"];
+
+export function isTaskFinished(task: BackgroundTask | null): boolean {
+  const status = task?.status?.toLowerCase() ?? "";
+  return successfulTaskStatuses.includes(status) || failedTaskStatuses.includes(status);
+}
+
+export function isTaskRunning(task: BackgroundTask | null): boolean {
+  return Boolean(task?.task_id) && !isTaskFinished(task);
+}
+
+function errorDetail(body: unknown, status: number): string {
+  const detail = (body as { detail?: unknown } | null)?.detail;
+  if (typeof detail === "string" && detail) return detail;
+  // FastAPI validation errors arrive as a list of {loc, msg}.
+  if (Array.isArray(detail) && detail.length) {
+    return detail.map((item) => (item as { msg?: string }).msg ?? "Valeur invalide").join("; ");
+  }
+  if (status === 403) return "Le serveur a refusé la requête depuis cette adresse. Vérifiez TRUSTED_SETTINGS_ORIGINS.";
+  return `Le serveur a renvoyé une erreur (${status}).`;
+}
+
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      ...init,
+      headers: { "Content-Type": "application/json", ...init?.headers },
+    });
+  } catch {
+    throw new Error("Le serveur est injoignable. Vérifiez que l'API tourne.");
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(errorDetail(body, response.status));
+  }
+  if (response.status === 204) return undefined as T;
+  return response.json() as Promise<T>;
+}
+
+export function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
+export const transactionLabels: Record<TransactionKind, string> = {
+  buy: "Achat",
+  sell: "Vente",
+  dividend: "Dividende",
+  fee: "Frais",
+  deposit: "Dépôt",
+  withdrawal: "Retrait",
+};
+
+export const accountKindLabels: Record<AccountKind, string> = {
+  cto: "Compte-titres (CTO)",
+  employee_savings: "Épargne salariale",
+};
+
+export type SignalStatus = "buy_zone" | "sell_zone" | "neutral";
+export type Reason = { rule: string; value: number | string | null; threshold: number | string | null; effect: number; text: string };
+export type SignalItem = {
+  instrument_id: number;
+  symbol: string;
+  name: string;
+  date: string;
+  status: SignalStatus;
+  score: number;
+  reasons: Reason[];
+};
+
+export const statusLabels: Record<SignalStatus, string> = {
+  buy_zone: "Zone d'achat",
+  sell_zone: "Zone de vente",
+  neutral: "Rien à faire",
+};
+
+export const statusOrder: Record<SignalStatus, number> = { buy_zone: 0, sell_zone: 1, neutral: 2 };
+
+export function sortSignals(items: SignalItem[]): SignalItem[] {
+  return [...items].sort((a, b) => statusOrder[a.status] - statusOrder[b.status] || Math.abs(b.score) - Math.abs(a.score) || a.symbol.localeCompare(b.symbol));
+}
+
+export type HoldingRule = { target_weight_pct: number | null; buy_below: number | null; sell_above: number | null; stop: number | null; note: string | null };
+
+export type HoldingDetail = {
+  as_of: string;
+  instrument: { id: number; symbol: string; name: string; kind: "share" | "fund"; isin: string | null; sector: string | null; industry: string | null };
+  price_symbol: string;
+  positions: Position[];
+  signal: SignalItem | null;
+  explanation: GeneratedText | null;
+  rule: HoldingRule | null;
+  events_upcoming: { kind: string; date: string; amount: number | null }[];
+  prices: { date: string; close: number; sma50: number | null; sma200: number | null }[];
+  fundamentals_latest: { date: string; pe: number | null; dividend_yield: number | null; high_52w: number | null; low_52w: number | null } | null;
+};
+
+export const eventLabels: Record<string, string> = {
+  earnings: "Résultats",
+  ex_dividend: "Détachement du dividende",
+  dividend_payment: "Paiement du dividende",
+};
+
+export type NewsArticle = { id: number; url: string; title: string; source: string | null; published_at: string | null; provider: string; symbol: string };
+export type GeneratedText = { text: string; date: string; model: string };

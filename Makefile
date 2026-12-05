@@ -8,11 +8,15 @@ HOST ?= 127.0.0.1
 PORT ?= 8000
 DEBUG_PORT ?= 5678
 
-.PHONY: run test lint build sync debug frontend-install frontend-build docker-build db-upgrade compose-up compose-down compose-logs compose-collector
+.PHONY: run mcp test lint frontend-e2e build sync debug frontend-install frontend-build docker-build db-upgrade compose-up compose-down compose-logs compose-collector
 
 run:
 	@echo "Starting Trading Back..."
 	UVICORN_RELOAD=true WEBSOCKET_HOST=$(HOST) WEBSOCKET_PORT=$(PORT) PYTHONPATH=app/backend/src $(UV) run --project app/backend -- python -m main
+
+mcp:
+	@# Read-only MCP server over stdio (for Claude Desktop); logs go to stderr.
+	PYTHONPATH=app/backend/src $(UV) run --project app/backend -- python -m mcp_server.server
 
 test:
 	@echo "Running tests..."
@@ -20,6 +24,14 @@ test:
 
 lint:
 	$(UV) run --project app/backend -- ruff check app/backend/src app/backend/tests app/backend/migrations
+
+PLAYWRIGHT_IMAGE ?= mcr.microsoft.com/playwright:v1.65.1-noble
+# Browser tests for the dashboard, with the API mocked; runs in the pinned
+# Playwright image (matches @playwright/test in app/frontend/package.json).
+frontend-e2e:
+	$(DOCKER) run --rm --ipc=host -u "$$(id -u):$$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm -e CI=1 -e SCREENSHOTS \
+		-v "$(CURDIR)/app/frontend:/work" -w /work $(PLAYWRIGHT_IMAGE) \
+		sh -c 'npm ci --no-audit --no-fund && npx playwright test $(E2E_ARGS)'
 
 build:
 	@echo "Building frontend and Python distribution..."

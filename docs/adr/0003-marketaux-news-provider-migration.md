@@ -1,7 +1,7 @@
 # ADR 0003: Use Marketaux as the financial-news provider
 
 - Title: Use Marketaux as the financial-news provider
-- Status: superseded for news-provider choice by ADR 0014; the MarketAux industry catalog, article normalization and article model remain accepted
+- Status: Superseded by ADR 0017 (news now comes from Yahoo Finance and Google News RSS)
 - Date: 2026-10-04
 
 ## Context

@@ -40,3 +40,24 @@ def get_llm_details() -> tuple[Any, str, str]:
 def get_llm():
     """Get the configured chat model."""
     return get_llm_details()[0]
+
+
+def message_text(response: Any) -> str:
+    """Text of a chat model reply (string content or a list of content parts)."""
+    content = getattr(response, "content", response)
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "".join(part.get("text", "") if isinstance(part, dict) else str(part) for part in content)
+    return ""
+
+
+def parse_json_answer(text: str) -> Any:
+    """Parse a JSON answer, accepting a Markdown code fence around it."""
+    import json
+
+    cleaned = text.strip()
+    if cleaned.startswith("```"):
+        cleaned = cleaned.split("\n", 1)[1] if "\n" in cleaned else ""
+        cleaned = cleaned.rsplit("```", 1)[0]
+    return json.loads(cleaned)
