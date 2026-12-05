@@ -176,8 +176,9 @@ def test_news_stage_is_registered():
     assert "news" in STAGE_HANDLERS
 
 
-def test_news_without_date_is_listed_last(held):
+def test_news_without_date_is_listed_last(held, monkeypatch):
     app_db, ids = held
+    monkeypatch.setattr(news, "_now", lambda: NOW)
     with app_db() as session:
         for url, published in (("https://dated", NOW), ("https://undated", None)):
             article = NewsArticle(url=url, title="Sopra", provider="yahoo", relevant=True, published_at=published)

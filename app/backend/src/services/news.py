@@ -129,8 +129,12 @@ def collect_news(session: Session, provider: MarketDataProvider, instrument_id: 
     return detail
 
 
-def relevant_news(session: Session, instrument_id: int | None = None, days: int = 7) -> list[dict]:
-    cutoff = _now() - timedelta(days=days)
+def relevant_news(session: Session, instrument_id: int | None = None, days: int = 7,
+                  as_of: date | None = None) -> list[dict]:
+    """Relevant articles of the `days` before `as_of` (end of that day, UTC), or before now when not given."""
+    reference = (datetime.combine(as_of + timedelta(days=1), datetime.min.time(), timezone.utc)
+                 if as_of is not None else _now())
+    cutoff = reference - timedelta(days=days)
     statement = (select(NewsArticle, Instrument.symbol)
                  .join(NewsArticleInstrument, NewsArticleInstrument.article_id == NewsArticle.id)
                  .join(Instrument, Instrument.id == NewsArticleInstrument.instrument_id)

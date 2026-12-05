@@ -136,7 +136,7 @@ def holding_payload(session: Session, instrument_id: int, as_of: date) -> dict |
                        "valeur": money(p.value), "investi": money(p.invested), "plus_value": money(p.unrealised),
                        "impot_estime_si_vente": money(p.tax_if_sold), "net_si_vente": money(p.net_if_sold),
                        "estimation": p.value_is_estimate} for p in held],
-        "actualites": [item["title"] for item in relevant_news(session, instrument_id, 7)[:8]],
+        "actualites": [item["title"] for item in relevant_news(session, instrument_id, 7, as_of)[:8]],
     }
 
 
@@ -184,7 +184,7 @@ def digest_payload(session: Session, as_of: date) -> dict:
         "valeur_fin": money(sum((p.value for p in now), Decimal(0))),
         "plus_fortes_variations": movers[:3],
         "changements_de_zone": zone_changes,
-        "actualites": [f"{item['symbol']} : {item['title']}" for item in relevant_news(session, None, 7)[:10]],
+        "actualites": [f"{item['symbol']} : {item['title']}" for item in relevant_news(session, None, 7, as_of)[:10]],
     }
 
 
