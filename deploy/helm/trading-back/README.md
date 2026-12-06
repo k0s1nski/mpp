@@ -1,0 +1,176 @@
+# Trading Back Helm chart
+
+One `helm install` deploys the whole Trading Back (MPP) stack:
+
+| Component | Kind | Notes |
+| --- | --- | --- |
+| PostgreSQL 16 | StatefulSet + Service + PVC | Bundled by default, or point to an external database |
+| Backend (FastAPI) | Deployment + Service | Alembic migrations run at startup; waits for PostgreSQL |
+| Frontend (nginx + React) | Deployment + Service + ConfigMap | Proxies `/api` and the `/api/ws` websocket to the backend |
+| Daily collector | CronJob | `python -m jobs.daily_collection`, 02:00 UTC by default |
+| Ollama | Deployment + Service + PVC | Optional local LLM, off by default |
+| Ingress | Ingress | Optional, with optional cert-manager TLS |
+| Secrets | Secret | PostgreSQL password and Fernet settings key generated for you |
+
+Requirements: Kubernetes 1.27+, Helm 3, a default StorageClass (or set
+`postgresql.persistence.storageClass`). For TLS: an ingress controller, cert-manager and a
+ClusterIssuer.
+
+## 1. Images
+
+The `Publish images` GitHub workflow builds both images on every push to `main` (tag
+`latest` and `sha-<commit>`) and on `v*` tags (tag `X.Y.Z`), and pushes them to:
+
+- `ghcr.io/k0s1nski/mpp/backend`
+- `ghcr.io/k0s1nski/mpp/frontend`
+
+The repository is private, so the packages are private too. Give the cluster a pull secret
+(a GitHub personal access token with `read:packages`):
+
+```sh
+kubectl create namespace mpp
+kubectl -n mpp create secret docker-registry ghcr-pull \
+  --docker-server=ghcr.io --docker-username=k0s1nski --docker-password=<token>
+```
+
+To build them yourself instead:
+
+```sh
+docker build -f app/backend/Dockerfile  -t <registry>/mpp-backend:<tag>  .
+docker build -f app/frontend/Dockerfile -t <registry>/mpp-frontend:<tag> .
+```
+
+## 2. Install
+
+Minimal install, reached through `kubectl port-forward`:
+
+```sh
+helm upgrade --install mpp deploy/helm/trading-back -n mpp --create-namespace \
+  --set 'imagePullSecrets[0].name=ghcr-pull' \
+  --set secrets.openaiApiKey=sk-...            # optional, only for LLM summaries
+
+kubectl -n mpp port-forward svc/mpp-trading-back-frontend 8080:80
+# open http://localhost:8080
+```
+
+With an ingress on your own host:
+
+```sh
+helm upgrade --install mpp deploy/helm/trading-back -n mpp --create-namespace \
+  --set 'imagePullSecrets[0].name=ghcr-pull' \
+  --set ingress.enabled=true \
+  --set ingress.className=nginx \
+  --set ingress.host=mpp.example.com
+```
+
+### Optional HTTPS with a cert-manager ClusterIssuer
+
+Turn on TLS and name your ClusterIssuer. The chart adds the
+`cert-manager.io/cluster-issuer` annotation and a `tls` block; cert-manager then issues the
+certificate into the `<release>-trading-back-tls` Secret (or `ingress.tls.secretName`).
+
+```sh
+helm upgrade --install mpp deploy/helm/trading-back -n mpp \
+  --reuse-values \
+  --set ingress.tls.enabled=true \
+  --set ingress.tls.clusterIssuer=letsencrypt-prod
+```
+
+```sh
+kubectl -n mpp get certificate      # READY=True once issued
+```
+
+The browser origin used by the Settings page (`TRUSTED_SETTINGS_ORIGINS`) follows the
+ingress host and scheme automatically, so switching to HTTPS needs no other change.
+
+A values file is easier to keep than `--set` flags:
+
+```yaml
+# my-values.yaml
+imagePullSecrets:
+  - name: ghcr-pull
+image:
+  backend:
+    tag: sha-1a2b3c4      # pin a build instead of latest
+  frontend:
+    tag: sha-1a2b3c4
+ingress:
+  enabled: true
+  className: nginx
+  host: mpp.example.com
+  tls:
+    enabled: true
+    clusterIssuer: letsencrypt-prod
+secrets:
+  openaiApiKey: sk-...
+```
+
+```sh
+helm upgrade --install mpp deploy/helm/trading-back -n mpp -f my-values.yaml
+```
+
+## 3. Values
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `imagePullSecrets` | `[]` | Pull secrets for the app images |
+| `image.backend.repository` / `.tag` | `ghcr.io/k0s1nski/mpp/backend` / chart `appVersion` (`latest`) | Backend image (also used by the collector) |
+| `image.frontend.repository` / `.tag` | `ghcr.io/k0s1nski/mpp/frontend` / `latest` | Frontend image |
+| `image.*.pullPolicy` | `Always` | Use `IfNotPresent` when you pin a tag |
+| `config.llmProvider` | `openai` | `openai` or `ollama` |
+| `config.openaiModel` | `gpt-4o-mini` | OpenAI model |
+| `config.ollamaBaseUrl` | `""` | Empty uses the bundled Ollama when `ollama.enabled` |
+| `config.ollamaModel` | `llama3.2` | Ollama model |
+| `config.summaryPriceHistoryDays` | `14` | Summary context (7-30) |
+| `config.summaryNewsArticlesPerScope` | `5` | Summary context (5-10) |
+| `config.extraTrustedOrigins` | `[]` | Extra origins allowed to save settings |
+| `config.extraEnv` | `[]` | Extra env vars for backend and collector |
+| `secrets.existingSecret` | `""` | Use your own Secret (keys `postgres-password`, `settings-encryption-key`, `openai-api-key`) |
+| `secrets.postgresPassword` | generated | Only used on first install of the bundled database |
+| `secrets.settingsEncryptionKey` | generated | Fernet key that encrypts saved credentials |
+| `secrets.openaiApiKey` | `""` | OpenAI API key |
+| `backend.replicaCount` | `1` | Keep at 1: task state is in memory |
+| `backend.resources`, `frontend.resources`, `collector.resources` | see `values.yaml` | Requests/limits |
+| `collector.enabled` | `true` | Deploy the CronJob |
+| `collector.schedule` / `collector.timeZone` | `0 2 * * *` / `Etc/UTC` | When it runs |
+| `collector.suspend` | `false` | Pause collection |
+| `postgresql.enabled` | `true` | Bundled database; `false` uses `externalDatabase.*` |
+| `postgresql.persistence.size` / `.storageClass` | `5Gi` / default | Database volume |
+| `externalDatabase.host` / `.port` / `.database` / `.username` | `""` / `5432` / `trading` / `trading` | External PostgreSQL |
+| `ollama.enabled` | `false` | Deploy Ollama in the cluster |
+| `ollama.models` | `[llama3.2]` | Models pulled when Ollama starts |
+| `ollama.persistence.size` | `20Gi` | Model cache volume |
+| `ingress.enabled` | `false` | Create an Ingress |
+| `ingress.className` | `""` | Ingress class (`nginx`, `traefik`...) |
+| `ingress.host` | `mpp.example.com` | Public host name |
+| `ingress.annotations` | `{}` | Extra annotations |
+| `ingress.tls.enabled` | `false` | HTTPS through cert-manager |
+| `ingress.tls.clusterIssuer` | `letsencrypt-prod` | ClusterIssuer name |
+| `ingress.tls.secretName` | `<release>-trading-back-tls` | Certificate Secret |
+| `podSecurityContext`, `containerSecurityContext` | non-root 10001, read-only root fs | App container security |
+
+Each component also accepts `nodeSelector`, `tolerations` and `affinity`.
+
+## 4. Operations
+
+- **Run a collection now:**
+  `kubectl -n mpp create job --from=cronjob/mpp-trading-back-collector manual-$(date +%s)`
+- **Logs:** `kubectl -n mpp logs deploy/mpp-trading-back-backend`
+- **Upgrade:** `helm upgrade mpp deploy/helm/trading-back -n mpp --reuse-values`. The
+  backend uses the `Recreate` strategy, so a new version migrates the schema alone.
+- **Rollback:** `helm rollback mpp -n mpp`. Alembic does not downgrade the schema on
+  rollback; take a backup before upgrading across migrations.
+- **Backup:**
+  `kubectl -n mpp exec mpp-trading-back-postgresql-0 -- pg_dump -U trading trading > mpp.sql`
+- **Uninstall:** `helm uninstall mpp -n mpp`. The database PVC, the Ollama PVC and the
+  generated Secret are kept on purpose, so a reinstall finds the same data and keys.
+  Delete them by hand to start from scratch:
+  `kubectl -n mpp delete pvc -l app.kubernetes.io/instance=mpp` and
+  `kubectl -n mpp delete secret mpp-trading-back-secrets`.
+
+## Security notes
+
+The app has no login and is meant for a private network. An ingress on a public host
+exposes the dashboard to anyone who can reach it: keep the host internal, or add
+authentication at the ingress (for example `nginx.ingress.kubernetes.io/auth-*`
+annotations or an OAuth proxy) through `ingress.annotations`.

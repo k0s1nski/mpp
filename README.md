@@ -12,7 +12,8 @@ trading-back
 │   │   ├── migrations/          # Alembic environment and revisions
 │   │   └── tests/               # Backend tests
 │   └── frontend/                # React/Vite app, npm lock/config, Dockerfile, Nginx
-├── deploy/kubernetes/           # Existing collector CronJob manifest
+├── deploy/helm/trading-back/    # Helm chart for the full stack on Kubernetes
+├── deploy/kubernetes/           # Standalone collector CronJob manifest
 ├── docs/                        # Product, architecture, and ADR documentation
 ├── .github/                     # CI and repository guidance
 ├── .env.example                 # Environment variable reference
@@ -55,7 +56,7 @@ The Settings page exposes the application and provider runtime values supported 
 
 For one-time MCP role setup, manually invoke `POST /api/settings/mcp/auto-configure`. It discovers metadata only from enabled configured MCP servers and asks the already configured OpenAI or Ollama provider to match tools to the fixed application roles. Tool names, descriptions, and locally computed schema-compatibility labels are untrusted metadata sent to the selected provider; full input/output schemas are checked locally and are not sent. With OpenAI, the sent metadata may leave the deployment; with Ollama, where it is processed depends on the endpoint configured by the operator. Credentials are not sent to the LLM, and it does not call MCP tools. The backend accepts only exact discovered choices that pass existing role validation, saves the resulting assignments, and returns unmatched roles after clearing them. Discovery or LLM failure leaves previous assignments unchanged; if MCP settings change while matching is in progress, the operation returns a conflict and preserves the newer settings. This is manually triggered, not background behavior. The mutation uses the same-origin safeguard but the API has no authentication and must remain private/trusted-network-only.
 
-Python source and project configuration belong to `app/backend/`; the frontend has its own independent project and lockfile in `app/frontend/`. Compose and Docker builds use the repository root as the build context so both Dockerfiles can copy from their owned subdirectories. `deploy/kubernetes/` currently contains the collector manifest only; it is reserved for possible future Helm work, but there is no Helm chart.
+Python source and project configuration belong to `app/backend/`; the frontend has its own independent project and lockfile in `app/frontend/`. Compose and Docker builds use the repository root as the build context so both Dockerfiles can copy from their owned subdirectories. `deploy/helm/trading-back/` is the Helm chart that deploys the whole stack on Kubernetes; `deploy/kubernetes/` keeps the standalone collector manifest.
 
 Backend Python modules are imported from the `app/backend/src` root (for
 example, `python -m jobs.daily_collection`; the ASGI app is `main:app`). The
@@ -214,7 +215,7 @@ MCP calls use short connection/read/write timeouts, a single bounded response, a
 
 For PostgreSQL, configure `DATABASE_URL` with the SQLAlchemy psycopg URL form, for example `postgresql+psycopg://user:password@host:5432/database`. SQLite remains the local-development default. The `psycopg[binary]` driver is included in project dependencies.
 
-The Kubernetes CronJob manifest in `deploy/kubernetes/daily-collection-cronjob.yaml` runs at 02:00 UTC and prevents overlapping executions. Configure its `CONFIG_DATABASE_URL` and `SETTINGS_ENCRYPTION_KEY` to access the same durable MCP registry as the backend; ensure the database and key are provisioned privately. Build the backend image from the repository root with `docker build -f app/backend/Dockerfile -t trading-back:latest .`, publish it to your container registry, and replace the example image reference before applying the manifest. Do not commit database credentials or provider keys. The manifest requires Kubernetes 1.27 or newer for the `timeZone` field; PostgreSQL itself must be provisioned and backed up separately. This repository does not currently include a Helm chart.
+The Kubernetes CronJob manifest in `deploy/kubernetes/daily-collection-cronjob.yaml` runs at 02:00 UTC and prevents overlapping executions. Configure its `CONFIG_DATABASE_URL` and `SETTINGS_ENCRYPTION_KEY` to access the same durable MCP registry as the backend; ensure the database and key are provisioned privately. Build the backend image from the repository root with `docker build -f app/backend/Dockerfile -t trading-back:latest .`, publish it to your container registry, and replace the example image reference before applying the manifest. Do not commit database credentials or provider keys. The manifest requires Kubernetes 1.27 or newer for the `timeZone` field; PostgreSQL itself must be provisioned and backed up separately. To deploy everything (PostgreSQL, API, frontend, collector, optional Ollama, ingress and cert-manager TLS) with one command, use the Helm chart instead; see [deploy/helm/trading-back/README.md](deploy/helm/trading-back/README.md).
 
 Application file logs use `LOG_DIR` (default `logs`); the container writes them under `/tmp/trading-back-logs`, and the CronJob mounts ephemeral storage there. Kubernetes logs are also emitted to standard output.
 

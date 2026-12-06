@@ -1,0 +1,112 @@
+{{- $ctx := dict "root" . "component" "backend" }}
+{{- $name := include "trading-back.componentName" $ctx }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "trading-back.componentLabels" $ctx | nindent 4 }}
+spec:
+  type: {{ .Values.backend.service.type }}
+  ports:
+    - name: http
+      port: {{ .Values.backend.service.port }}
+      targetPort: http
+  selector:
+    {{- include "trading-back.componentSelectorLabels" $ctx | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "trading-back.componentLabels" $ctx | nindent 4 }}
+spec:
+  replicas: {{ .Values.backend.replicaCount }}
+  # Alembic migrations run at startup: avoid two versions migrating at once.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "trading-back.componentSelectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "trading-back.componentSelectorLabels" $ctx | nindent 8 }}
+        {{- with .Values.backend.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- with .Values.backend.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      initContainers:
+        {{- include "trading-back.waitForDatabase" . | nindent 8 }}
+      containers:
+        - name: backend
+          image: {{ include "trading-back.image" (dict "root" . "image" .Values.image.backend) | quote }}
+          imagePullPolicy: {{ .Values.image.backend.pullPolicy }}
+          # Bypass the Compose entrypoint (which needs root to copy secrets and
+          # drop privileges): Kubernetes already mounts the secrets readable by
+          # the non-root pod user.
+          command: ["python", "-m", "main"]
+          env:
+            {{- include "trading-back.appEnv" . | nindent 12 }}
+            - name: WEBSOCKET_HOST
+              value: "0.0.0.0"
+            - name: WEBSOCKET_PORT
+              value: {{ .Values.backend.port | quote }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.backend.port }}
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.backend.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            - name: app-secrets
+              mountPath: /run/secrets
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        {{- include "trading-back.secretVolume" . | nindent 8 }}
+        - name: tmp
+          emptyDir: {}
+      {{- with .Values.backend.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.backend.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.backend.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

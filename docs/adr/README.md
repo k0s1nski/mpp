@@ -25,10 +25,11 @@ operational prerequisite is in place.
 | [0014](0014-remote-mcp-market-data-and-news.md) | Use restricted remote MCP servers for market data and news | Public HTTPS Streamable HTTP only, public DNS address pinning, encrypted settings registry, explicit contract-validated tool roles, optional one-time LLM-assisted role proposal from enabled-server metadata, EODHD-compatible `apikey` query support, and shared configuration for API and scheduled collection. Historical provider settings and data are retained; the direct provider clients and their retry/pacing settings were later removed as unused. The API remains unauthenticated and private/trusted-network-only. |
 | [0015](0015-alembic-migrations-at-startup.md) | Apply Alembic migrations at API startup | Fresh databases are built and stamped at head, tracked databases are upgraded, legacy databases take a one-time transition; only the API migrates and the collector verifies the schema is at head. |
 | [0016](0016-async-run-agent-task-api.md) | Run the manual stock update workflow as an asynchronous task | `POST /api/run-agent` returns 202 and a task ID to poll, 409 while one is active, and requires a trusted `Origin`; `POST /run-agent` is a deprecated alias. Breaking change for synchronous callers. The `/api/ws` handshake requires a trusted `Origin` too. |
+| [0018](0018-helm-chart-kubernetes-deployment.md) | Deploy the full stack with a self-contained Helm chart | `deploy/helm/trading-back` deploys PostgreSQL, API, frontend, collector CronJob, optional Ollama and ingress with optional cert-manager TLS; generated secrets are kept across upgrades and uninstall; images are published to GHCR. |
 
 ## Status and follow-ups
 
-ADRs 0001–0002, 0004–0005, 0007–0008, and 0010–0016 remain **accepted**; ADR
+ADRs 0001–0002, 0004–0005, 0007–0008, and 0010–0016 and 0018 remain **accepted**; ADR
 0009 is superseded by ADR 0010, ADR 0006 is superseded by ADR 0013 for its LLM
 provider choice, and ADR 0003 is superseded by ADR 0014 for its news-provider
 choice. Keep those statuses: acceptance records the decision, not

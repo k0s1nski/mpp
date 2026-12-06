@@ -1,0 +1,40 @@
+{{- if .Values.ingress.enabled }}
+{{- $ctx := dict "root" . "component" "frontend" }}
+{{- $tlsSecret := default (printf "%s-tls" (include "trading-back.fullname" .)) .Values.ingress.tls.secretName }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "trading-back.fullname" . }}
+  labels:
+    {{- include "trading-back.componentLabels" $ctx | nindent 4 }}
+  {{- if or .Values.ingress.annotations .Values.ingress.tls.enabled }}
+  annotations:
+    {{- if .Values.ingress.tls.enabled }}
+    cert-manager.io/cluster-issuer: {{ required "ingress.tls.clusterIssuer is required when ingress.tls.enabled=true" .Values.ingress.tls.clusterIssuer | quote }}
+    {{- end }}
+    {{- with .Values.ingress.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . | quote }}
+  {{- end }}
+  {{- if .Values.ingress.tls.enabled }}
+  tls:
+    - hosts:
+        - {{ .Values.ingress.host | quote }}
+      secretName: {{ $tlsSecret }}
+  {{- end }}
+  rules:
+    - host: {{ required "ingress.host is required when ingress.enabled=true" .Values.ingress.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "trading-back.componentName" $ctx }}
+                port:
+                  name: http
+{{- end }}

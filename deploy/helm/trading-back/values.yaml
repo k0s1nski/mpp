@@ -1,0 +1,212 @@
+# Default values for trading-back.
+# `helm install mpp deploy/helm/trading-back` with these defaults brings up
+# PostgreSQL, the backend API, the frontend and the daily collector CronJob.
+
+nameOverride: ""
+fullnameOverride: ""
+
+# Pull secrets for private registries (for example a GHCR token, see README).
+imagePullSecrets: []
+#  - name: ghcr-pull
+
+image:
+  backend:
+    repository: ghcr.io/k0s1nski/mpp/backend
+    # Defaults to the chart appVersion when empty.
+    tag: ""
+    pullPolicy: Always
+  frontend:
+    repository: ghcr.io/k0s1nski/mpp/frontend
+    tag: ""
+    pullPolicy: Always
+
+# ---------------------------------------------------------------------------
+# Application configuration (non-secret)
+# ---------------------------------------------------------------------------
+config:
+  # openai or ollama
+  llmProvider: openai
+  openaiModel: gpt-4o-mini
+  # Leave empty to use the bundled Ollama service when ollama.enabled=true.
+  ollamaBaseUrl: ""
+  ollamaModel: llama3.2
+  summaryPriceHistoryDays: 14
+  summaryNewsArticlesPerScope: 5
+  # Extra browser origins allowed to save settings. Ingress hosts and
+  # http://localhost:8080 (kubectl port-forward) are always added.
+  extraTrustedOrigins: []
+  # Extra environment variables for backend and collector.
+  extraEnv: []
+  #  - name: SOME_FLAG
+  #    value: "1"
+
+# ---------------------------------------------------------------------------
+# Secrets
+# ---------------------------------------------------------------------------
+secrets:
+  # Use an existing Secret instead of the chart-managed one. It must hold the
+  # keys postgres-password, settings-encryption-key and openai-api-key (the
+  # last one may be empty).
+  existingSecret: ""
+  # Left empty, the chart generates a random password and a Fernet key on the
+  # first install and reuses them on upgrades. The chart-managed Secret is kept
+  # on `helm uninstall` so the data stays readable on reinstall.
+  postgresPassword: ""
+  settingsEncryptionKey: ""
+  openaiApiKey: ""
+
+# ---------------------------------------------------------------------------
+# Backend (FastAPI). Alembic migrations run automatically at startup.
+# ---------------------------------------------------------------------------
+backend:
+  replicaCount: 1
+  port: 8000
+  podAnnotations: {}
+  podLabels: {}
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  service:
+    type: ClusterIP
+    port: 8000
+
+# ---------------------------------------------------------------------------
+# Frontend (nginx serving the React build and proxying /api to the backend)
+# ---------------------------------------------------------------------------
+frontend:
+  replicaCount: 1
+  port: 8080
+  podAnnotations: {}
+  podLabels: {}
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  service:
+    type: ClusterIP
+    port: 80
+
+# ---------------------------------------------------------------------------
+# Daily collection CronJob (python -m jobs.daily_collection)
+# ---------------------------------------------------------------------------
+collector:
+  enabled: true
+  schedule: "0 2 * * *"
+  timeZone: Etc/UTC
+  suspend: false
+  backoffLimit: 2
+  activeDeadlineSeconds: 21600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# ---------------------------------------------------------------------------
+# Bundled PostgreSQL (single-instance StatefulSet)
+# ---------------------------------------------------------------------------
+postgresql:
+  enabled: true
+  image:
+    repository: postgres
+    tag: 16-alpine
+    pullPolicy: IfNotPresent
+  database: trading
+  username: trading
+  persistence:
+    enabled: true
+    # Empty uses the cluster default StorageClass.
+    storageClass: ""
+    accessModes:
+      - ReadWriteOnce
+    size: 5Gi
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# Used only when postgresql.enabled=false. The password comes from the
+# postgres-password key of the Secret.
+externalDatabase:
+  host: ""
+  port: 5432
+  database: trading
+  username: trading
+
+# ---------------------------------------------------------------------------
+# Optional bundled Ollama (set config.llmProvider=ollama to use it)
+# ---------------------------------------------------------------------------
+ollama:
+  enabled: false
+  image:
+    repository: ollama/ollama
+    tag: "0.40.21"
+    pullPolicy: IfNotPresent
+  # Models pulled when the pod starts.
+  models:
+    - llama3.2
+  persistence:
+    enabled: true
+    storageClass: ""
+    size: 20Gi
+  resources:
+    requests:
+      cpu: 500m
+      memory: 4Gi
+    limits:
+      memory: 8Gi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# ---------------------------------------------------------------------------
+# Ingress. Traffic goes to the frontend, which proxies /api (and the
+# websocket) to the backend.
+# ---------------------------------------------------------------------------
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: mpp.example.com
+  # TLS through cert-manager. Requires cert-manager and a ClusterIssuer.
+  tls:
+    enabled: false
+    clusterIssuer: letsencrypt-prod
+    # Defaults to <release>-trading-back-tls.
+    secretName: ""
+
+# Pod security applied to the app containers.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]

@@ -1,0 +1,36 @@
+Trading Back is deploying in namespace {{ .Release.Namespace }}.
+
+Components:
+  - backend   {{ include "trading-back.componentName" (dict "root" . "component" "backend") }} (migrations run at startup)
+  - frontend  {{ include "trading-back.componentName" (dict "root" . "component" "frontend") }}
+{{- if .Values.postgresql.enabled }}
+  - database  {{ include "trading-back.componentName" (dict "root" . "component" "postgresql") }} (bundled PostgreSQL)
+{{- else }}
+  - database  {{ .Values.externalDatabase.host }} (external)
+{{- end }}
+{{- if .Values.collector.enabled }}
+  - collector CronJob, schedule "{{ .Values.collector.schedule }}" ({{ .Values.collector.timeZone }})
+{{- end }}
+{{- if .Values.ollama.enabled }}
+  - ollama    {{ include "trading-back.componentName" (dict "root" . "component" "ollama") }} (models: {{ join ", " .Values.ollama.models }})
+{{- end }}
+
+Watch the rollout:
+  kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/instance={{ .Release.Name }} -w
+
+{{- if .Values.ingress.enabled }}
+
+Open: {{ ternary "https" "http" .Values.ingress.tls.enabled }}://{{ .Values.ingress.host }}
+{{- if .Values.ingress.tls.enabled }}
+The certificate is issued by ClusterIssuer "{{ .Values.ingress.tls.clusterIssuer }}"; check it with:
+  kubectl -n {{ .Release.Namespace }} get certificate
+{{- end }}
+{{- else }}
+
+No ingress is enabled. Reach the dashboard with:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "trading-back.componentName" (dict "root" . "component" "frontend") }} 8080:{{ .Values.frontend.service.port }}
+and open http://localhost:8080
+{{- end }}
+
+Run a collection now instead of waiting for the schedule:
+  kubectl -n {{ .Release.Namespace }} create job --from=cronjob/{{ include "trading-back.componentName" (dict "root" . "component" "collector") }} manual-collection-$(date +%s)
