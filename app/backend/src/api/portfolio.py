@@ -1,124 +1,42 @@
-from datetime import date
-from decimal import Decimal
+from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from datetime import date
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from database.init_db import get_session
-from models.stocks import PurchaseLot
-from services.portfolio import (
-    create_purchase_lot,
-    get_portfolio,
-    get_portfolio_performance,
-    update_purchase_lot,
-)
+from models.schema import Instrument
+from services.accounting import account_summary, exposure_by_group, positions, summarise
+from services.explanations import latest_digest
+from services.performance import performance
+from services.serialize import money, serialize_position, serialize_totals
 
-router = APIRouter(prefix="/api", tags=["portfolio"])
+router = APIRouter(prefix="/api/portfolio", tags=["portfolio"])
 
-
-class PositionCreate(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True)
-
-    ticker: str = Field(min_length=1, max_length=32)
-    buying_date: date
-    buying_price_per_share: Decimal = Field(gt=0)
-    exchange: str | None = Field(default=None, max_length=32)
-    quantity: Decimal | None = Field(default=None, gt=0)
-    invested_amount: Decimal | None = Field(default=None, gt=0)
-    currency: str = Field(default="EUR", min_length=3, max_length=3)
-
-    @model_validator(mode="after")
-    def require_quantity_or_amount(self):
-        if (self.quantity is None) == (self.invested_amount is None):
-            raise ValueError("Provide exactly one of quantity or invested_amount")
-        return self
-
-
-class PositionUpdate(BaseModel):
-    buying_date: date | None = None
-    buying_price_per_share: Decimal | None = Field(default=None, gt=0)
-    quantity: Decimal | None = Field(default=None, gt=0)
-    invested_amount: Decimal | None = Field(default=None, gt=0)
-
-    @model_validator(mode="after")
-    def require_one_quantity_form(self):
-        if self.quantity is not None and self.invested_amount is not None:
-            raise ValueError("Provide only one of quantity or invested_amount")
-        if all(
-            value is None
-            for value in (self.buying_date, self.buying_price_per_share, self.quantity, self.invested_amount)
-        ):
-            raise ValueError("At least one field must be provided")
-        return self
-
-
-def _serialize_lot(lot: PurchaseLot) -> dict:
+@router.get("")
+def read_portfolio(as_of: date | None = Query(None), db: Session = Depends(get_session)) -> dict:
+    as_of = as_of or date.today()
+    items = positions(db, as_of, include_closed=True)
+    held = [p for p in items if p.quantity > 0]
+    names = {row.symbol: row.name for row in db.scalars(select(Instrument))}
     return {
-        "id": lot.id,
-        "stock_id": lot.stock_id,
-        "ticker": lot.stock.ticker,
-        "exchange": lot.stock.exchange,
-        "currency": lot.stock.currency,
-        "buying_date": lot.purchase_date.isoformat(),
-        "buying_price_per_share": float(lot.purchase_price),
-        "quantity": float(lot.quantity),
-        "invested_amount": float(lot.purchase_price * lot.quantity),
+        "as_of": as_of.isoformat(),
+        "positions": [serialize_position(p) for p in held],
+        "accounts": [serialize_totals(summary) for summary in account_summary(db, as_of, items)],
+        "exposure": [{"group": group, "name": names.get(group, group), "weight_pct": money(weight)}
+                     for group, weight in exposure_by_group(held).items()],
+        "totals": serialize_totals(summarise(items)),
     }
 
 
-@router.get("/portfolio")
-def read_portfolio(db: Session = Depends(get_session)):
-    return get_portfolio(db)
+@router.get("/performance")
+def read_performance(account_id: int | None = Query(None), as_of: date | None = Query(None),
+                     db: Session = Depends(get_session)) -> dict:
+    return performance(db, as_of or date.today(), account_id)
 
 
-@router.get("/portfolio/performance")
-def read_portfolio_performance(db: Session = Depends(get_session)):
-    return get_portfolio_performance(db)
-
-
-@router.post("/positions", status_code=status.HTTP_201_CREATED)
-def create_position(payload: PositionCreate, db: Session = Depends(get_session)):
-    try:
-        lot = create_purchase_lot(
-            db,
-            ticker=payload.ticker,
-            purchase_date=payload.buying_date,
-            purchase_price=payload.buying_price_per_share,
-            quantity=payload.quantity,
-            invested_amount=payload.invested_amount,
-            currency=payload.currency,
-            exchange=payload.exchange,
-        )
-    except ValueError as error:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
-    return _serialize_lot(lot)
-
-
-@router.patch("/positions/{lot_id}")
-def update_position(lot_id: int, payload: PositionUpdate, db: Session = Depends(get_session)):
-    lot = db.query(PurchaseLot).filter(PurchaseLot.id == lot_id).one_or_none()
-    if lot is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Position not found")
-    try:
-        updated = update_purchase_lot(
-            db,
-            lot,
-            purchase_date=payload.buying_date,
-            purchase_price=payload.buying_price_per_share,
-            quantity=payload.quantity,
-            invested_amount=payload.invested_amount,
-        )
-    except ValueError as error:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
-    return _serialize_lot(updated)
-
-
-@router.delete("/positions/{lot_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_position(lot_id: int, db: Session = Depends(get_session)):
-    lot = db.query(PurchaseLot).filter(PurchaseLot.id == lot_id).one_or_none()
-    if lot is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Position not found")
-    db.delete(lot)
-    db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+@router.get("/digest")
+def read_digest(db: Session = Depends(get_session)) -> dict | None:
+    return latest_digest(db)

@@ -1,6 +1,6 @@
 # 12. Database-backed application settings and bootstrap configuration
 
-* Status: Accepted
+* Status: Superseded by ADR 0017 for the separate bootstrap database; encrypted settings remain
 * Date: 2026-10-31
 
 ## Context

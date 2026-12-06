@@ -58,8 +58,6 @@ def test_compose_provider_environment_is_allowlisted():
         "USE_OLLAMA",
         "OLLAMA_BASE_URL",
         "OLLAMA_MODEL",
-        "SUMMARY_PRICE_HISTORY_DAYS",
-        "SUMMARY_NEWS_ARTICLES_PER_SCOPE",
     )
     for service_name in ("backend", "collector"):
         service = _service_block(compose, service_name)

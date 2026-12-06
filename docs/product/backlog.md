@@ -1,5 +1,7 @@
 # Product Backlog
 
+> **Superseded (2026-11-29):** EPIC-001 (MCP tool library and role assignment) was dropped by [ADR 0017](../adr/0017-direct-yahoo-data-and-deterministic-signals.md); the app no longer consumes MCP servers. Current scope: `docs/superpowers/specs/2026-11-29-portfolio-decision-support-design.md`.
+
 ## Understanding
 Trading Back's configured MCP servers expose tools that users assign to the application's fixed roles. Settings presents those roles first and stores provider-neutral tool references from any configured server. For each request, the configured LLM receives only that role's assigned tools on enabled servers, chooses/calls tools, and formats the result for the existing application output.
 
@@ -20,7 +22,7 @@ Trading Back's configured MCP servers expose tools that users assign to the appl
 ## Priority order
 | Rank | Epic | Priority | Stories | Status |
 |---|---|---|---|---|
-| 1 | [EPIC-001: Manage the provider-neutral MCP tool library](epics/EPIC-001-mcp-tool-library.md) | Must | 5 | In Progress |
+| 1 | [EPIC-001: Manage the provider-neutral MCP tool library](epics/EPIC-001-mcp-tool-library.md) | Must | 5 | Superseded |
 
 ## Traceability matrix
 | Epic | Story | Type | Priority | Size | Depends on | Status |
@@ -45,3 +47,4 @@ Trading Back's configured MCP servers expose tools that users assign to the appl
 - 2026-11-07: Created the initial MVP backlog.
 - 2026-11-07: Recorded the ordered cross-server role assignment and explicit Settings promotion behavior implemented for EPIC-001.
 - 2026-11-07: Added persisted server test/discovery status and cached-catalog behavior to US-001-01.
+- 2026-11-29: EPIC-001 superseded by ADR 0017.

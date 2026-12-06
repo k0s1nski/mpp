@@ -16,9 +16,16 @@ def test_root_is_api_only_and_frontend_http_route_remains_available():
     assert health_response.json()["status"] == "ok"
 
     route_paths = {route.path for route in app.routes}
-    assert "/api/ws" in route_paths
-    assert "/api/portfolio" in route_paths
-    assert "/run-agent" in route_paths
+    assert "/api/settings" in route_paths
+    assert "/api/ws" not in route_paths
+    assert "/run-agent" not in route_paths
+    assert not any(path.startswith("/api/settings/mcp") for path in route_paths)
+
+
+def test_health_ok():
+    response = TestClient(app).get("/api/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
 
 
 def test_startup_initializes_database_and_fails_closed(monkeypatch):
