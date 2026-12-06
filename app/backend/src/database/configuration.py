@@ -1,4 +1,4 @@
-"""Durable configuration database, separate from the application data target."""
+"""Application settings stored in the application database (secrets encrypted)."""
 
 from __future__ import annotations
 
@@ -9,15 +9,9 @@ from sqlalchemy import JSON, String, create_engine, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
-from config import CONFIG_DATABASE_URL, SETTINGS_ENCRYPTION_KEY
+from config import DATABASE_URL, SETTINGS_ENCRYPTION_KEY
 
-SECRET_SETTING_KEYS = {
-    "DATABASE_URL",
-    "OPENAI_API_KEY",
-    "ALPHA_VANTAGE_API_KEY",
-    "MARKETAUX_API_TOKEN",
-    "MCP_SERVER_REGISTRY",
-}
+SECRET_SETTING_KEYS = {"OPENAI_API_KEY"}
 
 
 def _fernet():
@@ -87,7 +81,7 @@ def _create_database_engine(url: str):
     return create_engine(url, echo=False, future=True)
 
 
-configuration_engine = _create_database_engine(CONFIG_DATABASE_URL)
+configuration_engine = _create_database_engine(DATABASE_URL)
 ConfigurationSession = sessionmaker(
     bind=configuration_engine, autoflush=False, autocommit=False, future=True
 )

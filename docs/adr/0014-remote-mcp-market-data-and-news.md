@@ -1,6 +1,6 @@
 # ADR 0014: Use restricted remote MCP servers for market data and news
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR 0017
 - **Date:** 2026-11-01
 - **Updated:** 2026-11-07
 
@@ -171,6 +171,18 @@ LLM provider.
   its retry/pacing settings, and an unused crawler were removed because no
   workflow called them. Historical data and provider credential settings are
   kept.
+- Amendment (2026-11-28): symbol search and price history no longer go through
+  the LLM when the primary assigned tool fits: a tool that takes the role's
+  input directly (`query`/`limit`, or `symbol`/`ticker`) and returns rows of
+  objects is called with those arguments only, and the rows are mapped in code
+  with the same bounds as the LLM path (bounded text, valid symbols, finite
+  non-negative prices, integer volume, row cap). Reason: with a local model each
+  LLM step took 15–30 s, autocomplete timed out, and long price histories were
+  not rewritten as valid JSON. EODHD-style rows (`Code` + `Exchange`) are
+  returned as `CODE.EXCHANGE` (e.g. `AIR.PA`) with exchange and currency, and
+  primary listings first. Anything that does not fit falls back to the
+  LLM-mediated path; news roles still use it. The direct path uses only the
+  primary assignment and never lets an LLM choose a tool.
 - General-news results are not persisted.
 - Since there is no login, the web application and Settings API must remain
   behind the trusted/private network boundary. Origin validation is defense in

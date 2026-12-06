@@ -6,7 +6,7 @@ One `helm install` deploys the whole Trading Back (MPP) stack:
 | --- | --- | --- |
 | PostgreSQL 16 | StatefulSet + Service + PVC | Bundled by default, or point to an external database |
 | Backend (FastAPI) | Deployment + Service | Alembic migrations run at startup; waits for PostgreSQL |
-| Frontend (nginx + React) | Deployment + Service + ConfigMap | Proxies `/api` and the `/api/ws` websocket to the backend |
+| Frontend (nginx + React) | Deployment + Service + ConfigMap | Proxies `/api` to the backend |
 | Daily collector | CronJob | `python -m jobs.daily_collection`, 02:00 UTC by default |
 | Ollama | Deployment + Service + PVC | Optional local LLM, off by default |
 | Ingress | Ingress | Optional, with optional cert-manager TLS |
@@ -167,6 +167,12 @@ Each component also accepts `nodeSelector`, `tolerations` and `affinity`.
   Delete them by hand to start from scratch:
   `kubectl -n mpp delete pvc -l app.kubernetes.io/instance=mpp` and
   `kubectl -n mpp delete secret mpp-trading-back-secrets`.
+
+## Not deployed
+
+The read-only MCP server (`python -m mcp_server.server`) talks over stdio to Claude Desktop
+on your own machine, so it is not a cluster service. Run it locally against the cluster
+database through `kubectl port-forward svc/mpp-trading-back-postgresql 5432` if needed.
 
 ## Security notes
 

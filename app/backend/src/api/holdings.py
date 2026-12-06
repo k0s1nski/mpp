@@ -1,0 +1,48 @@
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from api.settings import require_same_origin
+from database.init_db import get_session
+from models.schema import HoldingRule, Instrument
+from services import holdings
+
+router = APIRouter(prefix="/api/holdings", tags=["holdings"])
+
+
+class RuleIn(BaseModel):
+    target_weight_pct: float | None = Field(default=None, gt=0, le=100)
+    buy_below: float | None = Field(default=None, gt=0)
+    sell_above: float | None = Field(default=None, gt=0)
+    stop: float | None = Field(default=None, gt=0)
+    note: str | None = Field(default=None, max_length=500)
+
+
+def _detail(db: Session, instrument_id: int) -> dict:
+    detail = holdings.holding_detail(db, instrument_id)
+    if detail is None:
+        raise HTTPException(status_code=404, detail="Valeur introuvable.")
+    return detail
+
+
+@router.get("/{instrument_id}")
+def read_holding(instrument_id: int, db: Session = Depends(get_session)) -> dict:
+    return _detail(db, instrument_id)
+
+
+@router.put("/{instrument_id}/rule", dependencies=[Depends(require_same_origin)])
+def save_rule(instrument_id: int, payload: RuleIn, db: Session = Depends(get_session)) -> dict:
+    instrument = db.get(Instrument, instrument_id)
+    if instrument is None or instrument.kind == "index":
+        raise HTTPException(status_code=404, detail="Valeur introuvable.")
+    rule = db.scalar(select(HoldingRule).where(HoldingRule.instrument_id == instrument_id))
+    if rule is None:
+        rule = HoldingRule(instrument_id=instrument_id)
+        db.add(rule)
+    for field, value in payload.model_dump().items():
+        setattr(rule, field, value)
+    db.commit()
+    return _detail(db, instrument_id)

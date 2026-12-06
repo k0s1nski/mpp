@@ -1,50 +1,60 @@
-"""Configuration API with masked secrets and explicit restart boundaries."""
+"""Configuration API with masked secrets."""
 
 from __future__ import annotations
 
 import asyncio
 from ipaddress import ip_address
-from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException
 from starlette.requests import HTTPConnection
 from pydantic import BaseModel, Field
-from sqlalchemy import text
-from sqlalchemy.engine import make_url
 
 from config import (
-    DATABASE_URL,
     LLM_PROVIDER,
     OLLAMA_BASE_URL,
     OLLAMA_MODEL,
     OPENAI_API_KEY,
     OPENAI_MODEL,
-    SUMMARY_NEWS_ARTICLES_PER_SCOPE,
-    SUMMARY_PRICE_HISTORY_DAYS,
     SETTINGS_ENCRYPTION_KEY,
     TRUSTED_SETTINGS_ORIGINS,
-    WEBSOCKET_HOST,
-    WEBSOCKET_PORT,
 )
 from database.configuration import delete_settings, write_settings
-import database.init_db as application_database
 from runtime_settings import get_setting
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
 SETTING_DEFINITIONS: tuple[dict[str, Any], ...] = (
-    {"key": "DATABASE_URL", "label": "Application database URL", "group": "Database", "kind": "secret", "default": DATABASE_URL, "restart": True, "description": "Pending application database target. It is not used until restart; CONFIG_DATABASE_URL must keep pointing to the durable settings database."},
-    {"key": "WEBSOCKET_HOST", "label": "WebSocket host", "group": "Application", "kind": "string", "default": WEBSOCKET_HOST, "restart": True, "description": "Bind address used when starting the backend through its bundled entry point."},
-    {"key": "WEBSOCKET_PORT", "label": "WebSocket port", "group": "Application", "kind": "integer", "default": WEBSOCKET_PORT, "restart": True, "minimum": 1, "maximum": 65535, "description": "Bind port used when starting the backend through its bundled entry point."},
-    {"key": "LLM_PROVIDER", "label": "LLM provider", "group": "Language model", "kind": "choice", "options": ["openai", "ollama"], "default": LLM_PROVIDER, "restart": False},
-    {"key": "OPENAI_API_KEY", "label": "OpenAI API key", "group": "Language model", "kind": "secret", "default": OPENAI_API_KEY, "restart": False},
-    {"key": "OPENAI_MODEL", "label": "OpenAI model", "group": "Language model", "kind": "string", "default": OPENAI_MODEL, "restart": False},
-    {"key": "OLLAMA_BASE_URL", "label": "Ollama base URL", "group": "Language model", "kind": "string", "default": OLLAMA_BASE_URL, "restart": False},
-    {"key": "OLLAMA_MODEL", "label": "Ollama model", "group": "Language model", "kind": "string", "default": OLLAMA_MODEL, "restart": False},
-    {"key": "SUMMARY_PRICE_HISTORY_DAYS", "label": "Summary price-history days", "group": "Summaries", "kind": "integer", "default": SUMMARY_PRICE_HISTORY_DAYS, "restart": False, "minimum": 1},
-    {"key": "SUMMARY_NEWS_ARTICLES_PER_SCOPE", "label": "Summary articles per scope", "group": "Summaries", "kind": "integer", "default": SUMMARY_NEWS_ARTICLES_PER_SCOPE, "restart": False, "minimum": 1},
+    # "unit": "percent" marks a fraction (0.2) the page shows and edits as a percentage (20 %).
+    # "shown_when" hides a field unless another setting has the given value.
+    {"key": "SIGNAL_SMA_LONG", "label": "Moyenne longue", "group": "Signaux", "kind": "integer", "unit": "days", "default": 200, "restart": False, "minimum": 50, "maximum": 400,
+     "description": "Repère de la tendance de fond : un cours au-dessus, avec la moyenne courte en hausse, pousse à acheter ; en dessous, avec la moyenne courte en baisse, pousse à vendre."},
+    {"key": "SIGNAL_SMA_SHORT", "label": "Moyenne courte", "group": "Signaux", "kind": "integer", "unit": "days", "default": 50, "restart": False, "minimum": 10, "maximum": 200,
+     "description": "Sa pente confirme la tendance mesurée par la moyenne longue."},
+    {"key": "SIGNAL_DRAWDOWN", "label": "Baisse depuis le plus haut", "group": "Signaux", "kind": "decimal", "unit": "percent", "default": 0.20, "restart": False, "minimum": 0.05, "maximum": 0.8,
+     "description": "Une baisse au moins égale depuis le plus haut sur un an, tendance de fond intacte, pousse à acheter."},
+    {"key": "SIGNAL_EXTENSION", "label": "Écart à la moyenne longue", "group": "Signaux", "kind": "decimal", "unit": "percent", "default": 0.30, "restart": False, "minimum": 0.05, "maximum": 2,
+     "description": "Un cours au moins autant au-dessus de sa moyenne longue pousse à vendre."},
+    {"key": "SIGNAL_CONCENTRATION", "label": "Poids maximal d'une ligne", "group": "Signaux", "kind": "decimal", "unit": "percent", "default": 0.15, "restart": False, "minimum": 0.01, "maximum": 1,
+     "description": "Une position qui pèse plus que cela dans le portefeuille pousse à vendre, sauf objectif de poids propre à la valeur."},
+    {"key": "SIGNAL_EVENT_DAYS", "label": "Fenêtre des événements", "group": "Signaux", "kind": "integer", "unit": "days", "default": 14, "restart": False, "minimum": 1, "maximum": 90,
+     "description": "Les résultats et dividendes prévus dans ce délai apparaissent comme information dans le signal."},
+    {"key": "TAX_RATE_CTO", "label": "Flat tax sur les plus-values du CTO", "group": "Fiscalité", "kind": "decimal", "unit": "percent", "default": 0.314, "restart": False, "minimum": 0, "maximum": 1,
+     "description": "PFU de 31,4 % depuis le 1er janvier 2026 (LFSS 2026)."},
+    {"key": "TAX_RATE_EMPLOYEE_SAVINGS", "label": "Prélèvements sociaux du PEE", "group": "Fiscalité", "kind": "decimal", "unit": "percent", "default": 0.186, "restart": False, "minimum": 0, "maximum": 1,
+     "description": "18,6 % depuis 2026 ; vérifiez le taux applicable à votre plan."},
+    {"key": "LLM_PROVIDER", "label": "Fournisseur", "group": "Intelligence artificielle", "kind": "choice", "options": ["openai", "ollama"], "default": LLM_PROVIDER, "restart": False,
+     "description": "Rédige les explications et le résumé de la semaine."},
+    {"key": "OPENAI_API_KEY", "label": "Clé d'API OpenAI", "group": "Intelligence artificielle", "kind": "secret", "default": OPENAI_API_KEY, "restart": False,
+     "shown_when": {"LLM_PROVIDER": "openai"}},
+    {"key": "OPENAI_MODEL", "label": "Modèle OpenAI", "group": "Intelligence artificielle", "kind": "string", "default": OPENAI_MODEL, "restart": False,
+     "shown_when": {"LLM_PROVIDER": "openai"}},
+    {"key": "OLLAMA_BASE_URL", "label": "Adresse du serveur Ollama", "group": "Intelligence artificielle", "kind": "string", "default": OLLAMA_BASE_URL, "restart": False,
+     "shown_when": {"LLM_PROVIDER": "ollama"},
+     "description": "Un serveur local ou du réseau privé, en http(s), sur le port 80, 443 ou 11434."},
+    {"key": "OLLAMA_MODEL", "label": "Modèle Ollama", "group": "Intelligence artificielle", "kind": "string", "default": OLLAMA_MODEL, "restart": False,
+     "shown_when": {"LLM_PROVIDER": "ollama"}},
 )
 DEFINITIONS_BY_KEY = {item["key"]: item for item in SETTING_DEFINITIONS}
 
@@ -55,7 +65,7 @@ class SettingsUpdate(BaseModel):
 
 
 class TestRequest(BaseModel):
-    provider: Literal["database", "llm"]
+    provider: Literal["llm"]
 
 
 def require_same_origin(request: HTTPConnection) -> None:
@@ -65,10 +75,10 @@ def require_same_origin(request: HTTPConnection) -> None:
     """
     host = request.headers.get("host")
     if not host or "/" in host or "@" in host:
-        raise HTTPException(status_code=403, detail="Invalid request host.")
+        raise HTTPException(status_code=403, detail="Requête refusée : hôte non reconnu.")
     origin = request.headers.get("origin")
     if not origin:
-        raise HTTPException(status_code=403, detail="An approved request origin is required.")
+        raise HTTPException(status_code=403, detail="Requête refusée : origine de la page absente ou non approuvée.")
 
     parsed_origin = urlparse(origin)
     parsed_host = urlparse(f"//{host}")
@@ -96,9 +106,9 @@ def require_same_origin(request: HTTPConnection) -> None:
         or parsed_origin.username
         or parsed_origin.password
     ):
-        raise HTTPException(status_code=403, detail="Cross-origin request rejected.")
+        raise HTTPException(status_code=403, detail="Requête refusée : cette page n'est pas une origine de confiance (TRUSTED_SETTINGS_ORIGINS).")
     if not parsed_host.hostname:
-        raise HTTPException(status_code=403, detail="Invalid request host.")
+        raise HTTPException(status_code=403, detail="Requête refusée : hôte non reconnu.")
 
     request_hostname = parsed_host.hostname.lower()
     origin_hostname = parsed_origin.hostname.lower()
@@ -112,7 +122,7 @@ def require_same_origin(request: HTTPConnection) -> None:
             request_hostname == "127.0.0.1" and origin_hostname == "localhost"
         )
     if request_hostname not in allowed_hosts and not same_loopback:
-        raise HTTPException(status_code=403, detail="Untrusted request host.")
+        raise HTTPException(status_code=403, detail="Requête refusée : hôte non reconnu.")
 
 
 def _coerce_value(key: str, value: Any) -> Any:
@@ -148,10 +158,6 @@ def _coerce_value(key: str, value: Any) -> Any:
             result = value.strip()
             if not result:
                 raise ValueError
-        if key == "DATABASE_URL":
-            parsed = urlparse(result)
-            if parsed.scheme not in {"sqlite", "postgresql", "postgresql+psycopg"}:
-                raise ValueError
         if key == "OLLAMA_BASE_URL":
             parsed = urlparse(result)
             hostname = parsed.hostname or ""
@@ -177,7 +183,7 @@ def _coerce_value(key: str, value: Any) -> Any:
             raise ValueError
         return result
     except (TypeError, ValueError, OverflowError):
-        raise HTTPException(status_code=422, detail=f"Invalid value for {key}.") from None
+        raise HTTPException(status_code=422, detail=f"Valeur invalide pour « {DEFINITIONS_BY_KEY[key]['label']} ».") from None
 
 
 def _setting_response() -> dict[str, Any]:
@@ -197,44 +203,25 @@ def _setting_response() -> dict[str, Any]:
             "value": None if definition["kind"] == "secret" else value,
             "minimum": definition.get("minimum"),
             "maximum": definition.get("maximum"),
+            "unit": definition.get("unit"),
+            "shown_when": definition.get("shown_when"),
         }
         if definition["kind"] == "secret":
+            # Never expose a secret, nor its environment fallback, as a "default".
             item.pop("value", None)
             item["configured"] = bool(value)
-        if definition["restart"]:
-            active_value = {
-                "DATABASE_URL": application_database.ACTIVE_DATABASE_URL,
-                "WEBSOCKET_HOST": application_database.ACTIVE_WEBSOCKET_HOST or WEBSOCKET_HOST,
-                "WEBSOCKET_PORT": application_database.ACTIVE_WEBSOCKET_PORT or WEBSOCKET_PORT,
-            }.get(key)
-            if key == "DATABASE_URL":
-                item["pending_restart"] = bool(value) and str(value) != str(active_value)
-            else:
-                item["pending_restart"] = value != active_value
         else:
-            item["pending_restart"] = False
+            item["default"] = definition["default"]
         response.append(item)
 
     response.append({
-        "key": "CONFIG_DATABASE_URL",
-        "label": "Settings bootstrap database URL",
-        "group": "Database",
-        "kind": "secret",
-        "restart_required": True,
-        "pending_restart": False,
-        "configured": True,
-        "description": "Read from the CONFIG_DATABASE_URL process environment variable; intentionally not editable here. Keep this database stable and available so pending settings remain accessible.",
-        "options": [],
-    })
-    response.append({
         "key": "SETTINGS_ENCRYPTION_KEY",
-        "label": "Settings encryption key",
-        "group": "Database",
-        "kind": "secret",
+        "label": "Clé de chiffrement des réglages",
+        "group": "Sécurité",
+        "kind": "status",
         "restart_required": True,
-        "pending_restart": False,
         "configured": bool(SETTINGS_ENCRYPTION_KEY),
-        "description": "Provided through the SETTINGS_ENCRYPTION_KEY process environment variable; never stored in the settings database.",
+        "description": "Fournie par la variable d'environnement SETTINGS_ENCRYPTION_KEY, jamais stockée en base. La changer demande de redémarrer l'API.",
         "options": [],
     })
     return {"settings": response}
@@ -250,10 +237,10 @@ def update_settings(payload: SettingsUpdate) -> dict[str, Any]:
     updates: dict[str, Any] = {}
     clear_secrets = set(payload.clear_secrets)
     if any(key not in DEFINITIONS_BY_KEY or DEFINITIONS_BY_KEY[key]["kind"] != "secret" for key in clear_secrets):
-        raise HTTPException(status_code=422, detail="Invalid secret clear request.")
+        raise HTTPException(status_code=422, detail="Suppression de clé invalide.")
     for key, value in payload.values.items():
         if key not in DEFINITIONS_BY_KEY:
-            raise HTTPException(status_code=422, detail="Unknown setting.")
+            raise HTTPException(status_code=422, detail="Réglage inconnu.")
         definition = DEFINITIONS_BY_KEY[key]
         if definition["kind"] == "secret" and (value is None or value == ""):
             continue
@@ -270,23 +257,6 @@ def update_settings(payload: SettingsUpdate) -> dict[str, Any]:
 
 def _test_connection(provider: str) -> tuple[bool, str]:
     try:
-        if provider == "database":
-            database_url = get_setting("DATABASE_URL", DATABASE_URL)
-            parsed_url = make_url(database_url)
-            if (
-                parsed_url.get_backend_name() == "sqlite"
-                and parsed_url.database not in {None, "", ":memory:"}
-            ):
-                database_path = Path(parsed_url.database)
-                if not database_path.exists():
-                    return False, "Configured SQLite database file does not exist."
-            test_engine = application_database._create_database_engine(database_url)
-            try:
-                with test_engine.connect() as connection:
-                    connection.execute(text("SELECT 1"))
-            finally:
-                test_engine.dispose()
-            return True, "Configured application database connection succeeded."
         from utils.llm import get_llm
 
         async def invoke_with_timeout():

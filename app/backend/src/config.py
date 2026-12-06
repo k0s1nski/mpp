@@ -49,11 +49,6 @@ else:
         "DATABASE_URL", f"sqlite:///{REPOSITORY_ROOT / 'src' / 'stocks.db'}"
     )
 
-# Keep the legacy SQLite location stable even though the Python package now lives
-# under app/backend. Existing local databases are intentionally not moved.
-# Settings live in this durable bootstrap database so DATABASE_URL can itself be
-# changed from the UI without losing access to the pending value on restart.
-CONFIG_DATABASE_URL = os.getenv("CONFIG_DATABASE_URL", DATABASE_URL)
 SETTINGS_ENCRYPTION_KEY = _read_secret(
     "SETTINGS_ENCRYPTION_KEY", "SETTINGS_ENCRYPTION_KEY_FILE"
 )
@@ -79,12 +74,3 @@ TRUSTED_SETTINGS_ORIGINS = tuple(
     ).split(",")
     if origin.strip()
 )
-SUMMARY_PRICE_HISTORY_DAYS = int(os.getenv("SUMMARY_PRICE_HISTORY_DAYS", "14"))
-SUMMARY_NEWS_ARTICLES_PER_SCOPE = int(os.getenv("SUMMARY_NEWS_ARTICLES_PER_SCOPE", "5"))
-ALPHA_VANTAGE_API_KEY = _read_secret(
-    "ALPHA_VANTAGE_API_KEY", "ALPHA_VANTAGE_API_KEY_FILE"
-)
-MARKET_DATA_PROVIDER = os.getenv("MARKET_DATA_PROVIDER", "alpha_vantage").strip().lower()
-MARKETAUX_API_TOKEN = _read_secret("MARKETAUX_API_TOKEN", "MARKETAUX_API_TOKEN_FILE")
-MARKETAUX_BASE_URL = os.getenv("MARKETAUX_BASE_URL", "https://api.marketaux.com/v1")
-NEWS_PROVIDER = os.getenv("NEWS_PROVIDER", "marketaux").lower()

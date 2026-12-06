@@ -1,6 +1,6 @@
 # ADR 0016: Run the manual stock update workflow as an asynchronous task
 
-- Status: Accepted
+- Status: Superseded by ADR 0017
 - Date: 2026-11-28
 
 ## Context

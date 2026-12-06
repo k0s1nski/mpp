@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "trading-back"
 version = "0.1.0"
-description = "Trading backend using FastAPI and WebSocket support"
+description = "Portfolio tracking and decision support backend"
 requires-python = ">=3.11"
 dependencies = [
   "fastapi>=0.111.0",
@@ -13,7 +13,6 @@ dependencies = [
   "SQLAlchemy>=2.0.0",
   "psycopg[binary]>=3.2.0",
   "python-dotenv>=1.1.0",  # PYTHON_DOTENV_DISABLED (tests/conftest.py)
-  "langchain[mcp]>=1.4.0,<2.0.0",
   "langchain-openai>=0.1.0",
   "langchain-ollama>=0.1.0",
   "openai>=1.0.0",
@@ -21,8 +20,7 @@ dependencies = [
   "alembic>=1.20.1",
   "cryptography>=42.0.0",
   "mcp>=2.3.0,<2.4.0",
-  "httpx2==2.16.0",
-  "httpcore2==2.16.0",
+  "yfinance>=1.8.0",
 ]
 
 [dependency-groups]
@@ -36,7 +34,7 @@ py-modules = ["config", "main", "runtime_settings"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["api*", "database*", "jobs*", "models*", "services*", "utils*"]
+include = ["api*", "database*", "jobs*", "mcp_server*", "models*", "services*", "utils*"]
 
 [tool.ruff]
 target-version = "py311"

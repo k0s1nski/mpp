@@ -1,261 +1,247 @@
-"""Daily market-data and news collection entry point."""
+"""Daily collection job: each stage records a JobRun; one failing stage never stops the next."""
 
 from __future__ import annotations
 
 import os
-from datetime import date, datetime, timezone
+import sys
+from datetime import date, datetime, timedelta, timezone
+from typing import Callable
 
-from sqlalchemy import func
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
-from services.news_sync import run_daily_news_sync
-from database.init_db import SchemaNotCurrentError, SessionLocal, init_database
-from models.stocks import NewsSyncRun, PurchaseLot, Stock, StockDailyPrice, StockValue
-from services.daily_stock_summary import generate_daily_stock_summaries, summarize_stock
-from services.market_data import get_market_data_provider
-from services.mcp_remote import MCPToolRequestError
+from database.init_db import SessionLocal, init_database
+from models.schema import CorporateEvent, FundamentalSnapshot, Instrument, JobRun, PriceDaily, Transaction
+from services.market_data import MarketDataProvider, ProviderError, get_market_data_provider
 from utils.logger import get_logger
 
 logger = get_logger("daily_collection")
 
+STAGES = ("prices", "benchmark", "news", "signals", "explanations")
+BENCHMARK_SYMBOL = "^FCHI"
+BENCHMARK_NAME = "CAC 40"
+HISTORY_BEFORE_FIRST_TRANSACTION = timedelta(days=365)
+HISTORY_WITHOUT_TRANSACTIONS = timedelta(days=400)
+BACKFILL_TOLERANCE = timedelta(days=7)  # weekends and holidays at the start of the window
 
-def _save_price_history(
-    stock_id: int,
-    currency: str,
-    start_date: date,
-    history: dict[str, dict],
-) -> int:
-    session = SessionLocal()
-    saved_count = 0
-    try:
-        for date_string, values in history.items():
-            price = StockDailyPrice.model_validate(values)
-            price_date = date.fromisoformat(date_string)
-            if price.date != price_date:
-                raise ValueError(f"Price date mismatch for {date_string}")
-            if price_date < start_date:
-                continue
-
-            record = session.query(StockValue).filter_by(
-                stock_id=stock_id,
-                date=price_date,
-                provider="mcp",
-            ).first()
-            if record is None:
-                record = StockValue(
-                    stock_id=stock_id,
-                    date=price_date,
-                    provider="mcp",
-                )
-                session.add(record)
-            record.open = price.open
-            record.high = price.high
-            record.low = price.low
-            record.close = price.close
-            record.volume = price.volume
-            record.currency = currency or "USD"
-            record.ingested_at = datetime.now(timezone.utc)
-            saved_count += 1
-
-        session.commit()
-        return saved_count
-    except Exception:
-        session.rollback()
-        raise
-    finally:
-        session.close()
+StageHandler = Callable[[Session, MarketDataProvider, "int | None", date], dict]
 
 
-def collect_historical_stock_prices(stock_id: int | None = None) -> dict[str, int | bool]:
-    """Fetch and upsert prices for active holdings, optionally limiting to one stock."""
-    session = SessionLocal()
-    try:
-        query = (
-            session.query(
-                Stock.id,
-                Stock.ticker,
-                Stock.currency,
-                func.min(PurchaseLot.purchase_date),
-            )
-            .join(PurchaseLot, PurchaseLot.stock_id == Stock.id)
-            .filter(Stock.is_active.is_(True))
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _first_transaction_date(session: Session, instrument: Instrument) -> date | None:
+    if instrument.kind == "index":  # the benchmark must cover the whole portfolio's history
+        return session.scalar(select(func.min(Transaction.date)))
+    # A share's history must also cover purchases of funds that track it.
+    tracked_by = select(Instrument.id).where(Instrument.tracks_instrument_id == instrument.id)
+    return session.scalar(
+        select(func.min(Transaction.date)).where(
+            (Transaction.instrument_id == instrument.id) | Transaction.instrument_id.in_(tracked_by)
         )
-        if stock_id is not None:
-            query = query.filter(Stock.id == stock_id)
-        stocks = [
-            (selected_stock_id, ticker, currency, first_purchase_date)
-            for selected_stock_id, ticker, currency, first_purchase_date in (
-                query.group_by(Stock.id, Stock.ticker, Stock.currency).all()
-            )
-        ]
-    finally:
-        session.close()
-
-    if stock_id is not None and not stocks:
-        raise ValueError(
-            f"Stock id {stock_id} has no active purchase history to collect"
-        )
-
-    service = get_market_data_provider()
-    rows_saved = 0
-    errors = 0
-    alternate_notices: list[str] = []
-    for stock_id, ticker, currency, first_purchase_date in stocks:
-        normalized_ticker = (ticker or "").strip().upper()
-        if not normalized_ticker:
-            logger.warning("Skipping active stock id=%s without a ticker", stock_id)
-            errors += 1
-            continue
-        try:
-            history = service.get_historical_stock_data(normalized_ticker)
-            if history is None:
-                errors += 1
-                logger.error("No historical prices returned for ticker=%s", normalized_ticker)
-                continue
-            rows_saved += _save_price_history(
-                stock_id,
-                currency or "USD",
-                first_purchase_date,
-                history,
-            )
-        except Exception as error:
-            errors += 1
-            if isinstance(error, MCPToolRequestError):
-                detail = str(error)[:450]
-                alternate_notices.append(detail)
-                logger.error("Historical price collection failed: %s", detail)
-            else:
-                logger.error(
-                    "Historical price collection failed for ticker=%s (%s)",
-                    normalized_ticker,
-                    type(error).__name__,
-                )
-
-    result = {
-        "stocks_processed": len(stocks),
-        "rows_saved": rows_saved,
-        "errors": errors,
-        "success": errors == 0,
-    }
-    if alternate_notices:
-        result["alternate_notices"] = list(dict.fromkeys(alternate_notices))
-    return result
-
-
-def run_collection(stock_id: int | None = None) -> dict:
-    """Run the existing daily pipeline, scoped to one stock when requested."""
-    if os.getenv("TRADING_PROCESS_ROLE") == "collector":
-        init_database()
-    sync_date = datetime.now(timezone.utc).date()
-    price_result = (
-        collect_historical_stock_prices()
-        if stock_id is None
-        else collect_historical_stock_prices(stock_id)
     )
-    news_succeeded = run_daily_news_sync(sync_date)
-    if not price_result["success"] or not news_succeeded:
-        alternate_notices: list[str] = []
-        if not news_succeeded:
-            session = SessionLocal()
+
+
+def _history_start(session: Session, instrument: Instrument, today: date) -> date:
+    earliest, last = session.execute(select(func.min(PriceDaily.date), func.max(PriceDaily.date))
+                                     .where(PriceDaily.instrument_id == instrument.id)).one()
+    first = _first_transaction_date(session, instrument)
+    needed = first - HISTORY_BEFORE_FIRST_TRANSACTION if first else today - HISTORY_WITHOUT_TRANSACTIONS
+    if last is None:
+        return needed
+    # A purchase dated before the stored history (entered after the first collection) needs a backfill.
+    if first is not None and earliest > needed + BACKFILL_TOLERANCE:
+        return needed
+    # Re-request the last stored day: a bar fetched during market hours is replaced by the real close.
+    return last
+
+
+def _save_prices(session: Session, instrument: Instrument, bars) -> int:
+    """Insert new bars and overwrite existing ones (a stored intraday bar becomes the real close)."""
+    start = min((bar.date for bar in bars), default=None)
+    existing = {row.date: row for row in session.scalars(select(PriceDaily).where(
+        PriceDaily.instrument_id == instrument.id, PriceDaily.date >= start))} if start else {}
+    saved = 0
+    for bar in bars:
+        row = existing.get(bar.date)
+        if row is None:
+            row = PriceDaily(instrument_id=instrument.id, date=bar.date)
+            session.add(row)
+            existing[bar.date] = row
+            saved += 1
+        row.open, row.high, row.low, row.close = bar.open, bar.high, bar.low, bar.close
+        row.adjusted_close, row.volume = bar.adjusted_close, bar.volume
+    return saved
+
+
+def _save_fundamentals(session: Session, instrument: Instrument, provider: MarketDataProvider, today: date) -> None:
+    data = provider.fundamentals(instrument.symbol)
+    snapshot = session.scalar(select(FundamentalSnapshot).filter_by(instrument_id=instrument.id, date=today))
+    if snapshot is None:
+        snapshot = FundamentalSnapshot(instrument_id=instrument.id, date=today)
+        session.add(snapshot)
+    snapshot.pe, snapshot.dividend_yield = data.pe, data.dividend_yield
+    snapshot.high_52w, snapshot.low_52w, snapshot.market_cap = data.high_52w, data.low_52w, data.market_cap
+    if instrument.name == instrument.symbol and data.name:  # auto-created (e.g. a fund's tracked share)
+        instrument.name = data.name
+    instrument.sector = instrument.sector or data.sector
+    instrument.industry = instrument.industry or data.industry
+    instrument.isin = instrument.isin or data.isin
+
+
+def _save_events(session: Session, instrument: Instrument, provider: MarketDataProvider) -> None:
+    for event in provider.events(instrument.symbol):
+        row = session.scalar(select(CorporateEvent).filter_by(
+            instrument_id=instrument.id, kind=event.kind, date=event.date))
+        if row is None:
+            session.add(CorporateEvent(instrument_id=instrument.id, kind=event.kind, date=event.date,
+                                       amount=event.amount))
+        elif event.amount is not None:
+            row.amount = event.amount
+
+
+def collect_instrument(session: Session, provider: MarketDataProvider, instrument: Instrument,
+                       today: date | None = None) -> dict:
+    """Prices (incremental), today's fundamentals snapshot and events for one instrument."""
+    today = today or date.today()
+    result: dict = {"prices_saved": 0, "warnings": [], "error": None}
+    has_history = session.scalar(select(func.count()).where(PriceDaily.instrument_id == instrument.id)) > 0
+    start = _history_start(session, instrument, today)
+    if start <= today:
+        try:
+            bars = provider.history(instrument.symbol, start)
+        except ProviderError as error:
+            bars, result["error"] = [], str(error)
+        if not bars and not has_history and result["error"] is None:
+            result["error"] = f"Yahoo returned no history for {instrument.symbol}."
+        # An empty incremental answer (weekend, holiday, before the open) just means nothing new.
+        result["prices_saved"] = _save_prices(session, instrument, bars)
+    if instrument.kind == "share":  # independent of the price history call
+        for label, step in (("fundamentals", lambda: _save_fundamentals(session, instrument, provider, today)),
+                            ("events", lambda: _save_events(session, instrument, provider))):
             try:
-                try:
-                    sync_run = session.query(NewsSyncRun).filter_by(sync_date=sync_date).one_or_none()
-                    if sync_run and sync_run.error_summary:
-                        alternate_notices = [
-                            item.removeprefix("MCP_ROLE_FAILURE:")
-                            for item in sync_run.error_summary.split("; ")
-                            if item.startswith("MCP_ROLE_FAILURE:")
-                        ]
-                except SQLAlchemyError:
-                    logger.warning("Unable to read news failure details for collection task")
-            finally:
-                session.close()
-        error = (
-            f"Price collection failed for {price_result['errors']} "
-            f"of {price_result['stocks_processed']} stock(s)"
-            if not price_result["success"]
-            else "Daily news collection failed"
-        )
-        if price_result.get("alternate_notices"):
-            error += "; " + " | ".join(price_result["alternate_notices"])
-        if alternate_notices:
-            error += "; " + " | ".join(alternate_notices)
-        logger.error("Skipping summaries because daily market-data collection was incomplete: %s", error)
-        return {
-            "success": False,
-            "prices": price_result,
-            "news_sync": news_succeeded,
-            "summaries": None,
-            "error": error,
-        }
-
-    if stock_id is None:
-        summary_result = generate_daily_stock_summaries(sync_date)
-    else:
-        try:
-            summarize_stock(stock_id, sync_date)
-            summary_result = {
-                "stocks_processed": 1,
-                "generated": 1,
-                "errors": 0,
-                "success": True,
-            }
-        except Exception as error:
-            logger.error(
-                "Daily summary failed for stock_id=%s (%s)",
-                stock_id,
-                type(error).__name__,
-            )
-            summary_result = {
-                "stocks_processed": 1,
-                "generated": 0,
-                "errors": 1,
-                "success": False,
-                "error": f"Summary generation failed: {error}",
-            }
-
-    succeeded = bool(summary_result["success"])
-    logger.info(
-        "Daily collection finished: price_rows=%s price_errors=%s news_success=%s summaries=%s summary_errors=%s",
-        price_result["rows_saved"],
-        price_result["errors"],
-        news_succeeded,
-        summary_result["generated"],
-        summary_result["errors"],
-    )
-    result = {
-        "success": succeeded,
-        "prices": price_result,
-        "news_sync": news_succeeded,
-        "summaries": summary_result,
-    }
-    if not succeeded:
-        result["error"] = summary_result.get(
-            "error",
-            f"Summary generation failed for {summary_result['errors']} stock(s)",
-        )
+                step()
+            except ProviderError as error:
+                result["warnings"].append(f"{label}: {error}")
     return result
 
 
-def run_daily_collection() -> bool:
-    """Initialize persistence and run the daily prices and news collectors."""
-    return bool(run_collection()["success"])
+def _price_targets(session: Session, instrument_id: int | None) -> list[Instrument]:
+    if instrument_id is None:
+        return list(session.scalars(select(Instrument).where(Instrument.kind == "share").order_by(Instrument.symbol)))
+    instrument = session.get(Instrument, instrument_id)
+    if instrument is None:
+        return []
+    if instrument.kind == "fund":
+        tracked = session.get(Instrument, instrument.tracks_instrument_id) if instrument.tracks_instrument_id else None
+        return [tracked] if tracked else []
+    return [instrument]
+
+
+def _collect_many(session: Session, provider: MarketDataProvider, instruments: list[Instrument],
+                  today: date) -> dict:
+    detail: dict = {"prices_saved": 0, "errors": {}, "warnings": {}}
+    for instrument in instruments:
+        try:
+            with session.begin_nested():
+                result = collect_instrument(session, provider, instrument, today)
+        except ProviderError as error:
+            detail["errors"][instrument.symbol] = str(error)
+            continue
+        if result["error"]:
+            detail["errors"][instrument.symbol] = result["error"]
+        detail["prices_saved"] += result["prices_saved"]
+        if result["warnings"]:
+            detail["warnings"][instrument.symbol] = result["warnings"]
+    return detail
+
+
+def _prices_stage(session, provider, instrument_id, today):
+    return _collect_many(session, provider, _price_targets(session, instrument_id), today)
+
+
+def _benchmark_stage(session, provider, _instrument_id, today):
+    index = session.scalar(select(Instrument).filter_by(symbol=BENCHMARK_SYMBOL))
+    if index is None:
+        index = Instrument(symbol=BENCHMARK_SYMBOL, name=BENCHMARK_NAME, kind="index")
+        session.add(index)
+        session.flush()
+    return _collect_many(session, provider, [index], today)
+
+
+def _news_stage(session, provider, instrument_id, today):
+    from services.news import collect_news
+
+    return collect_news(session, provider, instrument_id, today)
+
+
+def _signals_stage(session, _provider, _instrument_id, today):
+    from services.signals import compute_signals
+
+    return {"signals": compute_signals(session, today)}
+
+
+def _explanations_stage(session, _provider, _instrument_id, today):
+    from services.explanations import explanations_stage
+
+    # A daily or new-instrument run explains every holding; only a forced regeneration is scoped.
+    return explanations_stage(session, today)
+
+
+def _forced_explanations_stage(session, _provider, instrument_id, today):
+    from services.explanations import explanations_stage
+
+    return explanations_stage(session, today, instrument_id=instrument_id, force=True)
+
+
+STAGE_HANDLERS: dict[str, StageHandler] = {
+    "prices": _prices_stage,
+    "benchmark": _benchmark_stage,
+    "news": _news_stage,
+    "signals": _signals_stage,
+    "explanations": _explanations_stage,
+}
+
+
+def run_collection(instrument_id: int | None = None, *, provider: MarketDataProvider | None = None,
+                   stages: tuple[str, ...] = STAGES, today: date | None = None,
+                   force_explanations: bool = False) -> dict:
+    """Run the stages in order. `force_explanations` rewrites the AI texts even when their inputs are unchanged."""
+    provider = provider or get_market_data_provider()
+    today = today or date.today()
+    outcome: dict = {"success": True, "stages": {}}
+    for stage in stages:
+        handler = _forced_explanations_stage if stage == "explanations" and force_explanations else STAGE_HANDLERS.get(stage)
+        if handler is None:
+            continue
+        with SessionLocal() as session:
+            run = JobRun(job="daily", stage=stage, started_at=_now(), status="running", detail={})
+            session.add(run)
+            session.commit()
+            try:
+                detail = handler(session, provider, instrument_id, today)
+                failed = bool(detail.get("errors"))
+                session.commit()
+            except Exception as error:  # a failed stage is recorded; later stages still run
+                session.rollback()
+                logger.exception("Collection stage %s failed", stage)
+                detail, failed = {"error": f"{type(error).__name__}: {error}"}, True
+            stage_status = "failed" if failed else "succeeded"
+            run.status, run.detail, run.finished_at = stage_status, detail, _now()
+            session.commit()
+        outcome["stages"][stage] = {"status": stage_status, "detail": detail}
+        outcome["success"] = outcome["success"] and not failed
+    return outcome
 
 
 def main() -> int:
-    # This executable is the independent environment-configured scheduled
-    # collector; dashboard settings do not hot-apply to its process.
-    os.environ["TRADING_PROCESS_ROLE"] = "collector"
-    try:
-        return 0 if run_daily_collection() else 1
-    except SchemaNotCurrentError as error:
-        # Safe to log in full: it names only revision IDs (ADR 0015).
-        logger.error("Daily collection job failed: %s", error)
-        return 1
-    except Exception as error:
-        logger.error("Daily collection job failed (%s)", type(error).__name__)
-        return 1
+    os.environ.setdefault("TRADING_PROCESS_ROLE", "collector")
+    init_database()
+    result = run_collection()
+    logger.info("Daily collection finished: %s", {k: v["status"] for k, v in result["stages"].items()})
+    return 0 if result["success"] else 1
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())

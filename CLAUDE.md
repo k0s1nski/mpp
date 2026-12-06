@@ -1,0 +1,6 @@
+- Run Python commands through `make` targets, which use `uv --project app/backend`.
+- Update the docs and ADRs for meaningful changes, and update `docs/architecture/overview.md` when code changes features.
+- Never hardcode secrets; read them from the secret files or environment variables.
+- Never return or log secret values; the API must not expose them.
+- Keep LLM explanation numbers traceable to their input; untraceable numbers discard the text.
+- Do not run migrations from the collector; start the API first after an upgrade.

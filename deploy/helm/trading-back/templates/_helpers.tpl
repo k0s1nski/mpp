@@ -130,6 +130,11 @@ app.kubernetes.io/component: {{ .component }}
   value: {{ include "trading-back.trustedOrigins" . | quote }}
 - name: LOG_DIR
   value: /tmp/trading-back-logs
+# The root filesystem is read-only: keep library caches (yfinance) in /tmp.
+- name: HOME
+  value: /tmp
+- name: XDG_CACHE_HOME
+  value: /tmp/.cache
 {{- with .Values.config.extraEnv }}
 {{ toYaml . }}
 {{- end }}

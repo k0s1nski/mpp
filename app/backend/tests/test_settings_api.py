@@ -27,7 +27,6 @@ def settings_client(monkeypatch):
     monkeypatch.setattr(configuration, "configuration_database_ready", True)
     monkeypatch.setattr(configuration, "SETTINGS_ENCRYPTION_KEY", Fernet.generate_key().decode("ascii"))
     monkeypatch.setattr(application_database, "engine", test_engine)
-    monkeypatch.setattr(application_database, "ACTIVE_DATABASE_URL", "sqlite://")
     monkeypatch.setattr(settings_api, "TRUSTED_SETTINGS_ORIGINS", ("http://testserver",))
 
     app = FastAPI()
@@ -118,7 +117,7 @@ def test_settings_mutations_require_a_configured_origin(settings_client):
     missing_origin = client.post(
         "/api/settings/test",
         headers={"Origin": ""},
-        json={"provider": "database"},
+        json={"provider": "llm"},
     )
     assert missing_origin.status_code == 403
 
@@ -142,7 +141,7 @@ def test_secret_api_fields_expose_only_configured_state(settings_client):
     client, _ = settings_client
     response = client.get("/api/settings")
     assert response.status_code == 200
-    for key in ("DATABASE_URL", "OPENAI_API_KEY"):
+    for key in ("OPENAI_API_KEY",):
         setting = _setting(response.json(), key)
         assert "value" not in setting
         assert "masked_value" not in setting
@@ -171,9 +170,6 @@ def test_startup_persists_compose_environment_settings(settings_client, monkeypa
     )
     monkeypatch.setattr(settings_api, "SETTING_DEFINITIONS", environment_settings)
     monkeypatch.setattr(configuration, "configuration_engine", test_engine)
-    monkeypatch.setattr(
-        application_database, "ACTIVE_DATABASE_URL", application_database.DATABASE_URL
-    )
     monkeypatch.delenv("TRADING_PROCESS_ROLE", raising=False)
 
     application_database.init_database()
@@ -196,26 +192,39 @@ def test_startup_persists_compose_environment_settings(settings_client, monkeypa
     assert get_setting("OPENAI_MODEL") == "saved-in-settings"
 
 
-def test_database_url_is_saved_as_pending_restart_only(settings_client, monkeypatch):
-    client, test_engine = settings_client
-    requested_urls = []
-    create_engine = application_database._create_database_engine
-    monkeypatch.setattr(
-        application_database,
-        "_create_database_engine",
-        lambda url: requested_urls.append(url) or create_engine(url),
-    )
-    response = client.put(
-        "/api/settings",
-        json={"values": {"DATABASE_URL": "sqlite:///:memory:"}},
-    )
-    assert response.status_code == 200
-    setting = _setting(response.json(), "DATABASE_URL")
-    assert setting["pending_restart"] is True
-    assert application_database.engine is test_engine
+def test_settings_expose_only_llm_and_application_keys(settings_client):
+    client, _ = settings_client
+    keys = {setting["key"] for setting in client.get("/api/settings").json()["settings"]}
+    assert {"LLM_PROVIDER", "OPENAI_MODEL", "OLLAMA_MODEL", "OPENAI_API_KEY"} <= keys
+    removed = {"DATABASE_URL", "WEBSOCKET_HOST", "WEBSOCKET_PORT", "CONFIG_DATABASE_URL", "MCP_SERVER_REGISTRY"}
+    assert not keys & removed
 
-    connection_test = client.post("/api/settings/test", json={"provider": "database"})
-    assert connection_test.status_code == 200
-    assert connection_test.json()["success"] is True
-    assert requested_urls == ["sqlite:///:memory:"]
-    assert application_database.engine is test_engine
+
+def test_database_connection_test_is_no_longer_offered(settings_client):
+    client, _ = settings_client
+    assert client.post("/api/settings/test", json={"provider": "database"}).status_code == 422
+
+
+def test_settings_describe_defaults_units_and_visibility_without_leaking_secrets(settings_client, monkeypatch):
+    client, _ = settings_client
+    monkeypatch.setitem(settings_api.DEFINITIONS_BY_KEY["OPENAI_API_KEY"], "default", "env-provided-credential")
+    payload = client.get("/api/settings").json()
+
+    drawdown = _setting(payload, "SIGNAL_DRAWDOWN")
+    assert drawdown["default"] == 0.20
+    assert drawdown["unit"] == "percent"
+    assert (drawdown["minimum"], drawdown["maximum"]) == (0.05, 0.8)
+    assert _setting(payload, "OLLAMA_MODEL")["shown_when"] == {"LLM_PROVIDER": "ollama"}
+
+    secret = _setting(payload, "OPENAI_API_KEY")
+    assert "default" not in secret and "value" not in secret
+    assert "env-provided-credential" not in json.dumps(payload)
+    assert _setting(payload, "SETTINGS_ENCRYPTION_KEY")["kind"] == "status"
+    assert all("pending_restart" not in setting for setting in payload["settings"])
+
+
+def test_invalid_values_are_rejected_with_the_setting_label(settings_client):
+    client, _ = settings_client
+    response = client.put("/api/settings", json={"values": {"SIGNAL_SMA_LONG": 0}})
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Valeur invalide pour « Moyenne longue »."

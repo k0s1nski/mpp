@@ -4,8 +4,6 @@
 - Status: accepted
 - Date: 2026-12-06
 
-(Numbered 0018 because ADR 0017 is reserved by the open decision-support pull request.)
-
 ## Context
 
 The only Kubernetes artifact was a collector CronJob with a placeholder image and an
