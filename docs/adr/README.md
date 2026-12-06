@@ -26,6 +26,7 @@ operational prerequisite is in place.
 | [0015](0015-alembic-migrations-at-startup.md) | Apply Alembic migrations at API startup | Still applies; history was reset to one initial revision (`20261129_0001`) and the legacy-database branch removed (ADR 0017). |
 | [0016](0016-async-run-agent-task-api.md) | Run the manual stock update workflow as an asynchronous task | Superseded by ADR 0017: `/api/run-agent` and the WebSocket API were removed. |
 | [0017](0017-direct-yahoo-data-and-deterministic-signals.md) | Direct Yahoo data, deterministic signals, AI only to explain | Current design: Yahoo/RSS daily collection, accounts and transactions with PMP, FCPE estimate, rule-based signals with reasons, LLM explanations behind a number guard, read-only MCP server. |
+| [0018](0018-helm-chart-kubernetes-deployment.md) | Deploy the full stack with a self-contained Helm chart | `deploy/helm/trading-back` deploys PostgreSQL, API, dashboard, collector CronJob, optional Ollama and ingress with optional cert-manager TLS; generated secrets are kept across upgrades and uninstall; images are published to GHCR. |
 
 ## Status and follow-ups
 

@@ -1,0 +1,70 @@
+{{- if .Values.collector.enabled }}
+{{- $ctx := dict "root" . "component" "collector" }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "trading-back.componentName" $ctx }}
+  labels:
+    {{- include "trading-back.componentLabels" $ctx | nindent 4 }}
+spec:
+  schedule: {{ .Values.collector.schedule | quote }}
+  {{- with .Values.collector.timeZone }}
+  timeZone: {{ . | quote }}
+  {{- end }}
+  suspend: {{ .Values.collector.suspend }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: {{ .Values.collector.successfulJobsHistoryLimit }}
+  failedJobsHistoryLimit: {{ .Values.collector.failedJobsHistoryLimit }}
+  jobTemplate:
+    spec:
+      backoffLimit: {{ .Values.collector.backoffLimit }}
+      activeDeadlineSeconds: {{ .Values.collector.activeDeadlineSeconds }}
+      template:
+        metadata:
+          labels:
+            {{- include "trading-back.componentSelectorLabels" $ctx | nindent 12 }}
+        spec:
+          restartPolicy: Never
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- toYaml .Values.podSecurityContext | nindent 12 }}
+          initContainers:
+            {{- include "trading-back.waitForDatabase" . | nindent 12 }}
+          containers:
+            - name: daily-collection
+              image: {{ include "trading-back.image" (dict "root" . "image" .Values.image.backend) | quote }}
+              imagePullPolicy: {{ .Values.image.backend.pullPolicy }}
+              command: ["python", "-m", "jobs.daily_collection"]
+              env:
+                {{- include "trading-back.appEnv" . | nindent 16 }}
+              resources:
+                {{- toYaml .Values.collector.resources | nindent 16 }}
+              securityContext:
+                {{- toYaml .Values.containerSecurityContext | nindent 16 }}
+              volumeMounts:
+                - name: app-secrets
+                  mountPath: /run/secrets
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            {{- include "trading-back.secretVolume" . | nindent 12 }}
+            - name: tmp
+              emptyDir: {}
+          {{- with .Values.collector.nodeSelector }}
+          nodeSelector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.collector.tolerations }}
+          tolerations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.collector.affinity }}
+          affinity:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+{{- end }}

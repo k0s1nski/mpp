@@ -1,0 +1,15 @@
+apiVersion: v2
+name: trading-back
+description: Self-contained deployment of Trading Back (MPP) - FastAPI backend, React frontend, PostgreSQL, daily collector and optional Ollama.
+type: application
+version: 0.1.0
+appVersion: "latest"
+kubeVersion: ">=1.27.0-0"
+keywords:
+  - portfolio
+  - fastapi
+  - react
+  - postgresql
+home: https://github.com/k0s1nski/mpp
+sources:
+  - https://github.com/k0s1nski/mpp

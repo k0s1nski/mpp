@@ -20,7 +20,8 @@ trading-back
 │   │   ├── migrations/          # Alembic environment and revisions
 │   │   └── tests/               # Backend tests
 │   └── frontend/                # React/Vite app, npm lock/config, Dockerfile, Nginx
-├── deploy/kubernetes/           # Existing collector CronJob manifest
+├── deploy/helm/trading-back/    # Helm chart: the whole stack on Kubernetes
+├── deploy/kubernetes/           # Standalone collector CronJob manifest
 ├── docs/                        # Product, architecture, and ADR documentation
 ├── .github/                     # CI and repository guidance
 ├── .env.example                 # Environment variable reference
@@ -126,7 +127,7 @@ The Compose database is separate from the local SQLite databases. Compose passes
 
 1. **Accounts:** in the transaction dialog, create your accounts — e.g. *Trade Republic* (`Compte-titres (CTO)`) and *Amundi PEE* (`Épargne salariale`).
 2. **History:** enter past buys, sells, dividends and fees with **Ajouter une opération**; **Enregistrer et ajouter un autre** keeps the account and type for fast entry. A buy accepts either a quantity or an invested amount. For the FCPE, use **Nouveau fonds** once (it follows `SOP.PA`), set each purchase's unlock date, and record the unit value from each Amundi statement with **Valeur liquidative** on the Opérations page. Between statements the fund is valued from Sopra Steria's share price and labelled *estimation*.
-3. **Data:** adding a share fetches its history in the background; **Actualiser les données** on the Opérations page runs the whole job and lists each stage's result. Schedule `python -m jobs.daily_collection` (Compose profile `collector` or the Kubernetes CronJob) to run daily after 18:30 Paris time.
+3. **Data:** adding a share fetches its history in the background; **Actualiser les données** on the Opérations page runs the whole job and lists each stage's result. Schedule `python -m jobs.daily_collection` (Compose profile `collector` or the Kubernetes CronJob) to run daily after 18:30 Paris time. To run everything on Kubernetes with one `helm install` (PostgreSQL, API, dashboard, collector, optional ingress with cert-manager TLS), see [deploy/helm/trading-back/README.md](deploy/helm/trading-back/README.md).
 4. **Decide:** the home page lists holdings in a buy zone first, then sell zone, then *Rien à faire*, each with its strongest reason. A holding page shows the price with its 50/200-day averages, every reason, the after-tax figure if sold today, upcoming events, the AI explanation (with **Régénérer** to rewrite it now) and recent news. On the home page, **Régénérer les analyses IA** rewrites every explanation and the weekly digest without waiting for the evening run. Set your own buy, sell and stop levels or a target weight there; the signal updates immediately.
 
 Valuation rules stay neutral until a year of daily fundamentals has been collected, because Yahoo's free data has no history of its own.
