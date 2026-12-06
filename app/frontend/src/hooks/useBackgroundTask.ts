@@ -12,7 +12,8 @@ const POLL_MS = 1800;
 export function useBackgroundTask(options: {
   startPath: string;
   pollPath: (taskId: string) => string;
-  describeSuccess: (task: BackgroundTask) => string;
+  /** A string reports success; return an outcome to report a finished task that did not do its job. */
+  describeSuccess: (task: BackgroundTask) => string | NonNullable<TaskOutcome>;
   onFinished?: () => Promise<void> | void;
 }) {
   const { startPath, pollPath, describeSuccess, onFinished } = options;
@@ -24,7 +25,8 @@ export function useBackgroundTask(options: {
     setTask(finished);
     const status = finished.status.toLowerCase();
     if (successfulTaskStatuses.includes(status)) {
-      setOutcome({ kind: "success", message: describeSuccess(finished) });
+      const described = describeSuccess(finished);
+      setOutcome(typeof described === "string" ? { kind: "success", message: described } : described);
       void onFinished?.();
     } else if (failedTaskStatuses.includes(status)) {
       setOutcome({ kind: "error", message: finished.error || "L'exécution a échoué. Consultez les journaux du serveur." });

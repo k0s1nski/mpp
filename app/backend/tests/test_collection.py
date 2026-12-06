@@ -126,7 +126,7 @@ def test_fund_collects_tracked_instrument_not_itself(app_db):
 
 
 def test_refresh_api_returns_task_and_status(app_db, monkeypatch):
-    monkeypatch.setattr(collection_api, "run_collection", lambda instrument_id=None: {"success": True, "stages": {}})
+    monkeypatch.setattr(collection_api, "run_collection", lambda instrument_id=None, **options: {"success": True, "stages": {}})
     monkeypatch.setattr(settings_api, "TRUSTED_SETTINGS_ORIGINS", ("http://testserver",))
     app = FastAPI()
     app.include_router(collection_api.router)
@@ -253,3 +253,21 @@ def test_fundamentals_saved_when_history_fails(app_db):
     with app_db() as session:
         assert session.query(FundamentalSnapshot).count() == 1
         assert session.query(CorporateEvent).count() == 1
+
+
+def test_regenerate_explanations_api_forces_the_ai_stages(app_db, monkeypatch):
+    calls = []
+    monkeypatch.setattr(collection_api, "run_collection",
+                        lambda instrument_id=None, **options: calls.append((instrument_id, options)) or {"success": True, "stages": {}})
+    monkeypatch.setattr(settings_api, "TRUSTED_SETTINGS_ORIGINS", ("http://testserver",))
+    app = FastAPI()
+    app.include_router(collection_api.router)
+    client = TestClient(app, headers={"Origin": "http://testserver"})
+
+    task_id = client.post("/api/collection/explanations", json={"instrument_id": 7}).json()["task_id"]
+    for _ in range(50):
+        if client.get(f"/api/collection/run/{task_id}").json()["status"] == "succeeded":
+            break
+        time.sleep(0.02)
+    assert calls == [(7, {"stages": ("signals", "explanations"), "force_explanations": True})]
+    assert client.post("/api/collection/explanations", json={}, headers={"Origin": "http://evil"}).status_code == 403

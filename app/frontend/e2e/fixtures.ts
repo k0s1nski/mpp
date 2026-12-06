@@ -200,7 +200,12 @@ export async function mockApi(page: Page): Promise<ApiMock> {
       return json(route, { status: "succeeded", error: null, result: { success: true, stages: {} } });
     }
     if (method === "GET" && path === "/api/settings") {
-      return json(route, { settings: [{ key: "OPENAI_MODEL", label: "OpenAI model", group: "Language model", kind: "string", value: "gpt-4o-mini", options: [], configured: true, restart_required: false, pending_restart: false, description: "" }] });
+      return json(route, { settings: [
+        { key: "SIGNAL_DRAWDOWN", label: "Baisse depuis le plus haut", group: "Signaux", kind: "decimal", unit: "percent", value: 0.2, default: 0.2, minimum: 0.05, maximum: 0.8, options: [], configured: true, restart_required: false, description: "" },
+        { key: "LLM_PROVIDER", label: "Fournisseur", group: "Intelligence artificielle", kind: "choice", value: "openai", default: "openai", options: ["openai", "ollama"], configured: true, restart_required: false, description: "" },
+        { key: "OPENAI_MODEL", label: "Modèle OpenAI", group: "Intelligence artificielle", kind: "string", value: "gpt-4o-mini", default: "gpt-4o-mini", options: [], configured: true, restart_required: false, description: "", shown_when: { LLM_PROVIDER: "openai" } },
+        { key: "SETTINGS_ENCRYPTION_KEY", label: "Clé de chiffrement des réglages", group: "Sécurité", kind: "status", options: [], configured: true, restart_required: true, description: "" },
+      ] });
     }
     unmocked.push(`${method} ${path}`);
     return json(route, { detail: `Unmocked ${method} ${path}` }, 501);

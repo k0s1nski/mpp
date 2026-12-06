@@ -1,16 +1,23 @@
 import { useEffect, useState } from "react";
 import type { AppState } from "../App";
-import { request, type AccountSummary, type GeneratedText, type Position } from "../api";
+import { describeRegeneration, request, type AccountSummary, type GeneratedText, type Position } from "../api";
 import LineChart from "../components/LineChart";
 import { StatusPill } from "../components/SignalCard";
 import { longDay, money, num, quantity, ratio, signedMoney, today, trendClass, weight } from "../format";
+import { useBackgroundTask } from "../hooks/useBackgroundTask";
 import { routeHref } from "../router";
 
 /** Default concentration threshold of the signals (spec §5.4). */
 const CONCENTRATION_PCT = 15;
 
-export default function PortfolioPage({ portfolio, performance, accounts, signals, loading, version, openDialog }: AppState) {
+export default function PortfolioPage({ portfolio, performance, accounts, signals, loading, version, reload, openDialog }: AppState) {
   const [digest, setDigest] = useState<GeneratedText | null>(null);
+  const regenerate = useBackgroundTask({
+    startPath: "/api/collection/explanations",
+    pollPath: (id) => `/api/collection/run/${encodeURIComponent(id)}`,
+    describeSuccess: (task) => describeRegeneration(task, "portfolio"),
+    onFinished: reload,
+  });
   useEffect(() => { request<GeneratedText | null>("/api/portfolio/digest").then(setDigest).catch(() => setDigest(null)); }, [version]);
   const positions = portfolio?.positions ?? [];
   const totals = portfolio?.totals;
@@ -24,7 +31,22 @@ export default function PortfolioPage({ portfolio, performance, accounts, signal
           <h1>Votre portefeuille</h1>
           <p className="subtitle">{longDay(today())}</p>
         </div>
+        {positions.length > 0 && (
+          <div className="heading-action">
+            <button className="button button-quiet" disabled={regenerate.running} onClick={() => void regenerate.start({ instrument_id: null })}>
+              {regenerate.running ? "Rédaction en cours…" : "Régénérer les analyses IA"}
+            </button>
+            <small>Réécrit les explications et le résumé de la semaine avec le modèle de Réglages.</small>
+          </div>
+        )}
       </section>
+
+      {regenerate.running && (
+        <p className="job-feedback working page-feedback" role="status">Le modèle rédige une explication par valeur puis le résumé de la semaine ; cela peut prendre une minute.</p>
+      )}
+      {!regenerate.running && regenerate.outcome && (
+        <p className={`job-feedback ${regenerate.outcome.kind} page-feedback`} role="status">{regenerate.outcome.message}</p>
+      )}
 
       <section className="stat-grid" aria-label="Résumé du portefeuille">
         <article className="stat-card stat-primary">

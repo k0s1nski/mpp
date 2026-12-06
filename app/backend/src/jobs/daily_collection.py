@@ -185,7 +185,14 @@ def _signals_stage(session, _provider, _instrument_id, today):
 def _explanations_stage(session, _provider, _instrument_id, today):
     from services.explanations import explanations_stage
 
+    # A daily or new-instrument run explains every holding; only a forced regeneration is scoped.
     return explanations_stage(session, today)
+
+
+def _forced_explanations_stage(session, _provider, instrument_id, today):
+    from services.explanations import explanations_stage
+
+    return explanations_stage(session, today, instrument_id=instrument_id, force=True)
 
 
 STAGE_HANDLERS: dict[str, StageHandler] = {
@@ -198,12 +205,14 @@ STAGE_HANDLERS: dict[str, StageHandler] = {
 
 
 def run_collection(instrument_id: int | None = None, *, provider: MarketDataProvider | None = None,
-                   stages: tuple[str, ...] = STAGES, today: date | None = None) -> dict:
+                   stages: tuple[str, ...] = STAGES, today: date | None = None,
+                   force_explanations: bool = False) -> dict:
+    """Run the stages in order. `force_explanations` rewrites the AI texts even when their inputs are unchanged."""
     provider = provider or get_market_data_provider()
     today = today or date.today()
     outcome: dict = {"success": True, "stages": {}}
     for stage in stages:
-        handler = STAGE_HANDLERS.get(stage)
+        handler = _forced_explanations_stage if stage == "explanations" and force_explanations else STAGE_HANDLERS.get(stage)
         if handler is None:
             continue
         with SessionLocal() as session:

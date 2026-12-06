@@ -155,3 +155,57 @@ def test_stale_explanation_is_not_shown(held, monkeypatch):
     app = FastAPI()
     app.include_router(holdings_router)
     assert TestClient(app).get(f"/api/holdings/{share_id}").json()["explanation"] is None
+
+
+def test_forced_explanation_is_rewritten_for_same_input(held):
+    app_db, share_id = held
+    with app_db() as session:
+        first = explain_holding(session, share_id, TODAY, llm=FakeLLM("Alpha vaut 1100 €."))
+        again = FakeLLM("Alpha vaut toujours 1100 €.")
+        forced = explain_holding(session, share_id, TODAY, llm=again, force=True)
+        assert len(again.calls) == 1
+        assert forced.id != first.id and forced.text == "Alpha vaut toujours 1100 €."
+
+
+def test_failed_forced_explanation_keeps_the_previous_text(held, monkeypatch):
+    from services.explanations import latest_holding_explanation
+
+    app_db, share_id = held
+    with app_db() as session:
+        explain_holding(session, share_id, TODAY, llm=FakeLLM("Alpha vaut 1100 €."))
+        assert explain_holding(session, share_id, TODAY, llm=FakeLLM("Objectif : 187 €."), force=True) is None
+        assert latest_holding_explanation(session, share_id, TODAY)["text"] == "Alpha vaut 1100 €."
+
+
+def test_forced_digest_ignores_the_weekly_limit(held):
+    app_db, _ = held
+    with app_db() as session:
+        weekly_digest(session, TODAY, llm=FakeLLM("Alpha gagne 10 %."))
+        assert weekly_digest(session, TODAY + timedelta(days=1), llm=FakeLLM("Alpha gagne 10 %.")) is None
+        assert weekly_digest(session, TODAY + timedelta(days=1), llm=FakeLLM("Alpha gagne 10 %."), force=True) is not None
+
+
+def test_forced_stage_scoped_to_one_holding_skips_the_digest(held, monkeypatch):
+    import services.explanations as explanations
+
+    app_db, share_id = held
+    llm = FakeLLM("Alpha vaut 1100 €.")
+    monkeypatch.setattr(explanations, "get_llm_details", lambda: (llm, "openai", "fake-model"))
+    with app_db() as session:
+        explanations.explain_holding(session, share_id, TODAY, llm=FakeLLM("Alpha vaut 1100 €."))
+        result = explanations.explanations_stage(session, TODAY, instrument_id=share_id, force=True)
+    assert result == {"explanations": 1, "missing": 0, "digest": False, "forced": True}
+    assert len(llm.calls) == 1
+
+
+def test_holding_payload_writes_whole_quantities_without_exponent(held):
+    from services.explanations import holding_payload
+
+    app_db, share_id = held
+    with app_db() as session:
+        assert holding_payload(session, share_id, TODAY)["positions"][0]["quantite"] == "10"
+
+
+def test_a_figure_quoted_exactly_as_given_is_allowed():
+    assert {"0.0165", "1.65", "2"} <= allowed_numbers({"variation": 0.0165})
+    assert "0.0165" in numbers_in("une hausse de 0,0165") and "0.0165" in allowed_numbers({"variation": -0.0165})

@@ -99,6 +99,32 @@ export function isTaskFinished(task: BackgroundTask | null): boolean {
   return successfulTaskStatuses.includes(status) || failedTaskStatuses.includes(status);
 }
 
+type ExplanationStageDetail = { explanations?: number; missing?: number; digest?: boolean };
+
+/** The outcome of a forced regeneration (POST /api/collection/explanations), in French. */
+export function describeRegeneration(task: BackgroundTask, scope: "holding" | "portfolio"): { kind: "success" | "error"; message: string } {
+  const result = task.result as { stages?: Record<string, { detail?: ExplanationStageDetail }> } | null | undefined;
+  const detail = result?.stages?.explanations?.detail ?? {};
+  const written = detail.explanations ?? 0;
+  const missing = detail.missing ?? 0;
+  const kept = "Le texte précédent est conservé. Vérifiez le modèle d'IA dans Réglages ; un texte qui cite un chiffre absent des données est aussi rejeté.";
+  if (scope === "holding") {
+    if (written > 0) return { kind: "success", message: "Explication régénérée." };
+    if (missing === 0) return { kind: "error", message: "Cette valeur n'est plus détenue : il n'y a pas d'explication à rédiger." };
+    return { kind: "error", message: `L'explication n'a pas pu être rédigée. ${kept}` };
+  }
+  if (written === 0 && !detail.digest) {
+    return { kind: "error", message: `Aucun texte n'a pu être rédigé. ${kept.replace("Le texte précédent est conservé", "Les textes précédents sont conservés")}` };
+  }
+  const explanations = written === 1 ? "1 explication" : `${written} explications`;
+  const done = written === 0 ? "Résumé de la semaine régénéré."
+    : detail.digest ? `${explanations} et le résumé de la semaine régénérés.`
+    : `${explanations} ${written === 1 ? "régénérée" : "régénérées"}.`;
+  const failures = [missing > 0 ? `${missing} explication${missing > 1 ? "s" : ""}` : "", detail.digest ? "" : "le résumé de la semaine"].filter(Boolean);
+  const notDone = failures.length ? ` Non rédigé : ${failures.join(" et ")} (les textes précédents sont conservés).` : "";
+  return { kind: failures.length ? "error" : "success", message: `${done}${notDone}` };
+}
+
 export function isTaskRunning(task: BackgroundTask | null): boolean {
   return Boolean(task?.task_id) && !isTaskFinished(task);
 }

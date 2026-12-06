@@ -69,6 +69,8 @@ def allowed_numbers(payload: Any) -> set[str]:
             return
         elif isinstance(item, (int, float, Decimal)):
             value = float(item)
+            exact = _normalise(format(Decimal(str(item)), "f"))  # the figure as given, e.g. a change of 0.0165
+            allowed.update({exact, exact.lstrip("-")})
             allowed.update(_renderings(value) | _renderings(value * 100) | _renderings(abs(value)) | _renderings(abs(value) * 100))
         elif isinstance(item, str):
             match = _DATE.match(item)
@@ -132,7 +134,7 @@ def holding_payload(session: Session, instrument_id: int, as_of: date) -> dict |
         "valeur": instrument.name, "symbole": instrument.symbol,
         "signal": STATUS_LABELS[result.status], "score": result.score,
         "raisons": [reason.text for reason in result.reasons],
-        "positions": [{"quantite": str(p.quantity.normalize()), "prix_de_revient_unitaire": money(p.pmp),
+        "positions": [{"quantite": format(p.quantity.normalize(), "f"), "prix_de_revient_unitaire": money(p.pmp),
                        "valeur": money(p.value), "investi": money(p.invested), "plus_value": money(p.unrealised),
                        "impot_estime_si_vente": money(p.tax_if_sold), "net_si_vente": money(p.net_if_sold),
                        "estimation": p.value_is_estimate} for p in held],
@@ -140,13 +142,17 @@ def holding_payload(session: Session, instrument_id: int, as_of: date) -> dict |
     }
 
 
-def explain_holding(session: Session, instrument_id: int, as_of: date, llm=None) -> Explanation | None:
+def explain_holding(session: Session, instrument_id: int, as_of: date, llm=None, force: bool = False) -> Explanation | None:
+    """Write the holding's explanation; an unchanged input reuses the latest text unless `force`.
+
+    A forced run that fails leaves the previous text in place.
+    """
     payload = holding_payload(session, instrument_id, as_of)
     if payload is None:
         return None
     input_hash = _hash(payload)
     latest = _latest(session, "holding", instrument_id)
-    if latest is not None and latest.input_hash == input_hash:
+    if not force and latest is not None and latest.input_hash == input_hash:
         return latest
     generated = _generate(payload, HOLDING_MAX_WORDS, llm)
     if generated is None:
@@ -188,9 +194,10 @@ def digest_payload(session: Session, as_of: date) -> dict:
     }
 
 
-def weekly_digest(session: Session, as_of: date, llm=None) -> Explanation | None:
+def weekly_digest(session: Session, as_of: date, llm=None, force: bool = False) -> Explanation | None:
+    """At most one digest a week, unless `force` (a failed forced run keeps the previous digest)."""
     latest = _latest(session, "digest", None)
-    if latest is not None and latest.date > as_of - timedelta(days=7):
+    if not force and latest is not None and latest.date > as_of - timedelta(days=7):
         return None
     payload = digest_payload(session, as_of)
     generated = _generate(payload, DIGEST_MAX_WORDS, llm)
@@ -222,10 +229,17 @@ def latest_digest(session: Session) -> dict | None:
     return serialize_explanation(_latest(session, "digest", None))
 
 
-def explanations_stage(session: Session, as_of: date) -> dict:
+def explanations_stage(session: Session, as_of: date, instrument_id: int | None = None, force: bool = False) -> dict:
+    """Explain every held instrument (or only `instrument_id`) and, for the whole portfolio, the weekly digest.
+
+    `force` rewrites the texts even when their inputs have not changed (the "regenerate" button).
+    """
     held = sorted({p.instrument_id for p in positions(session, as_of) if p.quantity > 0})
-    written = [explain_holding(session, instrument_id, as_of) for instrument_id in held]
-    digest = weekly_digest(session, as_of)
+    if instrument_id is not None:
+        held = [item for item in held if item == instrument_id]
+    written = [explain_holding(session, item, as_of, force=force) for item in held]
+    digest = weekly_digest(session, as_of, force=force) if instrument_id is None else None
     return {"explanations": sum(1 for item in written if item is not None and item.date == as_of),
-            "missing": sum(1 for item in written if item is None), "digest": digest is not None}
+            "missing": sum(1 for item in written if item is None), "digest": digest is not None,
+            "forced": force}
 

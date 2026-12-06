@@ -31,16 +31,20 @@ class CollectionRequest(BaseModel):
     instrument_id: int | None = None
 
 
-def _run(task_id: str, instrument_id: int | None) -> None:
+# Regenerating the AI texts recomputes today's signals first (the digest reads them), without new prices.
+EXPLANATION_STAGES = ("signals", "explanations")
+
+
+def _run(task_id: str, instrument_id: int | None, **options) -> None:
     with _lock:
         _tasks[task_id].update(status="running", updated_at=monotonic())
     try:
-        result = run_collection(instrument_id=instrument_id)
+        result = run_collection(instrument_id=instrument_id, **options)
         state = {"status": "succeeded" if result["success"] else "failed", "result": result,
-                 "error": None if result["success"] else "Some collection stages failed."}
+                 "error": None if result["success"] else "Certaines étapes ont échoué. Consultez les journaux du serveur."}
     except Exception:
         logger.exception("Collection task %s failed", task_id)
-        state = {"status": "failed", "result": None, "error": "Collection failed. Check the server logs."}
+        state = {"status": "failed", "result": None, "error": "L'exécution a échoué. Consultez les journaux du serveur."}
     with _lock:
         _tasks[task_id].update(state, updated_at=monotonic())
 
@@ -51,15 +55,28 @@ def _prune(now: float) -> None:
         del _tasks[task_id]
 
 
-@router.post("/run", status_code=status.HTTP_202_ACCEPTED, dependencies=[Depends(require_same_origin)])
-def start_collection(payload: CollectionRequest | None = None) -> dict:
-    instrument_id = payload.instrument_id if payload else None
+def _start(instrument_id: int | None, **options) -> dict:
     task_id = uuid4().hex
     with _lock:
         _prune(monotonic())
         _tasks[task_id] = {"status": "queued", "result": None, "error": None, "updated_at": monotonic()}
-    _executor.submit(_run, task_id, instrument_id)
+    _executor.submit(_run, task_id, instrument_id, **options)
     return {"task_id": task_id}
+
+
+@router.post("/run", status_code=status.HTTP_202_ACCEPTED, dependencies=[Depends(require_same_origin)])
+def start_collection(payload: CollectionRequest | None = None) -> dict:
+    return _start(payload.instrument_id if payload else None)
+
+
+@router.post("/explanations", status_code=status.HTTP_202_ACCEPTED, dependencies=[Depends(require_same_origin)])
+def regenerate_explanations(payload: CollectionRequest | None = None) -> dict:
+    """Rewrite the AI texts now, even when their inputs have not changed.
+
+    With `instrument_id`, only that holding's explanation; otherwise every holding and the weekly digest.
+    Poll `/api/collection/run/{task_id}` for the result. A text that fails the checks keeps the previous one.
+    """
+    return _start(payload.instrument_id if payload else None, stages=EXPLANATION_STAGES, force_explanations=True)
 
 
 @router.get("/run/{task_id}")
@@ -67,7 +84,7 @@ def collection_status(task_id: str) -> dict:
     with _lock:
         task = _tasks.get(task_id)
         if task is None:
-            raise HTTPException(status_code=404, detail="Unknown collection task.")
+            raise HTTPException(status_code=404, detail="Le suivi de cette tâche est perdu (le serveur a peut-être redémarré). Relancez-la.")
         return {key: task[key] for key in ("status", "result", "error")}
 
 

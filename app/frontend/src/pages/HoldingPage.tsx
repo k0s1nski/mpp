@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { AppState } from "../App";
-import { errorMessage, eventLabels, request, transactionLabels, type HoldingDetail, type HoldingRule, type NewsArticle, type Transaction } from "../api";
+import { describeRegeneration, errorMessage, eventLabels, request, transactionLabels, type HoldingDetail, type HoldingRule, type NewsArticle, type Transaction } from "../api";
 import ArticleList from "../components/ArticleList";
 import LineChart from "../components/LineChart";
 import SignalCard from "../components/SignalCard";
 import { money, quantity, ratio, signedMoney, trendClass } from "../format";
+import { useBackgroundTask } from "../hooks/useBackgroundTask";
 import { routeHref } from "../router";
 import { priceNote } from "./PortfolioPage";
 
@@ -16,10 +17,16 @@ function toForm(rule: HoldingRule | null): RuleForm {
   return { target_weight_pct: text(rule?.target_weight_pct), buy_below: text(rule?.buy_below), sell_above: text(rule?.sell_above), stop: text(rule?.stop), note: text(rule?.note) };
 }
 
-export default function HoldingPage({ accounts, version, instrumentId, openDialog, setError }: Props) {
+export default function HoldingPage({ accounts, version, instrumentId, openDialog, reload, setError }: Props) {
   const [detail, setDetail] = useState<HoldingDetail | null | "missing">(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [news, setNews] = useState<NewsArticle[]>([]);
+  const regenerate = useBackgroundTask({
+    startPath: "/api/collection/explanations",
+    pollPath: (id) => `/api/collection/run/${encodeURIComponent(id)}`,
+    describeSuccess: (task) => describeRegeneration(task, "holding"),
+    onFinished: reload,
+  });
 
   useEffect(() => {
     setDetail(null);
@@ -91,13 +98,26 @@ export default function HoldingPage({ accounts, version, instrumentId, openDialo
         <div className="stack">
           <SignalCard signal={detail.signal} />
           <section className="panel ai-text" aria-labelledby="explanation-title">
-            <div className="panel-heading"><h2 id="explanation-title">Explication</h2><span className="status-pill">Texte généré par IA</span></div>
+            <div className="panel-heading">
+              <h2 id="explanation-title">Explication</h2>
+              <div className="panel-actions">
+                <span className="status-pill">Texte généré par IA</span>
+                <button className="button button-quiet button-small" disabled={regenerate.running}
+                  onClick={() => void regenerate.start({ instrument_id: instrumentId })}>
+                  {regenerate.running ? "Rédaction…" : detail.explanation ? "Régénérer" : "Rédiger maintenant"}
+                </button>
+              </div>
+            </div>
+            {regenerate.running && <p className="job-feedback working" role="status">Le modèle rédige l'explication à partir des chiffres du jour…</p>}
+            {!regenerate.running && regenerate.outcome && (
+              <p className={`job-feedback ${regenerate.outcome.kind}`} role="status">{regenerate.outcome.message}</p>
+            )}
             {detail.explanation ? (
               <>
                 <p>{detail.explanation.text}</p>
                 <small className="muted-line">Le {detail.explanation.date}, d'après les chiffres et les actualités ci-dessous ({detail.explanation.model}).</small>
               </>
-            ) : <p className="muted-line">Pas encore d'explication : elle est rédigée lors de la collecte du soir, si un modèle de langage est configuré.</p>}
+            ) : <p className="muted-line">Pas encore d'explication : elle est rédigée lors de la collecte du soir, ou maintenant avec « Rédiger maintenant », si un modèle de langage est configuré.</p>}
           </section>
         </div>
       </section>

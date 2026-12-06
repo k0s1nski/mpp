@@ -203,3 +203,28 @@ def test_settings_expose_only_llm_and_application_keys(settings_client):
 def test_database_connection_test_is_no_longer_offered(settings_client):
     client, _ = settings_client
     assert client.post("/api/settings/test", json={"provider": "database"}).status_code == 422
+
+
+def test_settings_describe_defaults_units_and_visibility_without_leaking_secrets(settings_client, monkeypatch):
+    client, _ = settings_client
+    monkeypatch.setitem(settings_api.DEFINITIONS_BY_KEY["OPENAI_API_KEY"], "default", "env-provided-credential")
+    payload = client.get("/api/settings").json()
+
+    drawdown = _setting(payload, "SIGNAL_DRAWDOWN")
+    assert drawdown["default"] == 0.20
+    assert drawdown["unit"] == "percent"
+    assert (drawdown["minimum"], drawdown["maximum"]) == (0.05, 0.8)
+    assert _setting(payload, "OLLAMA_MODEL")["shown_when"] == {"LLM_PROVIDER": "ollama"}
+
+    secret = _setting(payload, "OPENAI_API_KEY")
+    assert "default" not in secret and "value" not in secret
+    assert "env-provided-credential" not in json.dumps(payload)
+    assert _setting(payload, "SETTINGS_ENCRYPTION_KEY")["kind"] == "status"
+    assert all("pending_restart" not in setting for setting in payload["settings"])
+
+
+def test_invalid_values_are_rejected_with_the_setting_label(settings_client):
+    client, _ = settings_client
+    response = client.put("/api/settings", json={"values": {"SIGNAL_SMA_LONG": 0}})
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Valeur invalide pour « Moyenne longue »."
