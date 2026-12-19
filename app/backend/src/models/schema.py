@@ -49,6 +49,10 @@ SIGNAL_STATUSES = ("buy_zone", "sell_zone", "neutral")
 EXPLANATION_SCOPES = ("holding", "digest")
 NEWS_PROVIDERS = ("yahoo", "google_rss")
 JOB_STATUSES = ("running", "succeeded", "failed")
+BANK_CONNECTION_STATUSES = ("pending", "active", "expired", "revoked", "error")
+CASH_MOVEMENT_KINDS = ("card", "transfer", "direct_debit", "interest", "fee", "top_up", "other")
+CASH_MOVEMENT_SOURCES = ("enable_banking", "trade_republic_csv", "manual")
+BALANCE_SNAPSHOT_SOURCES = ("enable_banking", "trade_republic_pdf", "manual")
 
 
 class Instrument(Base):
@@ -123,6 +127,10 @@ class Account(Base):
     parent_account_id = Column(Integer, ForeignKey("account.id"), nullable=True, index=True)
     balance_source = Column(String(16), nullable=False, default="computed")
     manual_balance = Column(Numeric(18, 2), nullable=True)
+    bank_connection_id = Column(Integer, ForeignKey("bank_connection.id", ondelete="SET NULL"), nullable=True,
+                                index=True)
+    # Enable Banking account uid: opaque, tied to one consent; never shown or logged.
+    external_account_uid = Column(String(128), nullable=True)
 
 
 class Transaction(Base):
@@ -347,3 +355,82 @@ class EmployeeSavingsPosition(Base):
     nav = Column(Numeric(18, 6), nullable=False)
     as_of = Column(Date, nullable=False)
     import_batch_id = Column(Integer, ForeignKey("import_batch.id", ondelete="CASCADE"), nullable=False, index=True)
+
+
+class BankConnection(Base):
+    """One Enable Banking consent (ADR 0020). The session id is encrypted with the data key."""
+
+    __tablename__ = "bank_connection"
+    __table_args__ = (CheckConstraint(_in("status", BANK_CONNECTION_STATUSES), name="ck_bank_connection_status"),)
+
+    id = Column(Integer, primary_key=True)
+    institution_id = Column(Integer, ForeignKey("institution.id"), nullable=False, index=True)
+    owner_user_id = Column(Integer, ForeignKey("app_user.id", ondelete="SET NULL"), nullable=True, index=True)
+    session_id = Column(EncryptedText("bank_connection.session_id"), nullable=True)
+    # SHA-256 of the one-time state sent to the bank while the consent is pending.
+    state_hash = Column(String(64), nullable=True, unique=True)
+    valid_until = Column(DateTime(timezone=True), nullable=True)
+    status = Column(String(16), nullable=False, default="pending")
+    last_success_at = Column(DateTime(timezone=True), nullable=True)
+    last_error_code = Column(String(48), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
+
+
+class Category(Base):
+    __tablename__ = "category"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(60), nullable=False)
+    parent_id = Column(Integer, ForeignKey("category.id"), nullable=True)
+    # Own-account transfers: left out of spending.
+    is_transfer = Column(Boolean, nullable=False, default=False)
+
+
+class CashMovement(Base):
+    """Bank and card movements that are not securities trades (ADR 0020)."""
+
+    __tablename__ = "cash_movement"
+    __table_args__ = (
+        CheckConstraint(_in("kind", CASH_MOVEMENT_KINDS), name="ck_cash_movement_kind"),
+        CheckConstraint(_in("source", CASH_MOVEMENT_SOURCES), name="ck_cash_movement_source"),
+        UniqueConstraint("account_id", "source", "external_id", name="uq_cash_movement_external_id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    account_id = Column(Integer, ForeignKey("account.id"), nullable=False, index=True)
+    booking_date = Column(Date, nullable=False, index=True)
+    value_date = Column(Date, nullable=True)
+    amount = Column(Numeric(18, 2), nullable=False)
+    currency = Column(String(3), nullable=False, default="EUR")
+    original_amount = Column(Numeric(18, 2), nullable=True)
+    original_currency = Column(String(3), nullable=True)
+    label = Column(EncryptedText("cash_movement.label"), nullable=False)
+    label_hash = Column(String(64), nullable=False, index=True)
+    counterparty = Column(EncryptedText("cash_movement.counterparty"), nullable=True)
+    counterparty_hash = Column(String(64), nullable=True, index=True)
+    reference = Column(EncryptedText("cash_movement.reference"), nullable=True)
+    mcc = Column(String(4), nullable=True)
+    category_id = Column(Integer, ForeignKey("category.id", ondelete="SET NULL"), nullable=True, index=True)
+    kind = Column(String(16), nullable=False, default="other")
+    status = Column(String(8), nullable=False, default="booked")
+    source = Column(String(32), nullable=False)
+    external_id = Column(String(128), nullable=False)
+    import_batch_id = Column(Integer, ForeignKey("import_batch.id", ondelete="SET NULL"), nullable=True, index=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
+
+
+class BalanceSnapshot(Base):
+    """A balance as the bank reports it, to check the computed one."""
+
+    __tablename__ = "balance_snapshot"
+    __table_args__ = (
+        CheckConstraint(_in("source", BALANCE_SNAPSHOT_SOURCES), name="ck_balance_snapshot_source"),
+        UniqueConstraint("account_id", "date", "source", name="uq_balance_snapshot_day"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    account_id = Column(Integer, ForeignKey("account.id"), nullable=False, index=True)
+    date = Column(Date, nullable=False)
+    amount = Column(Numeric(18, 2), nullable=False)
+    currency = Column(String(3), nullable=False, default="EUR")
+    source = Column(String(24), nullable=False)
