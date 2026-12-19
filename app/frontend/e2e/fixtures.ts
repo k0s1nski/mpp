@@ -180,6 +180,18 @@ export const news = [
   { id: 2, url: "javascript:alert(1)", title: "Sopra Steria signe un contrat public", source: "Zonebourse", published_at: "2026-11-26T15:00:00Z", provider: "yahoo", symbol: "SOP.PA" },
 ];
 
+/** Home page to-do list (ADR 0025): nothing to do, data collected last evening. */
+export const todo = {
+  freshness: { collected_at: "2026-11-26T17:50:00+00:00", status: "success", prices_until: "2026-11-26", stale: false, running: false },
+  items: [] as Record<string, unknown>[],
+};
+
+export const categoryList = [
+  { id: 1, name: "Alimentation", is_transfer: false, seed_key: "groceries" },
+  { id: 2, name: "Restaurants et cafés", is_transfer: false, seed_key: "restaurants" },
+  { id: 14, name: "Virements internes", is_transfer: true, seed_key: "transfers" },
+];
+
 export const digest = { text: "Semaine calme : le portefeuille progresse, Airbus passe en zone d'achat.", date: "2026-11-23", model: "gpt-4o-mini" };
 
 export type ApiMock = {
@@ -289,6 +301,10 @@ export async function mockApi(page: Page): Promise<ApiMock> {
       return json(route, { countries: ["FR", "LT"], source: "enable_banking", banks: [{ name: "BNP Paribas", country }, { name: "Revolut", country }] });
     }
     if (method === "GET" && path === "/api/cash-movements") return json(route, []);
+    if (method === "GET" && path === "/api/cash-movements/summary") return json(route, { month: TODAY.slice(0, 7), income: "0.00", spending: "0.00", categories: [] });
+    if (method === "GET" && path === "/api/categories") return json(route, categoryList);
+    if (method === "GET" && path === "/api/todo") return json(route, todo);
+    if (method === "GET" && path === "/api/push/subscriptions") return json(route, { devices: 0 });
     if (method === "GET" && path === "/api/signals") return json(route, signals);
     if (method === "GET" && path === "/api/portfolio/digest") return json(route, digest);
     if (method === "GET" && path === "/api/news") {

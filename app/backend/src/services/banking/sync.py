@@ -29,6 +29,7 @@ from services.banking.enable_banking import (
     SessionAccount,
     SessionExpired,
 )
+from services.categories import Categoriser, owner_of
 from services.groups import default_group_id
 from services.settings import read_secret
 from utils.logger import get_logger
@@ -259,18 +260,25 @@ def _sync_account(db: Session, client, account: Account, today: date) -> tuple[i
     known = set(db.scalars(select(CashMovement.external_id).where(
         CashMovement.account_id == account.id, CashMovement.source == SOURCE, CashMovement.external_id.in_(ids))))
     new = 0
+    categoriser = Categoriser.load(db, owner_of(db, account))  # ADR 0025: categories on arrival
     for row, external_id in zip(rows, ids, strict=True):
         if external_id in known:
             continue
         label = row.label or "—"
-        db.add(CashMovement(
+        movement = CashMovement(
             account_id=account.id, booking_date=row.booking_date, value_date=row.value_date, amount=row.amount,
             currency=row.currency, label=label, label_hash=blind_index(label), counterparty=row.counterparty,
             counterparty_hash=blind_index(row.counterparty) if row.counterparty else None, reference=row.reference,
             mcc=(row.mcc or None) and str(row.mcc)[:4], kind=_kind(row), status="booked", source=SOURCE,
-            external_id=external_id))
+            external_id=external_id)
+        categoriser.apply(movement)
+        db.add(movement)
         known.add(external_id)
         new += 1
+    # Movements stored before categories existed, or that no rule matched yet.
+    for movement in db.scalars(select(CashMovement).where(CashMovement.account_id == account.id,
+                                                          CashMovement.category_source.is_(None))):
+        categoriser.apply(movement)
     db.flush()
     return new, len(rows) - new, balance_date
 

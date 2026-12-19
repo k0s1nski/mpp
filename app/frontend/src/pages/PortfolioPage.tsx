@@ -3,6 +3,7 @@ import type { AppState } from "../App";
 import { describeRegeneration, request, type AccountSummary, type GeneratedText, type Instrument, type Position } from "../api";
 import LineChart from "../components/LineChart";
 import { StatusPill } from "../components/SignalCard";
+import TodoPanel from "../components/TodoPanel";
 import { longDay, money, num, quantity, ratio, signedMoney, today, trendClass, weight } from "../format";
 import { useBackgroundTask } from "../hooks/useBackgroundTask";
 import { routeHref } from "../router";
@@ -61,6 +62,8 @@ export default function PortfolioPage({ portfolio, performance, accounts, instru
       {!regenerate.running && regenerate.outcome && (
         <p className={`job-feedback ${regenerate.outcome.kind} page-feedback`} role="status">{regenerate.outcome.message}</p>
       )}
+
+      <TodoPanel version={version} onRefreshed={reload} />
 
       {groups.length > 0 && (
         <section className="group-totals" aria-label="Patrimoine par regroupement">

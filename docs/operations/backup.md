@@ -36,11 +36,11 @@ after each rotation, or older backups will not decrypt.
 2. Run a backup: `make compose-backup`. The file appears in `./backups/`
    (`BACKUP_HOST_DIR` changes the folder), readable only by your user.
    Backups older than `BACKUP_KEEP_DAYS` (default 30) are removed.
-3. Schedule it, for example with cron on the host:
-
-   ```cron
-   30 3 * * * cd /path/to/mpp && make compose-backup >> backups/backup.log 2>&1
-   ```
+3. Let it run every day (ADR 0025): add `COMPOSE_PROFILES=backup` to `.env`,
+   then `docker compose up -d`. The `backup` service stays up and makes one
+   backup a day after `BACKUP_HOUR` (default 3, Paris time), or at once when the
+   last one is older than 26 hours (the host was off). No cron needed;
+   `docker compose logs backup` shows each run.
 
 4. Copy `./backups/` off the host (rsync, rclone, NAS sync). The files are
    already encrypted.

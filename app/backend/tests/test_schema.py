@@ -23,7 +23,7 @@ EXPECTED_TABLES = {
     "job_run",
 }
 AUTH_TABLES = {"app_user", "invitation", "web_session", "device", "refresh_token", "auth_event", "account_access"}
-HEAD = "20261219_0009"
+HEAD = "20261219_0010"
 
 
 @pytest.fixture
@@ -306,3 +306,23 @@ def test_nav_upgrade_fills_fund_navs_from_amundi_imports(tmp_path):
     assert rows == {(1, "2026-02-01", "40", "import"), (1, "2026-03-01", "41.5", "manual"),
                     (2, "2026-12-18", "12.5", "import")}
     engine.dispose()
+
+
+def test_daily_ease_upgrade_seeds_categories_and_downgrades(tmp_path):
+    """Revision 0010 (ADR 0025): same categories as a fresh database, and a clean way back."""
+    from alembic import command
+    from sqlalchemy import inspect, text
+
+    from database.init_db import _alembic_config
+    from services.categories import SEEDS
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'ease.db'}")
+    with engine.begin() as connection:
+        config = _alembic_config(connection)
+        command.upgrade(config, "20261219_0010")
+        keys = connection.execute(text("SELECT seed_key FROM category ORDER BY position")).scalars().all()
+        assert keys == [key for key, _, _ in SEEDS]
+        assert {"push_subscription", "notification_sent", "category_rule"} <= set(inspect(connection).get_table_names())
+        command.downgrade(config, "20261219_0009")
+        assert connection.execute(text("SELECT COUNT(*) FROM category")).scalar() == 0
+        assert "push_subscription" not in inspect(connection).get_table_names()

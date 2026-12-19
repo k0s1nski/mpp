@@ -48,7 +48,7 @@ def test_movements_come_back_decrypted(setup, app_db):
     rows = _client().get("/api/cash-movements", params={"account_id": mine}).json()
     assert rows == [{"id": rows[0]["id"], "account_id": mine, "booking_date": "2026-12-10", "amount": "-12.40",
                      "currency": "EUR", "label": "CARTE BOULANGERIE", "counterparty": "Boulangerie", "kind": "card",
-                     "category_id": None, "source": "enable_banking"}]
+                     "category_id": None, "category_source": None, "source": "enable_banking"}]
     with app_db() as db:
         assert "BOULANGERIE" not in db.execute(text("SELECT label FROM cash_movement")).scalars().first()
 

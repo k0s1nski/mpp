@@ -7,7 +7,7 @@ One `helm install` deploys the whole Trading Back (MPP) stack:
 | PostgreSQL 16 | StatefulSet + Service + PVC | Bundled by default, or point to an external database |
 | Backend (FastAPI) | Deployment + Service | Alembic migrations run at startup; waits for PostgreSQL |
 | Frontend (nginx + React) | Deployment + Service + ConfigMap | Proxies `/api` to the backend |
-| Daily collector | CronJob | `python -m jobs.daily_collection`, 02:00 UTC by default |
+| Daily collector | API built-in scheduler (ADR 0025); optional CronJob | Collection at 18:45 Paris, banks at 07:00 and 13:00, catch-up after downtime |
 | Ollama | Deployment + Service + PVC | Optional local LLM, off by default |
 | Ingress | Ingress | Optional, with optional cert-manager TLS |
 | Secrets | Secret | PostgreSQL password and Fernet settings key generated for you |
@@ -133,7 +133,9 @@ helm upgrade --install mpp deploy/helm/trading-back -n mpp -f my-values.yaml
 | `secrets.mistralApiKey` | `""` | Mistral API key |
 | `backend.replicaCount` | `1` | Keep at 1: task state is in memory |
 | `backend.resources`, `frontend.resources`, `collector.resources` | see `values.yaml` | Requests/limits |
-| `collector.enabled` | `true` | Deploy the CronJob |
+| `backend.scheduler.enabled` | `true` | The API runs the collection and bank syncs itself |
+| `backend.scheduler.collectionTime` / `.bankSyncTimes` / `.timeZone` | `18:45` / `07:00,13:00` / `Europe/Paris` | When |
+| `collector.enabled` | `false` | Also deploy the CronJob (a run counts for the scheduler's slot) |
 | `collector.schedule` / `collector.timeZone` | `0 2 * * *` / `Etc/UTC` | When it runs |
 | `collector.suspend` | `false` | Pause collection |
 | `postgresql.enabled` | `true` | Bundled database; `false` uses `externalDatabase.*` |

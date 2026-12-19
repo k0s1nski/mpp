@@ -12,7 +12,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 from config import DATABASE_URL
 
-SECRET_SETTING_KEYS = {"OPENAI_API_KEY", "MISTRAL_API_KEY", "ENABLE_BANKING_PRIVATE_KEY"}
+SECRET_SETTING_KEYS = {"OPENAI_API_KEY", "MISTRAL_API_KEY", "ENABLE_BANKING_PRIVATE_KEY", "WEB_PUSH_VAPID_PRIVATE_KEY"}
 
 
 def secret_context(key: str) -> str:

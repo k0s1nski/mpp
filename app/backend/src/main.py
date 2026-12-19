@@ -12,6 +12,7 @@ from api.groups import router as groups_router
 from api.auth import router as auth_router
 from api.banking import public_router as banking_callback_router
 from api.banking import router as banking_router
+from api.cash import categories_router
 from api.cash import router as cash_router
 from api.collection import router as collection_router
 from api.health import router as health_router
@@ -26,6 +27,8 @@ from api.settings import router as settings_router
 from api.signals import router as signals_router
 from api.transactions import router as transactions_router
 from api.users import router as users_router
+from api.todo import router as todo_router
+from api.push import router as push_router
 from api_version import ApiVersionMiddleware
 from auth.dependency import require_user
 from config import TRUSTED_PROXIES, WEBSOCKET_HOST, WEBSOCKET_PORT
@@ -45,7 +48,15 @@ async def lifespan(_app: FastAPI):
         # Driver exceptions can contain database URLs and credentials.
         logger.error("Application startup failed during database initialization.")
         raise
+    # ADR 0025: the API runs the daily collection and the bank syncs itself, and catches up after downtime.
+    from jobs import scheduler as scheduler_module
+
+    scheduler = scheduler_module.Scheduler() if scheduler_module.enabled() else None
+    if scheduler is not None:
+        scheduler.start()
     yield
+    if scheduler is not None:
+        scheduler.stop()
 
 
 app = FastAPI(
@@ -62,7 +73,7 @@ app.include_router(banking_callback_router)
 _signed_in = [Depends(require_user)]
 for _router in (users_router, settings_router, collection_router, accounts_router, groups_router, instruments_router,
                 transactions_router, portfolio_router, holdings_router, signals_router, news_router, history_imports_router, imports_router,
-                banking_router, cash_router, runs_router):
+                banking_router, cash_router, categories_router, runs_router, todo_router, push_router):
     app.include_router(_router, dependencies=_signed_in)
 
 

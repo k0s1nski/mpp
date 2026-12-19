@@ -6,11 +6,17 @@ import { money, quantity } from "../format";
 import ImportHistoryPage from "./ImportHistoryPage";
 
 export type Source = "trade_republic_csv" | "amundi_operations" | "amundi_positions";
+type Choice = Source | "auto";
 type Key = "cto" | "pea" | "pee" | "peg" | "pereco";
 
 type Preview = {
   batch_id: number;
   source: Source;
+  /** The export was recognised from its columns (ADR 0025). */
+  detected?: boolean;
+  as_of?: string | null;
+  /** Every line type has its account and no opening cost is asked: one click confirms. */
+  ready?: boolean;
   rows_total: number;
   new: number;
   duplicates: number;
@@ -26,7 +32,9 @@ type Preview = {
   positions: { key: Key; name: string; units: string; nav: string | null; unlock_date: string | null }[];
   openings: { index: number; key: Key; name: string; units: string; nav: string | null; unlock_date: string | null }[];
 };
-type Result = { created: number; duplicates: number; ignored: number };
+type Result = { created: number; duplicates: number; ignored: number; refreshing?: boolean };
+
+const AUTO = { value: "auto" as const, label: "Détection automatique (recommandé)", accept: ".csv,text/csv,.xlsb,.xlsx" };
 
 export const SOURCES: { value: Source; label: string; accept: string }[] = [
   { value: "trade_republic_csv", label: "Trade Republic · export des transactions (CSV)", accept: ".csv,text/csv" },
@@ -44,6 +52,8 @@ export const CODES: Record<string, string> = {
   unknown_header: "Les colonnes de ce fichier ne correspondent pas à ce format.",
   not_a_workbook: "Ce fichier n'est pas un classeur Excel.",
   not_a_csv: "Ce fichier n'est pas un CSV lisible.",
+  not_utf8: "Ce fichier n'est pas un CSV lisible.",
+  unknown_format: "Ce fichier n'est ni un export Trade Republic ni un fichier Amundi reconnu. Choisissez le format à la main.",
   file_too_large: "Le fichier dépasse 10 Mo.",
   as_of_missing: "Indiquez la date du relevé « Mes avoirs ».",
   unknown_type: "type d'opération inconnu, ligne ignorée",
@@ -77,7 +87,7 @@ function today(): string {
 
 export default function ImportPage({ accounts, reload }: AppState) {
   const canEdit = useCanEdit();
-  const [source, setSource] = useState<Source>("trade_republic_csv");
+  const [source, setSource] = useState<Choice>("auto");
   const [asOf, setAsOf] = useState(today);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -95,6 +105,8 @@ export default function ImportPage({ accounts, reload }: AppState) {
     setPreview(null);
     setResult(null);
     setError("");
+    // ADR 0025: choosing the file is enough; the preview follows at once.
+    if (next && (source !== "amundi_positions" || asOf)) void previewFile(next, source, asOf);
   }
 
   function onDrop(event: DragEvent<HTMLDivElement>) {
@@ -104,17 +116,21 @@ export default function ImportPage({ accounts, reload }: AppState) {
 
   async function runPreview(event: FormEvent) {
     event.preventDefault();
-    if (!file) return;
+    if (file) await previewFile(file, source, asOf);
+  }
+
+  async function previewFile(chosen: File, kind: Choice, day: string) {
     setBusy(true);
     setError("");
     setResult(null);
     const form = new FormData();
-    form.append("file", file);
-    form.append("source", source);
-    if (source === "amundi_positions") form.append("as_of", asOf);
+    form.append("file", chosen);
+    form.append("source", kind);
+    if (kind === "amundi_positions") form.append("as_of", day);
     try {
       const data = await request<Preview>("/api/imports/preview", { method: "POST", body: form });
       setPreview(data);
+      if (data.as_of) setAsOf(data.as_of);
       setHistoryKey((key) => key + 1);
       setMapping(Object.fromEntries(data.targets.map((t) => [t.key, t.suggested_account_id ? String(t.suggested_account_id) : ""])));
       setCosts(Object.fromEntries(data.openings.map((o) => [o.index, o.nav ? (Number(o.units) * Number(o.nav)).toFixed(2) : ""])));
@@ -150,7 +166,7 @@ export default function ImportPage({ accounts, reload }: AppState) {
 
   /** No account fits a kind of line yet (first import): create it with a clear default name. */
   async function createAccount(key: Key) {
-    const broker = source === "trade_republic_csv" ? "Trade Republic" : "Amundi";
+    const broker = (preview?.source ?? source) === "trade_republic_csv" ? "Trade Republic" : "Amundi";
     const body = key === "cto" || key === "pea"
       ? { name: `${broker} ${KEY_LABELS[key]}`, kind: key, broker }
       : { name: `${broker} ${KEY_LABELS[key]}`, kind: "employee_savings", plan: key, broker };
@@ -178,7 +194,8 @@ export default function ImportPage({ accounts, reload }: AppState) {
     setHistoryKey((key) => key + 1);
   }
 
-  const sourceInfo = SOURCES.find((item) => item.value === source)!;
+  const sourceInfo = source === "auto" ? AUTO : SOURCES.find((item) => item.value === source)!;
+  const detectedLabel = preview?.detected ? SOURCES.find((item) => item.value === preview.source)?.label : null;
   const ready = preview !== null && preview.targets.every((t) => mapping[t.key])
     && preview.openings.every((o) => /^\d+([.,]\d{1,2})?$/.test((costs[o.index] ?? "").trim()));
 
@@ -198,8 +215,8 @@ export default function ImportPage({ accounts, reload }: AppState) {
             <div className="form-row">
               <div className="field">
                 <label htmlFor="import-source">Format</label>
-                <select id="import-source" value={source} onChange={(event) => { setSource(event.target.value as Source); choose(null); }}>
-                  {SOURCES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                <select id="import-source" value={source} onChange={(event) => { setSource(event.target.value as Choice); setFile(null); setPreview(null); setResult(null); setError(""); }}>
+                  {[AUTO, ...SOURCES].map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
                 </select>
               </div>
               {source === "amundi_positions" && (
@@ -222,6 +239,7 @@ export default function ImportPage({ accounts, reload }: AppState) {
           {result && (
             <div className="notice" role="status">
               Import terminé : {result.created} {result.created > 1 ? "lignes ajoutées" : "ligne ajoutée"}, {result.duplicates} déjà {result.duplicates > 1 ? "présentes" : "présente"}, {result.ignored} {result.ignored > 1 ? "ignorées" : "ignorée"}.
+              {result.refreshing && " Les cours et les signaux se mettent à jour en arrière-plan."}
             </div>
           )}
         </section>
@@ -230,6 +248,20 @@ export default function ImportPage({ accounts, reload }: AppState) {
       {preview && (
         <section className="panel" aria-labelledby="import-preview-title">
           <div className="panel-heading"><h2 id="import-preview-title">Aperçu</h2></div>
+          {detectedLabel && <p className="muted-line">Format reconnu : {detectedLabel}.</p>}
+          {preview.detected && preview.source === "amundi_positions" && file && (
+            <div className="field">
+              <label htmlFor="import-detected-as-of">Date du relevé « Mes avoirs »</label>
+              <input id="import-detected-as-of" type="date" value={asOf} max={today()}
+                onChange={(event) => { setAsOf(event.target.value); if (event.target.value) void previewFile(file, "amundi_positions", event.target.value); }} />
+            </div>
+          )}
+          {preview.ready && (
+            <div className="notice import-ready" role="status">
+              <span>Tout est prêt : les comptes sont ceux de votre dernier import.</span>
+              <button className="button button-primary button-small" type="button" onClick={() => void confirm()} disabled={busy}>Importer maintenant</button>
+            </div>
+          )}
           <p className="import-summary" role="status">
             {preview.new} {preview.new > 1 ? "nouvelles lignes" : "nouvelle ligne"} · {preview.duplicates} déjà {preview.duplicates > 1 ? "importées" : "importée"} · {preview.ignored} {preview.ignored > 1 ? "mouvements d'espèces ignorés" : "mouvement d'espèces ignoré"}
             {preview.period_start && <> · du {preview.period_start} au {preview.period_end}</>}

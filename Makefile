@@ -81,7 +81,7 @@ compose-logs:
 compose-backup:
 	@# Encrypted dump into $${BACKUP_HOST_DIR:-./backups}, written as the calling user.
 	mkdir -p $${BACKUP_HOST_DIR:-./backups}
-	BACKUP_UID=$$(id -u) BACKUP_GID=$$(id -g) $(COMPOSE) --profile backup run --rm backup
+	BACKUP_UID=$$(id -u) BACKUP_GID=$$(id -g) $(COMPOSE) --profile backup run --rm backup backup.sh
 
 compose-restore-check:
 	@# Restore drill into a scratch database: make compose-restore-check AGE_IDENTITY=~/mpp-backup.key [FILE=/backups/mpp-....dump.age]

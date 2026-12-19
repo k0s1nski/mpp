@@ -67,8 +67,15 @@ secrets:
 # Backend (FastAPI). Alembic migrations run automatically at startup.
 # ---------------------------------------------------------------------------
 backend:
+  # Keep 1 while the built-in scheduler runs (ADR 0025), or turn it off on all but one replica.
   replicaCount: 1
   port: 8000
+  # The API runs the daily collection and the bank syncs itself, and catches up after downtime.
+  scheduler:
+    enabled: true
+    collectionTime: "18:45"
+    bankSyncTimes: "07:00,13:00"
+    timeZone: Europe/Paris
   podAnnotations: {}
   podLabels: {}
   resources:
@@ -108,8 +115,9 @@ frontend:
 # ---------------------------------------------------------------------------
 # Daily collection CronJob (python -m jobs.daily_collection)
 # ---------------------------------------------------------------------------
+# Off by default: the API's built-in scheduler replaces it (ADR 0025). A run here still counts for its slot.
 collector:
-  enabled: true
+  enabled: false
   schedule: "0 2 * * *"
   timeZone: Etc/UTC
   suspend: false

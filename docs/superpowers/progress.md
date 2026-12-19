@@ -105,3 +105,8 @@ built once, directly in the Océan look.
 - 2026-12-19: Task 19 done: `/api/imports` list/detail/revert (blocked when a later sale needs the
   units), `/api/runs` (admins), `purge` stage (24 months), Historique under Importer and Journal des
   exécutions in Réglages. ADR 0024 implemented. Next: final whole-branch review.
+- 2026-12-19: ADR 0025 done (owner asked for proposals 1 to 8): scheduler in the API with catch-up
+  (collection 18:45, banks 07:00 and 13:00), one background queue, refresh after imports, transactions,
+  rules and bank consents, Accueil « À faire » with data freshness, Web Push (own VAPID + aes128gcm),
+  import auto-detection with remembered accounts, spending categories with learned rules, daily
+  backup without cron, Compose restart policies. Revision `20261219_0010`. Item 7 came with PR #17.

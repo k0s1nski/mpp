@@ -2,6 +2,8 @@
 // Service worker for the installable dashboard (ADR 0022). It caches the app shell only:
 // pages, scripts, styles, fonts and icons of this origin. API responses are never cached,
 // so no financial data stays on the phone; /api requests go straight to the network.
+// It also shows the notifications the server pushes (ADR 0025): title, short text and the
+// page to open, never an amount.
 // Built to /sw.js by vite.config.ts; keep this file free of imports and exports.
 
 const worker = self as unknown as ServiceWorkerGlobalScope;
@@ -67,6 +69,42 @@ worker.addEventListener("fetch", (event) => {
       const response = await fetch(request);
       await putIfShareable(cache, request, response);
       return response;
+    })(),
+  );
+});
+
+worker.addEventListener("push", (event) => {
+  let message: { title?: string; body?: string; url?: string } = {};
+  try {
+    message = event.data?.json() ?? {};
+  } catch {
+    message = { body: event.data?.text() };
+  }
+  event.waitUntil(
+    worker.registration.showNotification(message.title ?? "Mon Pti’Pécule", {
+      body: message.body ?? "",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      data: { url: message.url ?? "/" },
+    }),
+  );
+});
+
+worker.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const wanted = String((event.notification.data as { url?: string } | null)?.url ?? "/");
+  // Only pages of this app: the server sends paths, never another site.
+  const target = new URL(wanted.startsWith("/") && !wanted.startsWith("//") ? wanted : "/", worker.location.origin).href;
+  event.waitUntil(
+    (async () => {
+      const windows = await worker.clients.matchAll({ type: "window", includeUncontrolled: true });
+      for (const client of windows) {
+        if (new URL(client.url).origin === worker.location.origin) {
+          await client.focus();
+          return (client as WindowClient).navigate(target).catch(() => undefined);
+        }
+      }
+      return worker.clients.openWindow(target);
     })(),
   );
 });

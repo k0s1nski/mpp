@@ -1,6 +1,7 @@
 services:
   db:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-trading}
       POSTGRES_USER: ${POSTGRES_USER:-trading}
@@ -20,6 +21,8 @@ services:
     build:
       context: .
       dockerfile: app/backend/Dockerfile
+    # The API also runs the daily collection and the bank syncs (ADR 0025): keep it up after a reboot.
+    restart: unless-stopped
     environment:
       DATABASE_HOST: db
       DATABASE_PORT: 5432
@@ -35,6 +38,11 @@ services:
       WEBSOCKET_HOST: 0.0.0.0
       WEBSOCKET_PORT: 8000
       LOG_DIR: /tmp/trading-back-logs
+      # Built-in scheduler (ADR 0025): Paris time; PSD2 allows four unattended bank reads a day.
+      SCHEDULER_ENABLED: ${SCHEDULER_ENABLED:-true}
+      COLLECTION_TIME: ${COLLECTION_TIME:-18:45}
+      BANK_SYNC_TIMES: ${BANK_SYNC_TIMES:-07:00,13:00}
+      SCHEDULER_TIMEZONE: ${SCHEDULER_TIMEZONE:-Europe/Paris}
       OPENAI_API_KEY_FILE: /run/secrets/openai_api_key
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
       MISTRAL_API_KEY_FILE: /run/secrets/mistral_api_key
@@ -66,6 +74,7 @@ services:
     build:
       context: .
       dockerfile: app/frontend/Dockerfile
+    restart: unless-stopped
     ports:
       # Loopback by default; set FRONTEND_BIND=0.0.0.0 in .env when the edge nginx runs on another machine.
       - "${FRONTEND_BIND:-127.0.0.1}:8080:8080"
@@ -107,12 +116,15 @@ services:
       db:
         condition: service_healthy
 
-  # Encrypted backups (docs/operations/backup.md): `make compose-backup`, schedule it with cron.
+  # Encrypted backups (docs/operations/backup.md). With COMPOSE_PROFILES=backup in .env, `docker compose up -d`
+  # keeps this service running and it makes one backup a day by itself (ADR 0025); `make compose-backup` runs one now.
   backup:
     build:
       context: .
       dockerfile: deploy/backup/Dockerfile
     profiles: ["backup"]
+    command: ["backup-scheduler.sh"]
+    restart: unless-stopped
     user: "${BACKUP_UID:-70}:${BACKUP_GID:-70}"
     environment:
       DATABASE_HOST: db
@@ -123,6 +135,8 @@ services:
       BACKUP_AGE_RECIPIENTS_FILE: /run/secrets/backup_age_recipients
       BACKUP_DIR: /backups
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}
+      BACKUP_HOUR: ${BACKUP_HOUR:-3}
+      TZ: ${SCHEDULER_TIMEZONE:-Europe/Paris}
     volumes:
       - ${BACKUP_HOST_DIR:-./backups}:/backups
     secrets:

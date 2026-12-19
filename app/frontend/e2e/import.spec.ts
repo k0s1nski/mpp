@@ -47,7 +47,6 @@ test("drop a Trade Republic file, check the preview, confirm", async ({ page, ap
   await page.goto("/#/import");
   await expect(page.getByRole("heading", { name: "Importer un relevé" })).toBeVisible();
   await dropFile(page);
-  await page.getByRole("button", { name: "Prévisualiser" }).click();
 
   const panel = page.getByRole("region", { name: "Aperçu" });
   await expect(panel.getByText("2 nouvelles lignes · 1 déjà importée · 2 mouvements d'espèces ignorés")).toBeVisible();
@@ -57,8 +56,10 @@ test("drop a Trade Republic file, check the preview, confirm", async ({ page, ap
   await expect(rows.nth(1)).toContainText("Déjà importée");
   await expect(rows.nth(2)).toContainText("Vente");
   await expect(panel.getByLabel("Compte pour les lignes Compte-titres")).toHaveValue("1");
+  // ADR 0025: dropping the file previews it at once, and the server recognises the export.
+  expect(uploads).toHaveLength(1);
   expect(uploads[0]).toContain('name="source"');
-  expect(uploads[0]).toContain("trade_republic_csv");
+  expect(uploads[0]).toContain("auto");
   await expectNoHorizontalScroll(page);
 
   await panel.getByRole("button", { name: "Confirmer l'import" }).click();
@@ -69,6 +70,27 @@ test("drop a Trade Republic file, check the preview, confirm", async ({ page, ap
   await expect(page.getByRole("region", { name: "Aperçu" })).toHaveCount(0);
 });
 
+test("a recognised file with remembered accounts imports in one click", async ({ page, api }) => {
+  const uploads: string[] = [];
+  mockImports(api, uploads);
+  api.override("POST", "/api/imports/preview", (route) => {
+    uploads.push(route.request().postData() ?? "");
+    return json(route, { ...preview, detected: true, ready: true });
+  });
+  api.override("POST", "/api/imports/12/confirm", (route) => {
+    uploads.push(route.request().postData() ?? "");
+    return json(route, { batch_id: 12, created: 2, duplicates: 1, ignored: 2, refreshing: true });
+  });
+  await page.goto("/#/import");
+  await dropFile(page);
+  const panel = page.getByRole("region", { name: "Aperçu" });
+  await expect(panel.getByText("Format reconnu : Trade Republic · export des transactions (CSV).")).toBeVisible();
+  await panel.getByRole("button", { name: "Importer maintenant" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Import terminé" })).toContainText(
+    "Les cours et les signaux se mettent à jour en arrière-plan.");
+  expect(uploads[1]).toContain('{"cto":1}');
+});
+
 test("a first import offers to create the missing PEA account", async ({ page, api }) => {
   const uploads: string[] = [];
   mockImports(api, uploads);
@@ -77,7 +99,6 @@ test("a first import offers to create the missing PEA account", async ({ page, a
   }));
   await page.goto("/#/import");
   await dropFile(page);
-  await page.getByRole("button", { name: "Prévisualiser" }).click();
   const panel = page.getByRole("region", { name: "Aperçu" });
   await expect(panel.getByRole("button", { name: "Créer le compte Compte-titres" })).toHaveCount(0);
   await panel.getByRole("button", { name: "Créer le compte PEA" }).click();
@@ -92,7 +113,6 @@ test("a refused confirm explains why and saves nothing", async ({ page, api }) =
     json(route, { detail: { code: "negative_holdings", row_number: 4 } }, 422));
   await page.goto("/#/import");
   await dropFile(page);
-  await page.getByRole("button", { name: "Prévisualiser" }).click();
   await page.getByRole("button", { name: "Confirmer l'import" }).click();
   await expect(page.getByRole("alert")).toContainText("rien n'a été enregistré");
 });
@@ -116,7 +136,6 @@ test("Amundi holdings ask for the statement date and opening costs", async ({ pa
   await page.getByLabel("Format").selectOption("amundi_positions");
   await page.getByLabel("Date du relevé").fill("2026-11-20");
   await dropFile(page);
-  await page.getByRole("button", { name: "Prévisualiser" }).click();
   expect(uploads[0]).toContain("2026-11-20");
   const cost = page.getByLabel("Coût de FCPE ACTIONS EXEMPLE");
   await expect(cost).toHaveValue("525.00");
@@ -134,8 +153,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto("/#/import");
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     await dropFile(page);
-    await page.getByRole("button", { name: "Prévisualiser" }).click();
-    await expect(page.getByRole("region", { name: "Aperçu" })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Aperçu" })).toBeVisible();
     const results = await new AxeBuilder({ page }).include("#main").analyze();
     const failures = results.violations.flatMap((violation) => violation.nodes.map((node) => `${violation.id} ${node.target.join(" ")}`));
     expect(failures).toEqual([]);

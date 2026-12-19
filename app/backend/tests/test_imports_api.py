@@ -78,7 +78,7 @@ def test_confirm_creates_rows_and_journal(client):
     batch_id = _preview(client, TR).json()["batch_id"]
     response = _confirm(client, batch_id, TR, {"cto": cto, "pea": pea})
     assert response.status_code == 200, response.text
-    assert response.json() == {"batch_id": batch_id, "created": 4, "duplicates": 0, "ignored": 3}
+    assert response.json() == {"batch_id": batch_id, "created": 4, "duplicates": 0, "ignored": 3, "refreshing": True}
     with client.db() as db:
         rows = db.scalars(select(Transaction).order_by(Transaction.date)).all()
         assert [(r.account_id, r.kind, r.source) for r in rows] == [
@@ -219,3 +219,34 @@ def test_amundi_imports_record_fund_navs(client):
         navs = {(row.date, row.nav, row.source) for row in db.scalars(select(FundNav))}
     assert navs == {(date(2026, 12, 18), D("42"), "import"), (date(2026, 2, 1), D("40"), "import"),
                     (date(2026, 3, 1), D("41.5"), "manual")}
+
+
+def test_source_is_detected_and_positions_dated_today(client):
+    """ADR 0025: dropping the file is enough; "Mes avoirs" without a date is dated today."""
+    pee = _account(client, "employee_savings", plan="pee")
+    for data, name, source in ((TR, "export.csv", "trade_republic_csv"), (OPERATIONS, "ops.xlsx", "amundi_operations"),
+                               (POSITIONS, "avoirs.xlsx", "amundi_positions")):
+        response = client.post("/api/imports/preview", files={"file": (name, data)})
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert (body["source"], body["detected"]) == (source, True)
+    assert body["as_of"] == date.today().isoformat() and body["period_start"] == date.today().isoformat()
+    assert {t["key"]: t["suggested_account_id"] for t in body["targets"]} == {"pee": pee}
+    unknown = client.post("/api/imports/preview", files={"file": ("x.xlsx", _xlsx([["a", "b"], [1, 2]]))})
+    assert unknown.status_code == 422 and unknown.json()["detail"]["code"] == "unknown_format"
+
+
+def test_last_mapping_is_remembered_and_refresh_queued(client, background_jobs):
+    first, second = _account(client, "cto", "CTO 1"), _account(client, "cto", "CTO 2")
+    pea = _account(client, "pea")
+    preview = _preview(client, TR).json()
+    assert {t["key"]: t["suggested_account_id"] for t in preview["targets"]} == {"cto": None, "pea": pea}
+    assert preview["ready"] is False  # two securities accounts: the owner chooses once
+    assert _confirm(client, preview["batch_id"], TR, {"cto": second, "pea": pea}).status_code == 200
+    assert [key for key in background_jobs if key.startswith("refresh:")]  # prices and signals follow at once
+    with client.db() as db:
+        assert db.get(ImportBatch, preview["batch_id"]).mapping == {"cto": second, "pea": pea}
+    again = _preview(client, TR).json()
+    assert {t["key"]: t["suggested_account_id"] for t in again["targets"]} == {"cto": second, "pea": pea}
+    assert again["ready"] is True
+    assert first != second

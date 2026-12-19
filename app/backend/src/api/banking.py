@@ -21,6 +21,7 @@ import services.banking.sync as sync
 from api.settings import require_same_origin
 from auth.dependency import require_recent_totp, require_role, require_user
 from database.init_db import get_session
+from jobs import background
 from models.auth import AppUser
 from models.schema import Account, BankConnection, Institution
 from services.banking.enable_banking import EnableBankingError
@@ -112,6 +113,7 @@ def callback(state: str = Query(""), code: str | None = Query(None), error: str 
         logger.warning("Bank consent callback failed: %s", failure.code)
         return RedirectResponse(FAILED, status_code=status.HTTP_303_SEE_OTHER)
     db.commit()
+    background.sync_banks()  # balances and 89 days of movements now, not at the next daily run (ADR 0025)
     return RedirectResponse(LINKED, status_code=status.HTTP_303_SEE_OTHER)
 
 

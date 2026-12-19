@@ -43,6 +43,22 @@ class Parsed:
     as_of: date | None = None
 
 
+def detect_source(data: bytes) -> str:
+    """Which export a file is (ADR 0025): a workbook is Amundi, operations or positions by its columns;
+    anything else is read as the Trade Republic CSV. Raises ImportFormatError when nothing fits."""
+    if data[:2] == b"PK":  # xlsx and xlsb are zip archives
+        try:
+            parse_amundi_operations(data)
+            return "amundi_operations"
+        except ImportFormatError as error:
+            if error.code != "unknown_header":
+                raise
+        parse_amundi_positions(data, date.today())
+        return "amundi_positions"
+    parse_trade_republic(data)
+    return "trade_republic_csv"
+
+
 def parse(source: str, data: bytes, as_of: date | None) -> Parsed:
     if source == "trade_republic_csv":
         return Parsed(parse_trade_republic(data))
@@ -72,11 +88,18 @@ def accepts(account: Account, key: str) -> bool:
     return account.kind == key
 
 
-def suggested_accounts(db: Session, keys: list[str], writable: set[int] | None) -> dict[str, int | None]:
+def suggested_accounts(db: Session, keys: list[str], writable: set[int] | None,
+                       remembered: dict[str, int] | None = None) -> dict[str, int | None]:
+    """The account for each line type: the one chosen at the last import of this source, else the only fit."""
     accounts = [a for a in db.scalars(select(Account).where(Account.closed_on.is_(None)))
                 if writable is None or a.id in writable]
+    by_id = {a.id: a for a in accounts}
     result = {}
     for key in keys:
+        last = by_id.get((remembered or {}).get(key))
+        if last is not None and accepts(last, key):
+            result[key] = last.id
+            continue
         exact = [a.id for a in accounts if accepts(a, key) and (key not in PLANS or a.plan == key)]
         result[key] = exact[0] if len(exact) == 1 else None
     return result
@@ -174,6 +197,8 @@ class Applied:
     duplicates: int = 0
     ignored: int = 0
     account_ids: set[int] = field(default_factory=set)
+    # Instruments whose holdings changed: their prices and signals are refreshed (ADR 0025).
+    instrument_ids: set[int] = field(default_factory=set)
 
 
 def apply(db: Session, source: str, parsed: Parsed, mapping: dict[str, int], opening_costs: dict[int, Decimal],
@@ -211,6 +236,7 @@ def apply(db: Session, source: str, parsed: Parsed, mapping: dict[str, int], ope
         known.add(row.external_id)
         result.created += 1
         pair = (account.id, instrument.id)
+        result.instrument_ids.add(instrument.id)
         touched.setdefault(pair, row.row_number)
         earliest[pair] = min(earliest.get(pair, row.date), row.date)
 

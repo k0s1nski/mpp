@@ -302,8 +302,22 @@ export type BankConnection = {
 export type CashMovementKind = "card" | "transfer" | "direct_debit" | "interest" | "fee" | "top_up" | "other";
 export type CashMovement = {
   id: number; account_id: number; booking_date: string; amount: string; currency: string; label: string;
-  counterparty: string | null; kind: CashMovementKind; category_id: number | null; source: string;
+  counterparty: string | null; kind: CashMovementKind; category_id: number | null;
+  /** auto: keyword or card code; rule: learned from a choice; user: chosen by hand (ADR 0025). */
+  category_source?: "auto" | "rule" | "user" | null; source: string;
 };
+export type Category = { id: number; name: string; is_transfer: boolean; seed_key: string | null };
+export type CategorySummary = {
+  month: string; income: string; spending: string;
+  categories: { category_id: number | null; name: string | null; is_transfer: boolean; amount: string; count: number }[];
+};
+
+/** Home page to-do list and data freshness (ADR 0025). */
+export type TodoItem = {
+  code: string; severity: "alert" | "warn" | "info"; title: string; detail: string; href: string; action: string;
+};
+export type Freshness = { collected_at: string | null; status: string | null; prices_until: string | null; stale: boolean; running: boolean };
+export type Todo = { freshness: Freshness; items: TodoItem[] };
 export const cashKindLabels: Record<CashMovementKind, string> = {
   card: "Carte", transfer: "Virement", direct_debit: "Prélèvement", interest: "Intérêts", fee: "Frais", top_up: "Rechargement", other: "Autre",
 };

@@ -3,6 +3,7 @@ import { errorMessage, request } from "../api";
 import AppearanceSettings from "../theme/AppearanceSettings";
 import SecretSetting, { type SecretState } from "./SecretSetting";
 import RunHistoryPage from "./RunHistoryPage";
+import NotificationSettings from "./NotificationSettings";
 import SecuritySettings from "./SecuritySettings";
 import GroupsSettings from "./GroupsSettings";
 import UsersSettings from "./UsersSettings";
@@ -361,6 +362,8 @@ export default function AdminSettingsPage() {
       </div>
 
       <AppearanceSettings />
+
+      <NotificationSettings />
 
       {groups.map((group) => (
         <section className="panel settings-group" key={group} aria-labelledby={`group-${group}`}>

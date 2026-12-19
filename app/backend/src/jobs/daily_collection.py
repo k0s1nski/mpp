@@ -139,16 +139,25 @@ def collect_instrument(session: Session, provider: MarketDataProvider, instrumen
     return result
 
 
-def _price_targets(session: Session, instrument_id: int | None) -> list[Instrument]:
+def _price_target(session: Session, instrument_id: int) -> Instrument | None:
+    instrument = session.get(Instrument, instrument_id)
+    if instrument is None or instrument.kind == "index":
+        return None
+    if instrument.kind == "fund":
+        return session.get(Instrument, instrument.tracks_instrument_id) if instrument.tracks_instrument_id else None
+    return instrument
+
+
+def _price_targets(session: Session, instrument_id: "int | tuple[int, ...] | None") -> list[Instrument]:
     if instrument_id is None:
         return list(session.scalars(select(Instrument).where(Instrument.kind == "share").order_by(Instrument.symbol)))
-    instrument = session.get(Instrument, instrument_id)
-    if instrument is None:
-        return []
-    if instrument.kind == "fund":
-        tracked = session.get(Instrument, instrument.tracks_instrument_id) if instrument.tracks_instrument_id else None
-        return [tracked] if tracked else []
-    return [instrument]
+    ids = instrument_id if isinstance(instrument_id, tuple) else (instrument_id,)
+    targets: dict[int, Instrument] = {}
+    for item in ids:
+        target = _price_target(session, item)
+        if target is not None:
+            targets.setdefault(target.id, target)
+    return sorted(targets.values(), key=lambda instrument: instrument.symbol)
 
 
 def _collect_many(session: Session, provider: MarketDataProvider, instruments: list[Instrument],
@@ -230,6 +239,9 @@ def purge_stage(session, _provider, _instrument_id, today):
     return {"executions": executions, "job_runs": runs, "bank_sync_runs": syncs}
 
 
+# Stages that accept several instruments at once (a refresh after an import or a new transaction).
+MULTI_INSTRUMENT_STAGES = ("prices", "benchmark", "signals")
+
 STAGE_HANDLERS: dict[str, StageHandler] = {
     "banks": _banks_stage,
     "prices": _prices_stage,
@@ -249,16 +261,23 @@ def _execution_status(statuses: list[str]) -> str:
 
 def run_collection(instrument_id: int | None = None, *, provider: MarketDataProvider | None = None,
                    stages: tuple[str, ...] = STAGES, today: date | None = None,
-                   force_explanations: bool = False, trigger: str = "schedule", user_id: int | None = None) -> dict:
+                   force_explanations: bool = False, trigger: str = "schedule", user_id: int | None = None,
+                   instrument_ids: tuple[int, ...] | None = None, job: str | None = None) -> dict:
     """Run the stages in order. `force_explanations` rewrites the AI texts even when their inputs are unchanged.
 
     One ``job_execution`` groups the stage runs (ADR 0024); its summary holds statuses and counts only.
+    ``instrument_ids`` refreshes several instruments in one execution (only ``MULTI_INSTRUMENT_STAGES``).
     """
+    if instrument_ids is not None:
+        if set(stages) - set(MULTI_INSTRUMENT_STAGES):
+            raise ValueError("Only prices, benchmark and signals refresh several instruments at once.")
+        instrument_id = tuple(instrument_ids)
     provider = provider or get_market_data_provider()
     today = today or date.today()
     outcome: dict = {"success": True, "stages": {}}
     with SessionLocal() as session:
-        execution = JobExecution(job="daily_collection" if instrument_id is None else "instrument_collection",
+        job = job or ("daily_collection" if instrument_id is None else "instrument_collection")
+        execution = JobExecution(job=job,
                                  trigger=trigger, user_id=user_id, started_at=_now(), status="running", summary={})
         session.add(execution)
         session.commit()

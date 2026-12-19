@@ -55,6 +55,7 @@ CASH_MOVEMENT_SOURCES = ("enable_banking", "trade_republic_csv", "manual")
 BALANCE_SNAPSHOT_SOURCES = ("enable_banking", "trade_republic_pdf", "manual")
 EXECUTION_STATUSES = ("running", "success", "partial", "failed")
 EXECUTION_TRIGGERS = ("schedule", "manual", "api")
+CATEGORY_SOURCES = ("auto", "rule", "user")
 BANK_SYNC_STATUSES = ("success", "partial", "failed", "consent_expired", "rate_limited")
 
 
@@ -311,6 +312,8 @@ class ImportBatch(Base):
     user_id = Column(Integer, ForeignKey("app_user.id", ondelete="SET NULL"), nullable=True, index=True)
     source = Column(String(32), nullable=False)
     account_ids = Column(JSON, nullable=False, default=list)
+    # Line type (cto, pea, pee...) -> account id, so the next import of this source is pre-filled (ADR 0025).
+    mapping = Column(JSON, nullable=True)
     file_name = Column(EncryptedText("import_batch.file_name"), nullable=False)
     file_size = Column(Integer, nullable=False)
     file_sha256 = Column(String(64), nullable=False, index=True)
@@ -385,12 +388,30 @@ class BankConnection(Base):
 
 class Category(Base):
     __tablename__ = "category"
+    __table_args__ = (UniqueConstraint("seed_key", name="uq_category_seed_key"),)
 
     id = Column(Integer, primary_key=True)
     name = Column(String(60), nullable=False)
     parent_id = Column(Integer, ForeignKey("category.id"), nullable=True)
     # Own-account transfers: left out of spending.
     is_transfer = Column(Boolean, nullable=False, default=False)
+    # Built-in categories (ADR 0025): the keyword and card-code rules find them by this key.
+    seed_key = Column(String(24), nullable=True)
+    position = Column(Integer, nullable=False, default=0)
+
+
+class CategoryRule(Base):
+    """A category learned from the owner's choice, for every movement with the same counterparty (ADR 0025)."""
+
+    __tablename__ = "category_rule"
+    __table_args__ = (UniqueConstraint("owner_user_id", "match_hash", name="uq_category_rule_match"),)
+
+    id = Column(Integer, primary_key=True)
+    owner_user_id = Column(Integer, ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False, index=True)
+    # Blind index of the counterparty, or of the label when the bank sends no counterparty.
+    match_hash = Column(String(64), nullable=False)
+    category_id = Column(Integer, ForeignKey("category.id", ondelete="CASCADE"), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
 
 
 class CashMovement(Base):
@@ -401,6 +422,7 @@ class CashMovement(Base):
         CheckConstraint(_in("kind", CASH_MOVEMENT_KINDS), name="ck_cash_movement_kind"),
         CheckConstraint(_in("source", CASH_MOVEMENT_SOURCES), name="ck_cash_movement_source"),
         UniqueConstraint("account_id", "source", "external_id", name="uq_cash_movement_external_id"),
+        CheckConstraint(_in("category_source", CATEGORY_SOURCES), name="ck_cash_movement_category_source"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -418,6 +440,8 @@ class CashMovement(Base):
     reference = Column(EncryptedText("cash_movement.reference"), nullable=True)
     mcc = Column(String(4), nullable=True)
     category_id = Column(Integer, ForeignKey("category.id", ondelete="SET NULL"), nullable=True, index=True)
+    # auto: keyword or card code; rule: learned from the owner; user: chosen by hand (never overwritten).
+    category_source = Column(String(8), nullable=True)
     kind = Column(String(16), nullable=False, default="other")
     status = Column(String(8), nullable=False, default="booked")
     source = Column(String(32), nullable=False)
@@ -482,3 +506,33 @@ class BankSyncRun(Base):
     consent_days_left = Column(Integer, nullable=True)
     started_at = Column(DateTime(timezone=True), nullable=False, default=_now)
     finished_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class PushSubscription(Base):
+    """A browser or phone that accepted notifications (ADR 0025). The endpoint and keys are encrypted."""
+
+    __tablename__ = "push_subscription"
+    __table_args__ = (UniqueConstraint("endpoint_hash", name="uq_push_subscription_endpoint"),)
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False, index=True)
+    endpoint = Column(EncryptedText("push_subscription.endpoint"), nullable=False)
+    endpoint_hash = Column(String(64), nullable=False)
+    p256dh = Column(EncryptedText("push_subscription.p256dh"), nullable=False)
+    auth = Column(EncryptedText("push_subscription.auth"), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
+    last_sent_at = Column(DateTime(timezone=True), nullable=True)
+    failures = Column(Integer, nullable=False, default=0)
+
+
+class NotificationSent(Base):
+    """Each notification once per user: kind plus a key such as the instrument and day."""
+
+    __tablename__ = "notification_sent"
+    __table_args__ = (UniqueConstraint("user_id", "kind", "key", name="uq_notification_sent"),)
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False)
+    kind = Column(String(32), nullable=False)
+    key = Column(String(120), nullable=False)
+    sent_at = Column(DateTime(timezone=True), nullable=False, default=_now)
