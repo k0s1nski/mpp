@@ -1,0 +1,58 @@
+# Keeps pinned versions and digests current (ADR 0026): GitHub Actions (commit SHAs),
+# Python (uv.lock), npm (package-lock.json) and Docker base images (digests).
+# Security updates are opened as soon as an advisory is published, whatever the schedule.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ["*"]
+    cooldown:
+      default-days: 7
+
+  - package-ecosystem: uv
+    directory: /app/backend
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      python-minor-and-patch:
+        update-types: [minor, patch]
+    cooldown:
+      default-days: 7
+
+  - package-ecosystem: npm
+    directory: /app/frontend
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+    cooldown:
+      default-days: 7
+
+  - package-ecosystem: docker
+    directories:
+      - /app/backend
+      - /app/frontend
+      - /deploy/backup
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      base-images:
+        patterns: ["*"]
+    # Same runtime lines as CI and the lockfiles: Python 3.11, Node 22, PostgreSQL 16.
+    # Moving to a new line is a deliberate change, not a weekly bump.
+    ignore:
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]

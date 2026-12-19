@@ -6,6 +6,15 @@ name: Publish images
 #   ghcr.io/<owner>/<repo>/frontend
 #   ghcr.io/<owner>/<repo>/backup   (pg_dump + age, see docs/operations/backup.md)
 # main publishes `latest` and `sha-<short>`; tags vX.Y.Z publish `X.Y.Z` and `X.Y`.
+#
+# Supply chain (ADR 0026): each image is built, scanned by Trivy (MEDIUM and above with
+# a fix fails, nothing is pushed), then pushed with an SBOM and SLSA provenance, signed
+# with Sigstore cosign (keyless, GitHub OIDC) and given a GitHub build attestation.
+# Verify an image:
+#   cosign verify ghcr.io/k0s1nski/mpp/backend:<tag> \
+#     --certificate-identity-regexp '^https://github.com/k0s1nski/mpp/.github/workflows/images.yml@' \
+#     --certificate-oidc-issuer https://token.actions.githubusercontent.com
+#   gh attestation verify oci://ghcr.io/k0s1nski/mpp/backend:<tag> --repo k0s1nski/mpp
 
 on:
   push:
@@ -13,17 +22,24 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
-permissions:
-  contents: read
-  packages: write
+permissions: {}
 
 concurrency:
   group: images-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  TRIVY_VERSION: v0.77.0
+
 jobs:
   publish:
+    name: Publish ${{ matrix.component }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # push the images to GHCR
+      id-token: write # keyless cosign signature and build attestation (OIDC)
+      attestations: write # store the build attestation
     strategy:
       fail-fast: false
       matrix:
@@ -36,21 +52,16 @@ jobs:
             dockerfile: deploy/backup/Dockerfile
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Image metadata
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ghcr.io/${{ github.repository }}/${{ matrix.component }}
           tags: |
@@ -59,13 +70,58 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
 
-      - name: Build and push
-        uses: docker/build-push-action@v6
+      # No registry cache: a cache shared across runs could be poisoned, and a
+      # release build should start from the pinned base images only.
+      - name: Build for scanning (not pushed)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          pull: true
+          load: true
+          tags: mpp-${{ matrix.component }}:scan
+
+      - name: Scan before publishing
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          scan-type: image
+          image-ref: mpp-${{ matrix.component }}:scan
+          trivy-config: trivy.yaml
+          scanners: vuln,secret
+          cache: "false"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push with SBOM and provenance
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: ${{ matrix.dockerfile }}
           push: true
+          sbom: true
+          provenance: mode=max
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=${{ matrix.component }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.component }}
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign the pushed digest (keyless)
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}/${{ matrix.component }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"
+
+      - name: GitHub build attestation
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/${{ github.repository }}/${{ matrix.component }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true

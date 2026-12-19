@@ -110,3 +110,7 @@ built once, directly in the Océan look.
   rules and bank consents, Accueil « À faire » with data freshness, Web Push (own VAPID + aes128gcm),
   import auto-detection with remembered accounts, spending categories with learned rules, daily
   backup without cron, Compose restart policies. Revision `20261219_0010`. Item 7 came with PR #17.
+- 2026-12-19: ADR 0026 (owner asked for aggressive CI security): `security.yml` (Trivy repo + images, Gitleaks,
+  CodeQL, Bandit, pip-audit, npm audit, zizmor, actionlint, dependency review), `quality.yml` (SonarQube Cloud,
+  needs `SONAR_TOKEN`), `scorecard.yml`, signed images with SBOM/provenance, actions and images pinned, Dependabot.
+  Fixed first findings: Vite RCE, anyio, urllib3, soupsieve, RSS via defusedxml, nginx 1.31, image users.

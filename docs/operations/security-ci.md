@@ -1,0 +1,62 @@
+# Security and quality checks
+
+Decision and reasons: [ADR 0026](../adr/0026-security-and-quality-gates-in-ci.md).
+
+## What runs where
+
+| Workflow | When | Jobs |
+|---|---|---|
+| `ci.yml` | PRs, pushes to `main` | lint, tests with coverage, API contract, builds, browser tests, Helm |
+| `security.yml` | PRs, pushes to `main`, daily 04:17 UTC, by hand | Gitleaks, Trivy repository, Trivy images (backend, frontend, backup), CodeQL (Python, TypeScript, Actions), Bandit, pip-audit + npm audit + npm signatures, zizmor + actionlint, dependency review (PRs) |
+| `quality.yml` | PRs, pushes to `main` | SonarQube Cloud with backend coverage, quality gate enforced |
+| `scorecard.yml` | pushes to `main`, weekly | OpenSSF Scorecard |
+| `images.yml` | pushes to `main`, tags | build, Trivy gate, push with SBOM and provenance, cosign signature, build attestation |
+
+Results of Trivy, CodeQL and Scorecard are in **Security › Code scanning**.
+
+## Run the checks locally
+
+```sh
+make coverage          # tests + app/backend/coverage.xml
+make security-sast     # Bandit, every severity
+make security-deps     # pip-audit on uv.lock, npm audit
+make security-secrets  # Gitleaks over the git history (needs gitleaks installed)
+trivy fs .             # reads trivy.yaml: dependencies, secrets, IaC
+docker build -f app/backend/Dockerfile -t mpp-backend:scan . && trivy image mpp-backend:scan
+uvx zizmor --persona=pedantic .github/workflows
+```
+
+## When a check fails
+
+1. **Fix first**: upgrade the package (`uv lock --project app/backend --upgrade-package X`,
+   `npm install --prefix app/frontend X@version`), bump the base-image digest, or change
+   the code. Dependabot usually has the PR ready.
+2. **Accept only with a reason**, in the same PR, reviewed like code:
+   - Trivy: `.trivyignore.yaml` (`id`, `paths`, `statement`, and `expired_at` for a
+     vulnerability waiting for an upstream fix).
+   - Gitleaks: add the fingerprint printed by the scan to `.gitleaksignore` with a comment.
+   - Bandit: `# nosec B123  # reason` on the line.
+   - SonarQube Cloud: mark the issue or hotspot in the Sonar UI with a comment.
+3. Never commit a real secret, even to remove it later: rotate it instead, since the
+   history is public.
+
+## One-time set-up (repository owner)
+
+- **SonarQube Cloud**: sign in on https://sonarcloud.io with GitHub, import
+  `k0s1nski/mpp` into the `k0s1nski` organization (project key `k0s1nski_mpp`), turn off
+  Administration › Analysis Method › Automatic Analysis, generate a token and add it as the
+  repository secret `SONAR_TOKEN`. Until then `Code quality` fails on purpose.
+- **Settings › Code security**: private vulnerability reporting, Dependabot alerts and
+  security updates, secret scanning and push protection on.
+- **Settings › Rules › Rulesets** for `main`: require a pull request, the status checks
+  of `CI`, `Security` and `Code quality`, Code Scanning results (security alerts High or
+  higher, alerts Errors), block force pushes.
+
+## Verify a published image
+
+```sh
+cosign verify ghcr.io/k0s1nski/mpp/backend:<tag> \
+  --certificate-identity-regexp '^https://github.com/k0s1nski/mpp/.github/workflows/images.yml@' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+gh attestation verify oci://ghcr.io/k0s1nski/mpp/backend:<tag> --repo k0s1nski/mpp
+```

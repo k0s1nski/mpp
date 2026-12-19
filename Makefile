@@ -8,7 +8,7 @@ HOST ?= 127.0.0.1
 PORT ?= 8000
 DEBUG_PORT ?= 5678
 
-.PHONY: run mcp setup-admin test lint frontend-e2e build sync debug frontend-install frontend-build docker-build db-upgrade compose-up compose-down compose-logs compose-collector compose-setup-admin openapi openapi-check compose-backup compose-restore-check
+.PHONY: run mcp setup-admin test coverage lint security security-sast security-deps security-secrets frontend-e2e build sync debug frontend-install frontend-build docker-build db-upgrade compose-up compose-down compose-logs compose-collector compose-setup-admin openapi openapi-check compose-backup compose-restore-check
 
 run:
 	@echo "Starting Trading Back..."
@@ -25,6 +25,33 @@ setup-admin:
 test:
 	@echo "Running tests..."
 	PYTHONPATH=app/backend/src $(UV) run --project app/backend -- pytest -c app/backend/pytest.ini -q
+
+coverage:
+	@# Tests with branch coverage; writes app/backend/coverage.xml for SonarQube Cloud.
+	PYTHONPATH=app/backend/src $(UV) run --project app/backend -- pytest -c app/backend/pytest.ini -q \
+		--cov=app/backend/src --cov-branch --cov-report=term --cov-report=xml:app/backend/coverage.xml
+
+# Security tools are pinned here and in .github/workflows/security.yml (ADR 0026).
+BANDIT_VERSION ?= 1.9.4
+PIP_AUDIT_VERSION ?= 2.10.1
+GITLEAKS ?= gitleaks
+
+security: security-sast security-deps security-secrets
+
+security-sast:
+	@# Python SAST: fails on any finding, low severity included, of medium confidence or more.
+	$(UV) tool run --python 3.11 bandit==$(BANDIT_VERSION) -c app/backend/pyproject.toml -r app/backend/src \
+		--severity-level low --confidence-level medium -q
+
+security-deps:
+	@# Known vulnerabilities in every locked Python package (runtime and dev) and npm package.
+	$(UV) export --project app/backend --frozen --all-groups --no-emit-project --no-hashes -q -o /tmp/mpp-requirements.txt
+	$(UV) tool run --python 3.11 pip-audit==$(PIP_AUDIT_VERSION) --strict --disable-pip --no-deps -r /tmp/mpp-requirements.txt
+	$(NPM) audit --prefix app/frontend --audit-level=low
+
+security-secrets:
+	@# Whole git history, with the reviewed false positives in .gitleaksignore.
+	$(GITLEAKS) git . --redact --no-banner
 
 openapi:
 	@# Regenerate the /api/v1 client contract (ADR 0022); commit docs/api/openapi-v1.json.

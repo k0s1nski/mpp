@@ -18,7 +18,7 @@ from models.schema import Account
 _SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 _STATUS = {
     "invalid": 401, "unauthenticated": 401, "locked": 429, "disabled": 403, "totp_not_enrolled": 403,
-    "forbidden": 403, "totp_required": 403, "weak_password": 422, "invalid_role": 422,
+    "forbidden": 403, "totp_required": 403, "weak_password": 422, "invalid_role": 422,  # nosec B105  # HTTP status map
     "last_admin": 409, "username_taken": 409, "already_enrolled": 409, "admin_exists": 409,
 }
 _MESSAGES = {
@@ -29,7 +29,7 @@ _MESSAGES = {
     "totp_not_enrolled": "La double authentification doit être configurée.",
     "forbidden": "Action non autorisée pour votre rôle.",
     "totp_required": "Confirmez avec un code de votre application d'authentification.",
-    "weak_password": "Le mot de passe doit faire au moins 12 caractères.",
+    "weak_password": "Le mot de passe doit faire au moins 12 caractères.",  # nosec B105  # UI message, not a password
     "invalid_role": "Rôle inconnu.",
     "last_admin": "Il doit rester au moins un administrateur actif.",
     "username_taken": "Cet identifiant est déjà utilisé.",

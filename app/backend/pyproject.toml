@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "trading-back"
 version = "0.1.0"
 description = "Portfolio tracking and decision support backend"
-requires-python = ">=3.11"
+requires-python = ">=3.11.5"
 dependencies = [
   "fastapi>=0.111.0",
   "uvicorn[standard]>=0.23.0",
@@ -29,11 +29,13 @@ dependencies = [
   "python-multipart>=0.0.20",
   "pyjwt[crypto]>=2.8",
   "httpx>=0.27",
+  "defusedxml>=0.7.1",
 ]
 
 [dependency-groups]
 dev = [
     "pytest>=9.0.3",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
 ]
 
@@ -56,3 +58,11 @@ select = ["E4", "E7", "E9", "F", "B"]
 
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["fastapi.Body", "fastapi.Depends", "fastapi.Query", "fastapi.Path"]
+
+[tool.bandit]
+# Scanned: src only (tests use fixed keys and asserts by design). No test is skipped: each accepted
+# finding carries an inline `# nosec <id> (reason)` so it is reviewed line by line (ADR 0026).
+exclude_dirs = ["tests", "migrations"]
+
+[tool.coverage.run]
+relative_files = true
