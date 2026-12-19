@@ -27,13 +27,7 @@ test.describe("Navigation", () => {
     test.skip(isMobile, "no hardware keyboard on mobile");
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Positions détenues" })).toBeVisible();
-    const order = [
-      "Mon Pti’Pécule", "Portefeuille", "Opérations", "Actualités", "Réglages",
-      "Ouvrir AIR.PA Airbus SE", "Ouvrir SOP.PA Sopra Steria Group",
-      "Ouvrir FCPE-SOPRA FCPE Sopra Steria Actions", "Ouvrir NEWCO.PA Newco",
-      "Passer au thème sombre", "Ajouter une opération",
-    ];
+    const order = ["Mon Pti’Pécule", "Portefeuille", "Opérations", "Actualités", "Réglages", "Passer au thème sombre", "Ajouter une opération"];
     for (const name of order) {
       await page.keyboard.press("Tab");
       await expect(page.locator(":focus")).toHaveAccessibleName(name);

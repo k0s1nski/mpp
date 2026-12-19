@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import { errorMessage, request, sortSignals, type Account, type Instrument, type Performance, type Portfolio, type SignalItem } from "./api";
 import NavDialog from "./components/NavDialog";
 import TransactionDialog, { type DialogTarget } from "./components/TransactionDialog";
-import { money } from "./format";
 import HoldingPage from "./pages/HoldingPage";
 import NewsPage from "./pages/NewsPage";
 import PortfolioPage from "./pages/PortfolioPage";
@@ -92,7 +91,6 @@ export default function App() {
 
   const state: AppState = { portfolio, performance, accounts, instruments, signals, loading, version, reload, openDialog: setDialog, openNavDialog: setNavFund, setError };
   const activeTab = route.page === "holding" ? "portfolio" : route.page;
-  const watchedPositions = [...new Map((portfolio?.positions ?? []).map((position) => [position.instrument_id, position])).values()].slice(0, 5);
 
   return (
     <div className="app-shell">
@@ -110,25 +108,7 @@ export default function App() {
             </a>
           ))}
         </nav>
-        {watchedPositions.length > 0 && (
-          <section className="sidebar-watchlist" aria-label="Positions détenues">
-            <span className="sidebar-section-label">Vos positions</span>
-            {watchedPositions.map((position) => (
-              <a
-                className="sidebar-position"
-                key={`${position.account_id}-${position.instrument_id}`}
-                href={routeHref({ page: "holding", instrumentId: position.instrument_id })}
-                aria-label={`Ouvrir ${position.symbol} ${position.name}`}
-              >
-                <span><strong>{position.symbol}</strong><small>{position.name}</small></span>
-                <small className={position.missing ? "sidebar-missing" : ""}>
-                  {position.missing === "no_price" ? "Cours manquant" : position.missing === "no_nav" ? "Valeur à saisir" : money(position.value)}
-                </small>
-              </a>
-            ))}
-          </section>
-        )}
-        <div className="sidebar-foot"><span className="connection-dot" aria-hidden="true" /> Espace personnel · EUR</div>
+        <div className="sidebar-foot">Espace personnel · EUR</div>
       </aside>
 
       <div className="workspace-main">

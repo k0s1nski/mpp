@@ -69,16 +69,7 @@ h1 { margin-bottom: 6px; font-size: clamp(26px, 3vw, 34px); line-height: 1.15; }
 .sidebar-link:hover { color: var(--text); background: var(--panel); }
 .sidebar-link[aria-current="page"] { color: var(--accent); border-color: var(--border); background: var(--panel); }
 .sidebar-icon { display: inline-grid; width: 18px; place-items: center; font-size: 15px; }
-.sidebar-watchlist { display: grid; gap: 3px; }
-.sidebar-position { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 9px; border-radius: var(--radius-sm); text-decoration: none; }
-.sidebar-position:hover { background: var(--panel); }
-.sidebar-position > span { display: grid; min-width: 0; gap: 3px; }
-.sidebar-position strong { font-size: 11px; }
-.sidebar-position small { overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
-.sidebar-position > small { max-width: 90px; text-align: right; }
-.sidebar-position .sidebar-missing { color: var(--warn); }
 .sidebar-foot { display: flex; align-items: center; gap: 8px; margin-top: auto; padding: 10px; color: var(--muted); font-size: 10px; }
-.connection-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--positive); }
 .workspace-main { min-width: 0; }
 .topbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 66px; padding: 10px 30px; border-bottom: 1px solid var(--border); }
 .topbar-context { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 12px; font-weight: 600; }
@@ -343,7 +334,7 @@ a.article-title:hover { color: var(--accent); text-decoration: underline; }
   .sidebar-nav { display: flex; align-items: center; gap: 4px; overflow-x: auto; }
   .sidebar-section-label { flex: 0 0 auto; padding-left: 2px; padding-right: 8px; }
   .sidebar-link { flex: 0 0 auto; min-height: 36px; }
-  .sidebar-watchlist, .sidebar-foot { display: none; }
+  .sidebar-foot { display: none; }
   .terminal-grid { grid-template-columns: minmax(0, 1fr); }
   .terminal-aside { grid-column: 1; grid-row: 1; }
   .terminal-main { grid-column: 1; grid-row: 2; }

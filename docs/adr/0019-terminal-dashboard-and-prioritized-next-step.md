@@ -28,6 +28,9 @@ using this priority:
 3. Otherwise, a non-neutral rule signal links to the holding detail for review.
 4. If none apply, explain that there is no priority action.
 
+Keep the sidebar focused on application sections rather than duplicating
+holding links; users can open holdings from the portfolio view.
+
 Keep the existing portfolio metrics, performance chart, positions, exposure,
 accounts, signals, weekly digest, and theme preference. Signals remain
 explanatory decision support, not investment advice. Reuse existing API
