@@ -7,19 +7,29 @@ import sys
 from datetime import date, datetime, timedelta, timezone
 from typing import Callable
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from database.init_db import SessionLocal, init_database
-from models.schema import CorporateEvent, FundamentalSnapshot, Instrument, JobExecution, JobRun, PriceDaily, Transaction
+from models.schema import (
+    BankSyncRun,
+    CorporateEvent,
+    FundamentalSnapshot,
+    Instrument,
+    JobExecution,
+    JobRun,
+    PriceDaily,
+    Transaction,
+)
 from services.market_data import MarketDataProvider, ProviderError, get_market_data_provider
 from utils.logger import get_logger
 
 logger = get_logger("daily_collection")
 
-STAGES = ("banks", "prices", "benchmark", "news", "signals", "explanations")
+STAGES = ("banks", "prices", "benchmark", "news", "signals", "explanations", "purge")
 # Stages about the whole household, skipped when a run targets one instrument.
-GLOBAL_STAGES = {"banks"}
+GLOBAL_STAGES = {"banks", "purge"}
+RUN_HISTORY_MONTHS = 24  # ADR 0024: job_execution, job_run and bank_sync_run
 BENCHMARK_SYMBOL = "^FCHI"
 BENCHMARK_NAME = "CAC 40"
 HISTORY_BEFORE_FIRST_TRANSACTION = timedelta(days=365)
@@ -203,6 +213,23 @@ def _banks_stage(session, provider, instrument_id, today, execution_id=None):
     return banks_stage(session, provider, instrument_id, today, execution_id=execution_id)
 
 
+def _months_before(day: date, months: int) -> date:
+    month = day.month - 1 - months
+    year, month = day.year + month // 12, month % 12 + 1
+    return date(year, month, min(day.day, 28 if month == 2 else 30 if month in (4, 6, 9, 11) else 31))
+
+
+def purge_stage(session, _provider, _instrument_id, today):
+    """Drop run history older than 24 months (ADR 0024); returns how many rows went."""
+    cutoff = datetime.combine(_months_before(today, RUN_HISTORY_MONTHS), datetime.min.time(), tzinfo=timezone.utc)
+    old = select(JobExecution.id).where(JobExecution.started_at < cutoff)
+    syncs = session.execute(delete(BankSyncRun).where(or_(
+        BankSyncRun.execution_id.in_(old), BankSyncRun.started_at < cutoff))).rowcount
+    runs = session.execute(delete(JobRun).where(or_(JobRun.execution_id.in_(old), JobRun.started_at < cutoff))).rowcount
+    executions = session.execute(delete(JobExecution).where(JobExecution.started_at < cutoff)).rowcount
+    return {"executions": executions, "job_runs": runs, "bank_sync_runs": syncs}
+
+
 STAGE_HANDLERS: dict[str, StageHandler] = {
     "banks": _banks_stage,
     "prices": _prices_stage,
@@ -210,6 +237,7 @@ STAGE_HANDLERS: dict[str, StageHandler] = {
     "news": _news_stage,
     "signals": _signals_stage,
     "explanations": _explanations_stage,
+    "purge": purge_stage,
 }
 
 

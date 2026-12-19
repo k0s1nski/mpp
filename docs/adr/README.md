@@ -32,7 +32,7 @@ operational prerequisite is in place.
 | [0021](0021-authentication-and-external-exposure.md) | Authenticate every request and expose the app through an edge proxy | Accepted and implemented. Login with TOTP, web sessions and device tokens; TLS at the owner's edge nginx (Let's Encrypt), HTTP inside; encrypted `age` backups (`docs/operations/backup.md`). Replaces the no-login boundary of ADRs 0008, 0012 and 0017 once accepted. |
 | [0022](0022-android-client-and-versioned-api.md) | Serve an Android client through a versioned API, PWA first | Accepted. `/api/v1` with an OpenAPI contract checked in CI; installable PWA that never caches API data; native Kotlin app later if needed. |
 | [0023](0023-ocean-design-and-administration-settings.md) | Océan visual design and an administration settings screen | Accepted. Bento look in light and dark themes; admin screen for AI, Enable Banking and runtime settings, with write-only encrypted secrets. Implemented: Océan look and write-only AI keys; the Enable Banking and other sections arrive with their phases. |
-| [0024](0024-import-and-job-run-history.md) | Keep a history of imports and job runs | Accepted. Import journal with per-row issues and revert, file hash only (no raw files), `job_execution` and `bank_sync_run` per run, 24-month retention. |
+| [0024](0024-import-and-job-run-history.md) | Keep a history of imports and job runs | Accepted and implemented. Import journal with per-row issues and revert, file hash only (no raw files), `job_execution` and `bank_sync_run` per run, 24-month retention. |
 
 ## Status and follow-ups
 

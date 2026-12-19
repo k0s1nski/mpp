@@ -1,6 +1,6 @@
 # ADR 0024: Keep a history of imports and job runs
 
-- Status: accepted (owner, 2026-12-19)
+- Status: accepted (owner, 2026-12-19), implemented (`api/history.py`, `services/import_history.py`, `purge` stage)
 - Related: ADR 0011 (collection task API), ADR 0017 (`job_run` stages),
   ADR 0020 (imports, Enable Banking), ADR 0021 (encryption, audit)
 

@@ -3,8 +3,9 @@ import type { AppState } from "../App";
 import { ApiError, errorMessage, request, type Account } from "../api";
 import { useCanEdit } from "../auth/currentUser";
 import { money, quantity } from "../format";
+import ImportHistoryPage from "./ImportHistoryPage";
 
-type Source = "trade_republic_csv" | "amundi_operations" | "amundi_positions";
+export type Source = "trade_republic_csv" | "amundi_operations" | "amundi_positions";
 type Key = "cto" | "pea" | "pee" | "peg" | "pereco";
 
 type Preview = {
@@ -27,7 +28,7 @@ type Preview = {
 };
 type Result = { created: number; duplicates: number; ignored: number };
 
-const SOURCES: { value: Source; label: string; accept: string }[] = [
+export const SOURCES: { value: Source; label: string; accept: string }[] = [
   { value: "trade_republic_csv", label: "Trade Republic · export des transactions (CSV)", accept: ".csv,text/csv" },
   { value: "amundi_operations", label: "Amundi · journal des opérations (Excel)", accept: ".xlsb,.xlsx" },
   { value: "amundi_positions", label: "Amundi · Mes avoirs par échéance (Excel)", accept: ".xlsb,.xlsx" },
@@ -39,7 +40,7 @@ const KIND_LABELS: Record<string, string> = {
 };
 
 /** Codes from the API, in French. The API never sends values from the file. */
-const CODES: Record<string, string> = {
+export const CODES: Record<string, string> = {
   unknown_header: "Les colonnes de ce fichier ne correspondent pas à ce format.",
   not_a_workbook: "Ce fichier n'est pas un classeur Excel.",
   not_a_csv: "Ce fichier n'est pas un CSV lisible.",
@@ -85,6 +86,8 @@ export default function ImportPage({ accounts, reload }: AppState) {
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // Bumped after each preview, confirm or discard so the history below shows it.
+  const [historyKey, setHistoryKey] = useState(0);
   const input = useRef<HTMLInputElement>(null);
 
   function choose(next: File | null) {
@@ -112,6 +115,7 @@ export default function ImportPage({ accounts, reload }: AppState) {
     try {
       const data = await request<Preview>("/api/imports/preview", { method: "POST", body: form });
       setPreview(data);
+      setHistoryKey((key) => key + 1);
       setMapping(Object.fromEntries(data.targets.map((t) => [t.key, t.suggested_account_id ? String(t.suggested_account_id) : ""])));
       setCosts(Object.fromEntries(data.openings.map((o) => [o.index, o.nav ? (Number(o.units) * Number(o.nav)).toFixed(2) : ""])));
     } catch (failure) {
@@ -140,6 +144,7 @@ export default function ImportPage({ accounts, reload }: AppState) {
       if (failure instanceof ApiError && failure.code === "negative_holdings") setPreview(null);
     } finally {
       setBusy(false);
+      setHistoryKey((key) => key + 1);
     }
   }
 
@@ -151,6 +156,7 @@ export default function ImportPage({ accounts, reload }: AppState) {
       // The preview is dropped on the page either way; the journal keeps it as "previewed".
     }
     choose(null);
+    setHistoryKey((key) => key + 1);
   }
 
   const sourceInfo = SOURCES.find((item) => item.value === source)!;
@@ -292,6 +298,8 @@ export default function ImportPage({ accounts, reload }: AppState) {
           </div>
         </section>
       )}
+
+      <ImportHistoryPage refreshKey={historyKey} onReverted={() => void reload()} />
     </>
   );
 }

@@ -102,4 +102,6 @@ built once, directly in the Océan look.
   pinned by SHA-256), `make compose-backup` / `make compose-restore-check`, Helm backup CronJob
   (opt-in, public keys only), `docs/operations/backup.md`. Drill on Compose: backup, restore into a
   scratch database, 33 tables with matching row counts; a deleted row is reported; full restore OK.
-  Next: Task 19 (import and run history).
+- 2026-12-19: Task 19 done: `/api/imports` list/detail/revert (blocked when a later sale needs the
+  units), `/api/runs` (admins), `purge` stage (24 months), Historique under Importer and Journal des
+  exécutions in Réglages. ADR 0024 implemented. Next: final whole-branch review.

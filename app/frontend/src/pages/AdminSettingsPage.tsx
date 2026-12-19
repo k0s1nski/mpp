@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { errorMessage, request } from "../api";
 import AppearanceSettings from "../theme/AppearanceSettings";
 import SecretSetting, { type SecretState } from "./SecretSetting";
+import RunHistoryPage from "./RunHistoryPage";
 import SecuritySettings from "./SecuritySettings";
 import GroupsSettings from "./GroupsSettings";
 import UsersSettings from "./UsersSettings";
@@ -393,6 +394,8 @@ export default function AdminSettingsPage() {
       <UsersSettings />
 
       <SecuritySettings statuses={statuses} />
+
+      <RunHistoryPage />
 
       {(changeCount > 0 || saveFeedback) && (
         <div className={`save-bar${saveFeedback ? (saveFeedback.success ? " success" : " error") : ""}`} role="region" aria-label="Enregistrement des réglages">

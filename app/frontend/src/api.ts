@@ -170,7 +170,7 @@ export type AuthUser = {
 
 /** An API refusal; ``code`` is set for authentication errors ({detail: {code, message}}). */
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number, readonly code: string | null) {
+  constructor(message: string, readonly status: number, readonly code: string | null, readonly detail: unknown = null) {
     super(message);
   }
 }
@@ -212,7 +212,8 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     const body = await response.json().catch(() => null);
     if (response.status === 401 && !path.startsWith("/api/auth/")) window.dispatchEvent(new Event(UNAUTHENTICATED_EVENT));
-    throw new ApiError(errorDetail(body, response.status), response.status, errorCode(body));
+    throw new ApiError(errorDetail(body, response.status), response.status, errorCode(body),
+      (body as { detail?: unknown } | null)?.detail ?? null);
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
