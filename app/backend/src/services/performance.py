@@ -21,10 +21,18 @@ def _f(value) -> float:
     return float(value or 0)
 
 
-def _transactions(session: Session, account_id: int | None, end: date | None = None) -> list[Transaction]:
-    statement = select(Transaction).where(Transaction.kind.in_(("buy", "sell", "dividend", "fee")))
+def _scoped(statement, account_id: int | None, account_ids: set[int] | None):
     if account_id is not None:
         statement = statement.where(Transaction.account_id == account_id)
+    if account_ids is not None:
+        statement = statement.where(Transaction.account_id.in_(account_ids))
+    return statement
+
+
+def _transactions(session: Session, account_id: int | None, end: date | None = None,
+                  account_ids: set[int] | None = None) -> list[Transaction]:
+    statement = _scoped(select(Transaction).where(Transaction.kind.in_(("buy", "sell", "dividend", "fee"))),
+                        account_id, account_ids)
     if end is not None:
         statement = statement.where(Transaction.date <= end)
     return list(session.scalars(statement))
@@ -52,8 +60,9 @@ def investor_flows(session: Session, account_id: int | None, end: date | None = 
     return [(day, -amount) for day, amount in portfolio_flows(session, account_id, end).items()]
 
 
-def first_transaction_date(session: Session, account_id: int | None) -> date | None:
-    days = [tx.date for tx in _transactions(session, account_id)]
+def first_transaction_date(session: Session, account_id: int | None,
+                           account_ids: set[int] | None = None) -> date | None:
+    days = [tx.date for tx in _transactions(session, account_id, account_ids=account_ids)]
     return min(days, default=None)
 
 
@@ -93,7 +102,8 @@ class _Prices:
         return estimate_fund_price(nav[0], nav[1], close_now, close_at_nav)[0]
 
 
-def value_series(session: Session, start: date, end: date, account_id: int | None = None) -> list[dict]:
+def value_series(session: Session, start: date, end: date, account_id: int | None = None,
+                 account_ids: set[int] | None = None) -> list[dict]:
     """Daily value of the priced holdings, with each day's external `flow` for the time-weighted return.
 
     A holding counts only once it has a price: its purchases made while unpriced are not flows, and the day it
@@ -104,9 +114,8 @@ def value_series(session: Session, start: date, end: date, account_id: int | Non
         .where(Instrument.kind != "index", PriceDaily.date >= start, PriceDaily.date <= end)
     )))
     instruments = {instrument.id: instrument for instrument in session.scalars(select(Instrument))}
-    statement = select(Transaction).where(Transaction.instrument_id.is_not(None), Transaction.date <= end)
-    if account_id is not None:
-        statement = statement.where(Transaction.account_id == account_id)
+    statement = _scoped(select(Transaction).where(Transaction.instrument_id.is_not(None), Transaction.date <= end),
+                        account_id, account_ids)
     transactions = ordered(session.scalars(statement))
     prices = _Prices(session, end)
     books: dict[tuple[int, int], Book] = defaultdict(Book)
@@ -199,16 +208,18 @@ def benchmark_return(session: Session, start: date, end: date) -> float | None:
     return float(last[0]) / float(first) - 1
 
 
-def performance(session: Session, as_of: date, account_id: int | None = None) -> dict:
-    start = first_transaction_date(session, account_id)
+def performance(session: Session, as_of: date, account_id: int | None = None,
+                account_ids: set[int] | None = None) -> dict:
+    """``account_ids`` limits the whole computation to the caller's accounts (None: every account)."""
+    start = first_transaction_date(session, account_id, account_ids)
     if start is None:
         return {"start": None, "series": [], "xirr": None, "twr": None, "incomplete": False,
                 "benchmark": {"symbol": BENCHMARK_SYMBOL, "return": None}}
-    series = value_series(session, start, as_of, account_id)
+    series = value_series(session, start, as_of, account_id, account_ids)
     final_value = series[-1]["value"] if series else 0.0
     # XIRR uses the same priced-holdings flows as TWR, so an unpriced fund never distorts it.
     flows = [(point["date"], -point["flow"]) for point in series] + [(as_of, final_value)]
-    incomplete = any(p.missing for p in positions(session, as_of)
+    incomplete = any(p.missing for p in positions(session, as_of, account_ids=account_ids)
                      if p.quantity > 0 and (account_id is None or p.account_id == account_id))
     return {
         "start": start.isoformat(),

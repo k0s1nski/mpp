@@ -4,6 +4,7 @@ This module is imported by pytest before any test module, so the environment
 is sanitized before ``config`` is first imported.
 """
 
+import base64
 import os
 import tempfile
 from pathlib import Path
@@ -41,6 +42,14 @@ _TEST_DATA_DIR = Path(tempfile.mkdtemp(prefix="trading-back-tests-"))
 os.environ["DATABASE_URL"] = f"sqlite:///{_TEST_DATA_DIR / 'stocks.db'}"
 # Tests deliberately trigger errors; keep them out of the real logs/ folder.
 os.environ["LOG_DIR"] = str(_TEST_DATA_DIR / "logs")
+# Throwaway column-encryption and blind-index keys (ADR 0021), fresh per run.
+for _variable, _file_name in (
+    ("DATA_ENCRYPTION_KEY_FILE", "data_encryption_key"),
+    ("DATA_INDEX_KEY_FILE", "data_index_key"),
+):
+    _key_path = _TEST_DATA_DIR / _file_name
+    _key_path.write_text("test:" + base64.b64encode(os.urandom(32)).decode("ascii") + "\n", encoding="utf-8")
+    os.environ[_variable] = str(_key_path)
 
 
 import pytest  # noqa: E402  (environment must be sanitized before app imports)
@@ -54,6 +63,16 @@ def _reset_schema_ready_marker():
     init_db._SCHEMA_READY_URL = None
     yield
     init_db._SCHEMA_READY_URL = None
+
+
+@pytest.fixture(autouse=True)
+def _reset_data_keys():
+    """Tests may point the key files elsewhere; never leak cached keys between tests."""
+    from security import crypto
+
+    crypto.reset_keys()
+    yield
+    crypto.reset_keys()
 
 
 @pytest.fixture

@@ -21,6 +21,7 @@ from sqlalchemy import (
 )
 
 from database.init_db import Base
+from security.columns import EncryptedText
 
 
 def _now() -> datetime.datetime:
@@ -65,6 +66,7 @@ class Account(Base):
     name = Column(String, nullable=False, unique=True)
     kind = Column(String(24), nullable=False)
     broker = Column(String, nullable=False)
+    owner_user_id = Column(Integer, ForeignKey("app_user.id", ondelete="SET NULL"), nullable=True, index=True)
 
 
 class Transaction(Base):
@@ -82,7 +84,7 @@ class Transaction(Base):
     amount = Column(Numeric(18, 6), nullable=True)
     unlock_date = Column(Date, nullable=True)
     source = Column(String(32), nullable=False, default="manual")
-    note = Column(Text, nullable=True)
+    note = Column(EncryptedText("transaction.note"), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
 
 

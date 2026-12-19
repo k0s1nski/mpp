@@ -7,6 +7,7 @@ A private portfolio app for Euronext Paris shares (a Trade Republic compte-titre
 - **Signals:** fixed rules over a months-to-years horizon (trend vs 200/50-day averages, drop from the 52-week high, stretch above the average, valuation vs its own history, your buy/sell/stop levels, concentration including combined Sopra Steria exposure, upcoming earnings and dividend dates). Every signal lists its reasons.
 - **AI only where it helps:** OpenAI, Mistral or Ollama writes a short French explanation per holding, a weekly digest and filters news relevance. Any number it writes that is not in its input causes the text to be thrown away.
 - **MCP the other way round:** a read-only MCP server lets Claude Desktop query your portfolio.
+- **Private by default:** every page and API call needs a login (password and a TOTP code, mandatory). Admins invite people as members (their own accounts plus those shared with them) or read-only viewers. Sensitive columns are encrypted (AES-256-GCM). See [ADR 0021](docs/adr/0021-authentication-and-external-exposure.md).
 
 Design: [ADR 0017](docs/adr/0017-direct-yahoo-data-and-deterministic-signals.md) and `docs/architecture/overview.md`.
 
@@ -41,13 +42,17 @@ mkdir -p secrets
 chmod 700 secrets
 openssl rand -hex 32 > secrets/postgres_password
 python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())" > secrets/settings_encryption_key
+echo "k1:$(openssl rand -base64 32)" > secrets/data_encryption_key
+echo "k1:$(openssl rand -base64 32)" > secrets/data_index_key
 touch secrets/openai_api_key secrets/mistral_api_key
 chmod 600 secrets/*
 ```
 
 Relative `*_FILE` paths (such as `./secrets/...` in `.env`) resolve against the repository root. Back up the encryption key separately from the database: a missing or changed key makes startup fail closed. To rotate it, stop the backend, set `NEW_SETTINGS_ENCRYPTION_KEY_FILE` to a new key file and run `python -m database.rotate_settings_key` from `app/backend/src` while the current key is still configured, then swap the key file.
 
-The app has no login and must stay on a private, trusted network. Mutating routes require an exact `Origin` from `TRUSTED_SETTINGS_ORIGINS` (defense in depth, not authentication).
+The column-encryption keys (`DATA_ENCRYPTION_KEY_FILE`, `DATA_INDEX_KEY_FILE`, ADR 0021) hold one `key_id:base64` line per key; the last line is the current key. To rotate the data key, append a new line (for example `k2:...`), restart, and re-encrypt old rows with `security.columns.rotate_rows`; remove the old line only once no row uses it. Back these files up apart from the database, like the settings key.
+
+Every route needs a login (see [First login](#first-login)). Cookie requests that change data must also carry an exact `Origin` from `TRUSTED_SETTINGS_ORIGINS`; the mobile app's bearer tokens are exempt.
 
 ## Local development
 
@@ -121,7 +126,43 @@ Compose requires the PostgreSQL password and settings encryption key files; ther
 
 The Compose database is separate from the local SQLite databases. Compose passes the database host, name, and username separately, mounts the password file, and the backend constructs an encoded SQLAlchemy `DATABASE_URL`; password characters requiring URI escaping are supported. PostgreSQL uses its password file only to initialize a new volume, so changing the file for an existing volume requires an explicit database-role password rotation. `DATABASE_URL` in `.env` is for local Python runs and is ignored by Compose. Compose does not copy or migrate data from either existing SQLite file (`stocks.db` or `src/stocks.db`). Both files remain preserved and separate, as do the existing root `.env` and `logs/`. Local Python runs use `DATABASE_URL` from the root `.env` when present. Without it, the application fallback points to `src/stocks.db`; `.env.example` instead sets `sqlite:///./stocks.db`, relative to the process working directory (the repository root for the documented Make commands). Check your own `.env` before choosing a database.
 
-**Security and persistence:** Compose is for local development only and is not production-ready. Its backend and frontend ports bind only to `127.0.0.1`; PostgreSQL is not host-published. Do not commit `.env` or files in `secrets/`. File-backed secrets are still accessible to Docker-daemon users and host users with file access; use a dedicated secrets manager for shared or production deployments. The PostgreSQL named volume persists container data across ordinary container recreation; it is not a backup, and removing the volume removes that Compose database's persisted contents. No production deployment or backup configuration is supplied by this Compose setup.
+**Security and persistence:** Compose is for local development; to expose it, follow [deploy/edge-nginx](deploy/edge-nginx/README.md) and never publish the API port itself. Its backend and frontend ports bind only to `127.0.0.1`; PostgreSQL is not host-published. Do not commit `.env` or files in `secrets/`. File-backed secrets are still accessible to Docker-daemon users and host users with file access; use a dedicated secrets manager for shared or production deployments. The PostgreSQL named volume persists container data across ordinary container recreation; it is not a backup, and removing the volume removes that Compose database's persisted contents. No production deployment or backup configuration is supplied by this Compose setup.
+
+## First login
+
+On the first start, once the API has created the tables, the app opens on
+**Premier lancement**: choose the owner's username, display name and password
+(12 characters or more), scan the QR code with your authenticator app, type its
+first code, and keep the 10 recovery codes. That account is the admin; it
+invites the others from Réglages › Utilisateurs. The screen closes for good as
+soon as one account exists, and it only accepts a page from a trusted origin
+(`TRUSTED_SETTINGS_ORIGINS`). Create this account before exposing the app on
+the internet (see [deploy/edge-nginx](deploy/edge-nginx/README.md)).
+
+The command line does the same, and resets a lost password or phone. It works on
+the database the app really uses, once the API has started on it:
+
+```sh
+make compose-setup-admin                      # Docker Compose: runs inside the backend container
+make compose-setup-admin ARGS="--reset admin" # new password, TOTP and recovery codes
+make setup-admin                              # API run on the host (DATABASE_URL from .env)
+make setup-admin ARGS="--reset admin"
+```
+
+`make setup-admin` on the host never reaches the Compose database; if the tables are
+missing it says which database it looked at and stops.
+
+It asks for a password (12 characters or more), prints an `otpauth://` link to
+add to an authenticator app (Aegis, Google Authenticator, 1Password…) and 10
+single-use recovery codes, then checks a first code. Sign in at
+`http://127.0.0.1:8080`. Invite other people from **Réglages › Utilisateurs**:
+the one-time link is valid 48 hours. A web session ends after 30 minutes of
+inactivity and after 12 hours at most; five wrong attempts lock an account for
+15 minutes.
+
+To reach the app from outside your network, put the sample edge nginx in
+[deploy/edge-nginx](deploy/edge-nginx/README.md) in front of it (HTTPS with
+Let's Encrypt, HSTS, rate limit on login); inside, the app stays plain HTTP.
 
 ## Using the app
 

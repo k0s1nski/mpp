@@ -271,7 +271,8 @@ Adds `execution_id` (FK job_execution), `items_ok`, `items_failed` (int) and
 | email 🔒 | text null | for invitations only, never shown in logs |
 | role | text | `admin`, `member`, `viewer` |
 | password_hash | text null | Argon2id; null until the invitation is accepted |
-| totp_secret 🔒 | text null | null until TOTP is enrolled; login refused without it |
+| totp_secret 🔒 | text null | null until TOTP enrolment starts |
+| totp_enrolled_at | timestamptz null | set when the first code is confirmed; login refused while null |
 | recovery_codes 🔒 | text null | hashed list, encrypted as a whole |
 | failed_logins | int | lockout counter |
 | locked_until | timestamptz null | |
@@ -318,7 +319,7 @@ every account.
 | Table | Columns |
 |---|---|
 | `device` | id, user_id, name (`Pixel 9`), created_at, last_seen_at, revoked_at |
-| `refresh_token` | id, device_id, token_hash char(64) unique, family_id uuid, issued_at, expires_at, used_at null, revoked_at null |
+| `refresh_token` | id, device_id, token_hash char(64) unique, access_token_hash char(64) unique null, access_expires_at null, family_id uuid, issued_at, expires_at, used_at null, revoked_at null |
 
 A refresh token is used once; reuse of a used token revokes its whole
 `family_id`.
@@ -367,9 +368,10 @@ appearance choice.
 
 | Revision | Phase | Content |
 |---|---|---|
-| `20270101_0002_auth` | 1 | `app_user`, `invitation`, `web_session`, `device`, `refresh_token`, `auth_event` |
-| `20270101_0003_accounts` | 2 | `account_access`, `account.owner_user_id` (existing accounts go to the first admin), `institution`, `asset_group` (seeded), new `account` columns and kinds, `transaction` changes, `import_batch`, `employee_savings_position` |
-| `20270101_0004_banking` | 3 | `bank_connection`, `cash_movement`, `category`, `balance_snapshot` |
+| `20261219_0002_auth` | 1 | `app_user`, `invitation`, `web_session`, `device`, `refresh_token`, `auth_event`; encrypts `transaction.note` |
+| `20261219_0003_account_access` | 1 | `account_access`, `account.owner_user_id` (existing accounts go to the first admin, at upgrade or when `make setup-admin` creates it) |
+| `20270101_0004_accounts` | 2 | `institution`, `asset_group` (seeded), new `account` columns and kinds, `transaction` changes, `import_batch`, `employee_savings_position` |
+| `20270101_0005_banking` | 3 | `bank_connection`, `cash_movement`, `category`, `balance_snapshot` |
 | `20270101_0006_history` | 2–3 | `import_batch` journal columns, `import_issue`, `job_execution`, `job_run` columns, `bank_sync_run` |
 
 Revision ids are placeholders; their dates follow the day each one is written.

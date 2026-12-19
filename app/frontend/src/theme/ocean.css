@@ -1,0 +1,190 @@
+/*
+ * Océan theme (ADR 0023): bento cards, pill navigation and buttons,
+ * Bricolage Grotesque. Loaded after style.css: it overrides the shared
+ * variables and a small set of rules, so both themes keep the same markup.
+ * Text contrast is at least 4.5:1 on every surface (e2e/theme.spec.ts).
+ */
+
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  font-family: "Bricolage Grotesque Variable", "Bricolage Grotesque", system-ui, sans-serif;
+  --page: #071520;
+  --panel: #0e2231;
+  --panel-muted: #0b1c29;
+  --raised: #15303f;
+  --text: #e6f1f6;
+  --muted: #93abb9;
+  --border: #1c3a4c;
+  --accent: #3cc7c0;
+  --accent-dark: #7fe0d6;
+  --accent-soft: rgba(60, 199, 192, .14);
+  --positive: #5fe0a8;
+  --negative: #ff8a7a;
+  --warn: #f5c26b;
+  --shadow: none;
+  --radius-lg: 28px;
+  --radius-md: 18px;
+  --radius-sm: 12px;
+  --hero: #0f3a52;
+  --hero-ink: #ffffff;
+  --hero-soft: #a9c9da;
+  --hero-accent: #7fe0d6;
+  --button: #3cc7c0;
+  --button-ink: #04211f;
+  --nav-on: #e6f1f6;
+  --nav-on-ink: #071520;
+  --tint-sand: #3a2a14; --tint-sand-ink: #ffe3bd;
+  --tint-coral: #3d1a1a; --tint-coral-ink: #ffd3cc;
+  --tint-mint: #0f3a35; --tint-mint-ink: #c3f2ea;
+  --tint-blue: #16294a; --tint-blue-ink: #d6e5ff;
+  --series-1: #3cc7c0; --series-2: #5fe0a8; --series-3: #f29a63; --series-4: #7aa7d6;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --page: #eef3f6;
+  --panel: #ffffff;
+  --panel-muted: #e4edf2;
+  --raised: #d9e6ee;
+  --text: #0d2433;
+  --muted: #4a6070;
+  --border: #d3e0e8;
+  --accent: #0b6e78;
+  --accent-dark: #0d2b3e;
+  --accent-soft: rgba(11, 110, 120, .10);
+  --positive: #0a7a52;
+  --negative: #b42318;
+  --warn: #8a5300;
+  --hero: #0d2b3e;
+  --hero-ink: #ffffff;
+  --hero-soft: #a9c4d4;
+  --hero-accent: #7fe0d6;
+  --button: #0b6e78;
+  --button-ink: #ffffff;
+  --nav-on: #0d2b3e;
+  --nav-on-ink: #ffffff;
+  --tint-sand: #fde4c4; --tint-sand-ink: #3b2405;
+  --tint-coral: #ffd9d4; --tint-coral-ink: #4a120c;
+  --tint-mint: #c9efe9; --tint-mint-ink: #08352f;
+  --tint-blue: #d5e5fb; --tint-blue-ink: #0f2a4d;
+  --series-1: #0b6e78; --series-2: #1f7f74; --series-3: #b8541c; --series-4: #2c4d7a;
+}
+
+body, button, input, select, textarea { font-family: "Bricolage Grotesque Variable", "Bricolage Grotesque", system-ui, sans-serif; }
+h1, h2, h3 { font-family: inherit; font-weight: 800; letter-spacing: -.03em; }
+h1 { font-size: clamp(28px, 3.4vw, 40px); }
+
+/* Shell: no rules between areas, pill navigation */
+.sidebar { border-right: 0; background: var(--page); }
+.brand { font-weight: 800; font-size: 19px; }
+.brand-mark { border-radius: 14px; box-shadow: none; }
+.sidebar-nav { padding: 6px; border-radius: var(--radius-lg); background: var(--panel); }
+.sidebar-link { border: 0; border-radius: 999px; color: var(--text); }
+.sidebar-link:hover { background: var(--panel-muted); }
+.sidebar-link[aria-current="page"] { color: var(--nav-on-ink); background: var(--nav-on); }
+.sidebar-section-label { padding-top: 6px; }
+.topbar { border-bottom: 0; }
+.topbar-label { color: var(--muted); }
+
+/* Buttons */
+.button, .icon-button { border-radius: 999px; }
+.button-primary { color: var(--button-ink); background: var(--button); box-shadow: none; }
+.button-primary:hover:not(:disabled) { box-shadow: none; filter: brightness(1.08); }
+.button-quiet { border-color: transparent; background: var(--panel-muted); }
+.icon-button { border: 0; background: var(--panel); }
+.text-button { border-radius: 999px; }
+.spinner { border-color: color-mix(in srgb, var(--button-ink) 30%, transparent); border-top-color: var(--button-ink); }
+
+/* Bento cards: no borders or shadows, large radii, pastel tints */
+.panel, .stat-card { border: 0; box-shadow: none; }
+.panel { padding: 24px; }
+.holdings-panel { padding: 0; }
+.holdings-heading { padding: 22px 24px 14px; }
+.stat-card { padding: 22px; }
+.stat-card > strong { font-weight: 800; }
+.stat-primary { color: var(--hero-ink); background: var(--hero); }
+.stat-primary .stat-label, .stat-primary small { color: var(--hero-soft); }
+.stat-primary .positive { color: var(--hero-accent) !important; }
+.stat-primary .negative { color: #ffb4a8 !important; }
+.stat-grid .stat-card:nth-child(2) { color: var(--tint-mint-ink); background: var(--tint-mint); }
+.stat-grid .stat-card:nth-child(3) { color: var(--tint-blue-ink); background: var(--tint-blue); }
+.stat-grid .stat-card:nth-child(4) { color: var(--tint-sand-ink); background: var(--tint-sand); }
+.stat-grid .stat-card:not(.stat-primary) :is(.stat-label, small, .positive, .negative) { color: inherit !important; }
+.stat-grid .stat-card:not(.stat-primary) :is(.positive, .negative) { font-weight: 700; }
+.notice { color: var(--tint-sand-ink); background: var(--tint-sand); border: 0; border-radius: 22px; }
+.alert { border: 0; border-radius: 22px; }
+.freshness-link { border: 0; }
+
+/* Status pills: solid tints, readable on any card (hero included) */
+.status-pill { color: var(--text); background: var(--panel-muted); }
+.status-pill.fresh, .status-pill.finished { color: var(--tint-mint-ink); background: var(--tint-mint); }
+.status-pill.stale, .status-pill.warn, .status-pill.queued { color: var(--tint-sand-ink); background: var(--tint-sand); }
+.status-pill.missing, .status-pill.failed { color: var(--tint-coral-ink); background: var(--tint-coral); }
+.status-pill.running { color: var(--tint-blue-ink); background: var(--tint-blue); }
+
+/* Marks and series */
+.ticker-dot, .company-avatar { border-radius: 12px; color: var(--tint-mint-ink); background: var(--tint-mint); font-weight: 800; }
+.dot-1 { color: var(--tint-blue-ink); background: var(--tint-blue); }
+.dot-2 { color: var(--tint-sand-ink); background: var(--tint-sand); }
+.dot-3 { color: var(--tint-coral-ink); background: var(--tint-coral); }
+.dot-4 { color: var(--tint-mint-ink); background: var(--tint-mint); }
+.allocation-track { height: 12px; background: var(--panel-muted); }
+.allocation-fill { background: var(--series-1); }
+.fill-1 { background: var(--series-2); } .fill-2 { background: var(--series-3); } .fill-3 { background: var(--series-4); } .fill-4 { background: var(--series-1); }
+
+/* Controls */
+.segmented { border: 0; border-radius: 999px; background: var(--panel-muted); padding: 4px; }
+.segmented button { border-radius: 999px; color: var(--text); }
+.segmented button.active { color: var(--nav-on-ink); background: var(--nav-on); box-shadow: none; }
+.theme-choice { display: inline-flex; gap: 4px; margin: 0; padding: 4px; border: 0; border-radius: 999px; background: var(--panel-muted); }
+.theme-choice label { position: relative; display: inline-flex; align-items: center; min-height: 36px; padding: 6px 16px; border-radius: 999px; color: var(--text); font-size: 13px; font-weight: 700; cursor: pointer; }
+.theme-choice label.active { color: var(--nav-on-ink); background: var(--nav-on); }
+.theme-choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.theme-choice label:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+input, select, textarea { border-radius: 14px; }
+
+/* Tables and dialogs */
+th { background: var(--panel-muted); }
+.table-scroll { border-top: 0; }
+.position-modal { border: 0; border-radius: var(--radius-lg); }
+.modal-backdrop { background: color-mix(in srgb, var(--page) 72%, transparent); }
+.save-bar { border: 0; border-radius: 999px; box-shadow: 0 12px 36px rgba(3, 20, 32, .18); }
+.job-feedback { border-radius: 16px; }
+.disclaimer { border: 0; border-radius: 22px; }
+
+/* Login, invitation and TOTP enrolment (ADR 0021) */
+.auth-page { display: grid; min-height: 100vh; place-items: center; padding: 24px 16px; background: var(--page); }
+.auth-card { display: grid; gap: 18px; width: min(440px, 100%); padding: 32px; border-radius: var(--radius-lg); background: var(--panel); }
+.auth-card h1 { margin: 0; }
+.auth-card h2 { margin: 0; font-size: 20px; }
+.auth-brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; }
+.auth-brand img { width: 40px; height: 40px; border-radius: 12px; }
+.auth-form, .auth-step, .invite-form { display: grid; gap: 14px; }
+.auth-form label, .auth-step label, .invite-form label, .invite-link label, .confirm-modal label { display: grid; gap: 7px; color: var(--text); font-size: 13px; font-weight: 600; }
+.auth-form label small { color: var(--muted); font-weight: 400; }
+:is(.auth-form, .auth-step, .invite-form, .invite-link, .confirm-modal) :is(input, select) { width: 100%; min-height: 44px; padding: 10px 14px; border: 1px solid var(--border); color: var(--text); background: var(--panel-muted); font-size: 15px; }
+.auth-form .button, .auth-step .button { justify-self: stretch; min-height: 46px; }
+.auth-form .alert, .auth-step .alert { margin: 0; }
+.totp-qr { justify-self: center; width: 200px; padding: 10px; border-radius: 18px; background: #ffffff; }
+.totp-qr svg { display: block; width: 100%; height: auto; }
+.totp-secret { margin: 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.totp-secret code, .recovery-codes code { color: var(--text); font-size: 14px; letter-spacing: .04em; }
+.recovery-codes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.recovery-codes li { padding: 10px 12px; border-radius: 12px; background: var(--panel-muted); text-align: center; }
+
+/* Users, sessions, confirmations */
+.invite-form { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: column; grid-template-rows: auto auto auto; gap: 7px 14px; margin-bottom: 16px; }
+.invite-form > label { color: var(--text); font-size: 13px; font-weight: 600; }
+.invite-form .modal-actions { grid-column: 1 / -1; grid-row: 3; }
+.invite-link { display: grid; gap: 10px; }
+.invite-link p { margin: 0; }
+.invite-link .button { justify-self: start; }
+.users-table, .sessions-table { min-width: 620px; }
+.users-table select { min-height: 36px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 999px; color: var(--text); background: var(--panel-muted); }
+.disabled-row td { color: var(--muted); }
+.settings-group .table-scroll.flat { margin-top: 8px; border: 0; overflow-x: auto; }
+.button-danger { color: #ffffff; background: #b42318; }
+:root[data-theme="dark"] .button-danger { color: #2a0a06; background: var(--negative); }
+.confirm-modal { width: min(440px, 100%); }
+@media (max-width: 720px) { .invite-form { grid-template-columns: 1fr; grid-auto-flow: row; grid-template-rows: none; } .invite-form .modal-actions { grid-row: auto; } .recovery-codes { grid-template-columns: 1fr; } .auth-card { padding: 24px 18px; } }

@@ -8,6 +8,7 @@ import { money, quantity, ratio, signedMoney, trendClass } from "../format";
 import { useBackgroundTask } from "../hooks/useBackgroundTask";
 import { routeHref } from "../router";
 import { priceNote } from "./PortfolioPage";
+import { useCanEdit } from "../auth/currentUser";
 
 type Props = AppState & { instrumentId: number };
 type RuleForm = Record<"target_weight_pct" | "buy_below" | "sell_above" | "stop" | "note", string>;
@@ -18,6 +19,7 @@ function toForm(rule: HoldingRule | null): RuleForm {
 }
 
 export default function HoldingPage({ accounts, version, instrumentId, openDialog, reload, setError }: Props) {
+  const canEdit = useCanEdit();
   const [detail, setDetail] = useState<HoldingDetail | null | "missing">(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [news, setNews] = useState<NewsArticle[]>([]);
@@ -65,7 +67,7 @@ export default function HoldingPage({ accounts, version, instrumentId, openDialo
           <h1>{instrument.name}</h1>
           <p className="subtitle">{instrument.symbol}{instrument.sector ? ` · ${instrument.sector}` : ""}</p>
         </div>
-        <button className="button button-primary" onClick={() => openDialog({ mode: "create", instrumentId })}>Ajouter une opération</button>
+        {canEdit && <button className="button button-primary" onClick={() => openDialog({ mode: "create", instrumentId })}>Ajouter une opération</button>}
       </section>
 
       <section className="content-grid">
@@ -102,10 +104,12 @@ export default function HoldingPage({ accounts, version, instrumentId, openDialo
               <h2 id="explanation-title">Explication</h2>
               <div className="panel-actions">
                 <span className="status-pill">Texte généré par IA</span>
-                <button className="button button-quiet button-small" disabled={regenerate.running}
-                  onClick={() => void regenerate.start({ instrument_id: instrumentId })}>
-                  {regenerate.running ? "Rédaction…" : detail.explanation ? "Régénérer" : "Rédiger maintenant"}
-                </button>
+                {canEdit && (
+                  <button className="button button-quiet button-small" disabled={regenerate.running}
+                    onClick={() => void regenerate.start({ instrument_id: instrumentId })}>
+                    {regenerate.running ? "Rédaction…" : detail.explanation ? "Régénérer" : "Rédiger maintenant"}
+                  </button>
+                )}
               </div>
             </div>
             {regenerate.running && <p className="job-feedback working" role="status">Le modèle rédige l'explication à partir des chiffres du jour…</p>}
@@ -142,7 +146,7 @@ export default function HoldingPage({ accounts, version, instrumentId, openDialo
       </section>
 
       <section className="content-grid">
-        <RuleEditor instrumentId={instrumentId} rule={rule} onSaved={(saved) => setDetail(saved)} />
+        {canEdit && <RuleEditor instrumentId={instrumentId} rule={rule} onSaved={(saved) => setDetail(saved)} />}
         <section className="panel" aria-labelledby="events-title">
           <div className="panel-heading"><h2 id="events-title">Événements à venir</h2></div>
           {detail.events_upcoming.length === 0 ? <p className="muted-line">Aucun événement annoncé.</p> : (

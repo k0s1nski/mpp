@@ -9,11 +9,23 @@ metadata:
     {{- include "trading-back.componentLabels" $ctx | nindent 4 }}
 data:
   default.conf: |
+    # Keep the scheme reported by the ingress or edge nginx (ADR 0021).
+    map $http_x_forwarded_proto $mpp_forwarded_proto {
+        default $http_x_forwarded_proto;
+        ""      $scheme;
+    }
+
     server {
         listen {{ .Values.frontend.port }};
         server_name _;
         root /usr/share/nginx/html;
         index index.html;
+
+        add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
 
         location /api/ {
             proxy_pass http://{{ $backend }}:{{ .Values.backend.service.port }};
@@ -21,7 +33,7 @@ data:
             proxy_set_header Host $host;
             proxy_set_header X-Real-IP $remote_addr;
             proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header X-Forwarded-Proto $mpp_forwarded_proto;
         }
 
         location / {

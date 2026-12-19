@@ -11,7 +11,7 @@ const views = [
 for (const theme of ["light", "dark"]) {
   for (const view of views) {
     test(`${view.name} ${theme}`, async ({ page }, testInfo) => {
-      await page.addInitScript((value) => localStorage.setItem("portfolio-theme", value), theme);
+      await page.addInitScript((value) => localStorage.setItem("mpp-theme", value), theme);
       await page.goto(`/${view.hash}`);
       await expect(page.getByRole("region", { name: view.ready })).toBeVisible();
       await page.waitForTimeout(300);

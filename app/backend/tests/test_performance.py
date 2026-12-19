@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from api.portfolio import router as portfolio_router
 from models.schema import Account, Instrument, PriceDaily, Transaction
 from services.performance import benchmark_return, investor_flows, portfolio_flows, twr, value_series, xirr
+from auth_helpers import as_owner
 
 
 @pytest.fixture
@@ -108,7 +109,7 @@ def test_performance_endpoint(app_db):
         for day, close, index_close in ((date(2025, 11, 27), 100, 8000), (date(2026, 11, 27), 110, 8400)):
             _close(session, share, day, close)
             _close(session, index, day, index_close)
-    app = FastAPI()
+    app = as_owner(FastAPI())
     app.include_router(portfolio_router)
     body = TestClient(app).get("/api/portfolio/performance?as_of=2026-11-27").json()
     assert body["start"] == "2025-11-27"
@@ -119,7 +120,7 @@ def test_performance_endpoint(app_db):
 
 
 def test_performance_endpoint_empty(app_db):
-    app = FastAPI()
+    app = as_owner(FastAPI())
     app.include_router(portfolio_router)
     body = TestClient(app).get("/api/portfolio/performance").json()
     assert body == {"start": None, "series": [], "xirr": None, "twr": None, "incomplete": False,

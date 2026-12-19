@@ -2,7 +2,7 @@
 
 Current design: [ADR 0017](../adr/0017-direct-yahoo-data-and-deterministic-signals.md).
 Design spec: `docs/superpowers/specs/2026-11-29-portfolio-decision-support-design.md`.
-Proposed next design (bank aggregation, authentication, Android): [target.md](target.md), ADRs 0020 to 0022. This page describes what is implemented today.
+Target design (bank aggregation, authentication, Android, Océan look, history): [target.md](target.md), ADRs 0020 to 0024. Authentication and column encryption (ADR 0021) are implemented; the rest is in progress. This page describes what is implemented.
 
 ## Runtime pieces
 
@@ -11,13 +11,19 @@ Proposed next design (bank aggregation, authentication, Android): [target.md](ta
 | API | `app/backend/src/main.py` (`main:app`, `make run`) | FastAPI; applies Alembic migrations at startup (ADR 0015); every route reads or writes the database only, never Yahoo or the LLM, except symbol search and the background fetch after a new instrument. |
 | Collector | `python -m jobs.daily_collection` (Compose profile `collector`, Kubernetes CronJob, Helm chart) | Staged daily job; verifies the schema, never migrates. |
 | MCP server | `python -m mcp_server.server` (`make mcp`) | Read-only stdio server for Claude Desktop; verifies the schema, never migrates. |
-| Dashboard | `app/frontend/src/App.tsx` (React/Vite, served by Nginx) | Hash routes `#/`, `#/holding/{instrument_id}`, `#/transactions`, `#/news`, `#/settings`; French terminal-style UI with a responsive sidebar. The portfolio prioritizes missing fund NAV entry, missing-price collection, then a rule signal to inspect; all actions reuse existing APIs and flows. |
+| Dashboard | `app/frontend/src/App.tsx` (React/Vite, served by Nginx) | Hash routes `#/`, `#/holding/{instrument_id}`, `#/transactions`, `#/news`, `#/settings`; French UI in the Océan look (ADR 0023: `src/theme/ocean.css`, Bricolage Grotesque self-hosted), light and dark; the theme follows the system unless the user picks one in Réglages › Apparence (`PATCH /api/auth/me`, cached in `localStorage`). With no account at all it shows Premier lancement (`GET/POST /api/auth/setup`: owner username, display name, password, then the QR code and recovery codes; closed once any account exists, trusted origin only). Without a session it shows Connexion (password, then TOTP or a recovery code; first TOTP enrolment after an invitation or a reset), `#/invitation/{token}` sets the password and shows the QR code (rendered locally) and the recovery codes once. Réglages adds Utilisateurs (admins) and Sécurité (sessions, devices, Révoquer); sensitive actions ask for a fresh code when the server requires it. Viewers see no edit controls. Nginx sends CSP `default-src 'self'`, `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, `nosniff`. The portfolio prioritizes missing fund NAV entry, missing-price collection, then a rule signal to inspect; all actions reuse existing APIs and flows. |
 
 ## HTTP API
 
 | Route | Purpose |
 |---|---|
-| `GET /api/health` | Liveness. |
+| `GET /api/health` | Liveness; public. |
+| `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` | Web login (password then TOTP or a recovery code) sets the `mpp_session` cookie: HttpOnly, SameSite=Strict, Secure behind HTTPS; idle 30 min, absolute 12 h. |
+| `POST /api/auth/token`, `POST /api/auth/refresh` | Mobile login: opaque 15-minute access token and a single-use refresh token (reuse revokes the family). |
+| `GET /api/auth/sessions`, `DELETE /api/auth/devices/{id}` | The caller's live sessions and devices; revoking a device ends its tokens. |
+| `POST /api/auth/invitations/{token}`, `POST /api/auth/totp/start`, `POST /api/auth/totp/confirm` | Invitation (set password), then TOTP enrolment; confirming returns 10 recovery codes once. Public. |
+| `GET/POST /api/users`, `PATCH /api/users/{id}`, `POST /api/users/{id}/reset-totp` | Admins only: invite (returns the one-time token), change role, disable, reset TOTP. |
+| `GET/PUT /api/accounts/{id}/access` | Owner or admin: who else may read or write the account. |
 | `GET/POST /api/accounts`, `PATCH /api/accounts/{id}` | Accounts (`cto`, `employee_savings`). |
 | `GET /api/instruments`, `GET /api/instruments/search?query=`, `POST /api/instruments` | Instruments; search is Euronext Paris only (Yahoo); creating one schedules its collection. A fund needs `tracks_symbol`. |
 | `GET/POST /api/instruments/{id}/nav` | Manual FCPE unit values. |
@@ -32,8 +38,16 @@ Proposed next design (bank aggregation, authentication, Android): [target.md](ta
 | `POST /api/collection/explanations` | Force the AI texts now (signals then explanations, no new prices), even when their inputs have not changed: one holding with `instrument_id`, else every holding and the weekly digest. Polled like a run; a text that fails the checks keeps the previous one. |
 | `GET/PUT /api/settings`, `POST /api/settings/test` | Signal thresholds, tax rates and OpenAI, Mistral or Ollama LLM provider; API keys encrypted and never returned. Each non-secret setting carries its `default`, `minimum`/`maximum`, `unit` (`percent`: a fraction edited as a percentage; `days`) and `shown_when` (shown only while another setting has a value); the encryption key is a read-only `status` entry. |
 
-Mutating routes require an `Origin` listed in `TRUSTED_SETTINGS_ORIGINS`. This is
-defense in depth, not authentication: the app stays private/trusted-network only.
+Every route except health and the public auth routes needs a signed-in user
+(ADR 0021; `tests/test_routes_protected.py` walks `app.routes`). Viewers are
+read-only. Members see only the accounts they own or that were shared with them:
+accounts, transactions, portfolio, performance, signals, holdings and news are
+filtered through `auth.dependency.account_scope`; the weekly digest and settings
+are admin only. User management and sharing need a TOTP check in the last 5
+minutes (or a fresh `X-TOTP-Code`). Cookie requests that change data also need an
+`Origin` listed in `TRUSTED_SETTINGS_ORIGINS`; bearer requests do not.
+`TRUSTED_PROXIES` names the proxies whose `X-Forwarded-*` headers are believed.
+The first admin is created on the host with `make setup-admin`. Outside access goes through the edge nginx sample in `deploy/edge-nginx/` (TLS, HSTS, 5 requests a minute on login routes, API description hidden); the frontend nginx keeps the scheme it reports in `X-Forwarded-Proto`.
 
 ## Daily job stages
 
@@ -52,7 +66,9 @@ Each stage writes a `job_run` row; a failing stage or symbol never stops the nex
 
 | Module | Responsibility |
 |---|---|
-| `models/schema.py` | All tables; one Alembic revision `20261129_0001`. |
+| `models/schema.py`, `models/auth.py` | Tables; Alembic revisions `20261129_0001` (initial), `20261219_0002` (authentication, encrypted `transaction.note`), `20261219_0003` (account owners and sharing). |
+| `security/crypto.py`, `security/columns.py` | AES-256-GCM column encryption (`EncryptedText`), blind index, key rotation. |
+| `auth/` | Argon2id passwords, TOTP and recovery codes, lockout, invitations and roles (`service`), web sessions, mobile tokens, FastAPI dependencies (`require_user`, `require_role`, `account_scope`), `setup_admin`. |
 | `services/market_data.py`, `services/yahoo.py` | Provider protocol and the `yfinance` implementation. |
 | `services/ledger.py` | Transaction ordering (buys before sells on a date) and the holdings check. |
 | `services/accounting.py` | PMP `Book`, positions, FCPE estimate, after-tax figures, cash, exposure. |

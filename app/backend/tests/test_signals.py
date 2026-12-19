@@ -20,6 +20,7 @@ from models.schema import (
     Transaction,
 )
 from services.signals import SignalContext, Thresholds, compute_signals, evaluate
+from auth_helpers import as_owner
 
 TODAY = date(2026, 11, 27)
 
@@ -195,7 +196,7 @@ def test_compute_signals_for_fund_uses_tracked_prices_and_group_weight(seeded):
 @pytest.fixture
 def client(seeded, monkeypatch):
     monkeypatch.setattr(settings_api, "TRUSTED_SETTINGS_ORIGINS", ("http://testserver",))
-    app = FastAPI()
+    app = as_owner(FastAPI())
     app.include_router(holdings_router)
     app.include_router(signals_router)
     return TestClient(app, headers={"Origin": "http://testserver"}), seeded[1]

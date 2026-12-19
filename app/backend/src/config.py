@@ -76,3 +76,10 @@ TRUSTED_SETTINGS_ORIGINS = tuple(
     ).split(",")
     if origin.strip()
 )
+# Reverse proxies whose X-Forwarded-* headers are believed (ADR 0021): the
+# frontend nginx and the edge nginx. Uvicorn's --forwarded-allow-ips uses it too.
+TRUSTED_PROXIES = tuple(
+    address.strip()
+    for address in os.getenv("TRUSTED_PROXIES", "127.0.0.1").split(",")
+    if address.strip()
+)

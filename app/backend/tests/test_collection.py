@@ -9,6 +9,7 @@ import api.settings as settings_api
 from jobs.daily_collection import run_collection
 from models.schema import Account, CorporateEvent, FundamentalSnapshot, Instrument, JobRun, PriceDaily, Transaction
 from services.market_data import Event, Fundamentals, PriceBar, ProviderError
+from auth_helpers import as_owner
 
 TODAY = date(2026, 11, 27)
 
@@ -128,7 +129,7 @@ def test_fund_collects_tracked_instrument_not_itself(app_db):
 def test_refresh_api_returns_task_and_status(app_db, monkeypatch):
     monkeypatch.setattr(collection_api, "run_collection", lambda instrument_id=None, **options: {"success": True, "stages": {}})
     monkeypatch.setattr(settings_api, "TRUSTED_SETTINGS_ORIGINS", ("http://testserver",))
-    app = FastAPI()
+    app = as_owner(FastAPI())
     app.include_router(collection_api.router)
     client = TestClient(app, headers={"Origin": "http://testserver"})
 
@@ -149,7 +150,7 @@ def test_runs_endpoint_lists_latest_job_runs(app_db):
     with app_db.begin() as session:
         _share(session, "AAA.PA")
     run_collection(provider=FakeProvider(), stages=("prices",), today=TODAY)
-    app = FastAPI()
+    app = as_owner(FastAPI())
     app.include_router(collection_api.router)
     runs = TestClient(app).get("/api/collection/runs?limit=5").json()
     assert runs[0]["stage"] == "prices" and runs[0]["status"] == "succeeded"
@@ -260,7 +261,7 @@ def test_regenerate_explanations_api_forces_the_ai_stages(app_db, monkeypatch):
     monkeypatch.setattr(collection_api, "run_collection",
                         lambda instrument_id=None, **options: calls.append((instrument_id, options)) or {"success": True, "stages": {}})
     monkeypatch.setattr(settings_api, "TRUSTED_SETTINGS_ORIGINS", ("http://testserver",))
-    app = FastAPI()
+    app = as_owner(FastAPI())
     app.include_router(collection_api.router)
     client = TestClient(app, headers={"Origin": "http://testserver"})
 

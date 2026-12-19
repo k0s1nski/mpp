@@ -36,6 +36,18 @@ export const positions = [
     price_date: null, value: null, unrealised: null, tax_if_sold: null, net_if_sold: null, missing: "no_price" }),
 ];
 
+export const owner = { id: 1, username: "owner", display_name: "Alex", role: "admin", theme: "system", totp_enrolled: true, disabled: false, created_at: "2026-11-01T09:00:00+00:00", last_login_at: "2026-11-27T08:00:00+00:00" };
+
+export const users = [
+  owner,
+  { id: 2, username: "bob", display_name: "Bob", role: "member", theme: "system", totp_enrolled: true, disabled: false, created_at: "2026-11-10T09:00:00+00:00", last_login_at: null },
+];
+
+export const authSessions = {
+  web_sessions: [{ created_at: "2026-11-27T08:00:00+00:00", last_seen_at: "2026-11-27T09:55:00+00:00", user_agent: "Firefox", current: true }],
+  devices: [{ id: 5, name: "Pixel 9", created_at: "2026-11-20T18:00:00+00:00", last_seen_at: "2026-11-26T19:00:00+00:00" }],
+};
+
 export const portfolio = {
   as_of: TODAY,
   positions,
@@ -152,6 +164,7 @@ export async function mockApi(page: Page): Promise<ApiMock> {
   const bodies: Record<string, unknown[]> = {};
   const overrides: { method: string; path: string | RegExp; handler: (route: Route) => Promise<void> | void }[] = [];
   const polls: Record<string, number> = {};
+  const me = { ...owner };
   await page.clock.setFixedTime(new Date(`${TODAY}T10:00:00+01:00`));
   await page.route("**/api/**", async (route) => {
     const request = route.request();
@@ -191,6 +204,13 @@ export async function mockApi(page: Page): Promise<ApiMock> {
     if (method === "POST" && path === "/api/transactions") return json(route, { id: 99, ...request.postDataJSON() }, 201);
     if (method === "PATCH" && /^\/api\/transactions\/\d+$/.test(path)) return json(route, { id: 1, ...request.postDataJSON() });
     if (method === "DELETE" && /^\/api\/transactions\/\d+$/.test(path)) return route.fulfill({ status: 204 });
+    if (method === "GET" && path === "/api/auth/me") return json(route, me);
+    if (method === "GET" && path === "/api/auth/setup") return json(route, { needed: false });
+    if (method === "POST" && path === "/api/auth/logout") return route.fulfill({ status: 204 });
+    if (method === "GET" && path === "/api/auth/sessions") return json(route, authSessions);
+    if (method === "DELETE" && /^\/api\/auth\/devices\/\d+$/.test(path)) return route.fulfill({ status: 204 });
+    if (method === "GET" && path === "/api/users") return json(route, users);
+    if (method === "PATCH" && path === "/api/auth/me") return json(route, Object.assign(me, request.postDataJSON()));
     if (method === "GET" && path === "/api/collection/runs") return json(route, jobRuns);
     if (method === "POST" && path === "/api/collection/run") return json(route, { task_id: "collect-1" }, 202);
     const poll = /^\/api\/collection\/run\/(.+)$/.exec(path);

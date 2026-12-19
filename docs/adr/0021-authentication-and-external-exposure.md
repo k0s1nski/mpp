@@ -1,7 +1,7 @@
 # ADR 0021: Authenticate every request and expose the app through an edge proxy
 
 - Title: Authenticate every request and expose the app through an edge proxy
-- Status: proposed
+- Status: accepted (owner, 2026-12-19); implemented in Phase 1
 - Date: 2026-12-19
 - Supersedes when accepted: the "no login, private network only" boundary of ADR 0008, ADR 0012 and ADR 0017
 
@@ -48,8 +48,12 @@ Internet ──HTTPS──▶ edge nginx (Let's Encrypt, owner's host)
 
 - **Users and roles.** A `app_user` table with Argon2id password hashes and
   mandatory TOTP for everyone (decision confirmed by the owner on
-  2026-12-19). A setup command (`python -m auth.setup_admin`) creates the first
-  administrator; there is no public sign-up route. Roles:
+  2026-12-19). The first administrator is created on a first-start screen
+  (owner request, 2026-12-19): `POST /api/auth/setup` answers only while no
+  account exists at all and only to a trusted origin, then TOTP enrolment
+  follows as for an invitation; the setup command (`python -m auth.setup_admin`)
+  does the same from the host and resets a lost admin. There is no other
+  public sign-up route. Roles:
   - `admin`: everything, plus users, settings, bank links and keys.
   - `member`: reads the accounts shared with them, imports files and edits
     operations on those accounts, links their own banks.

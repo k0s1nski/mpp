@@ -25,7 +25,13 @@ from config import (
 from database.configuration import delete_settings, write_settings
 from runtime_settings import get_setting
 
-router = APIRouter(prefix="/api/settings", tags=["settings"])
+def _require_admin():
+    from auth.dependency import require_role
+
+    return require_role("admin")
+
+
+router = APIRouter(prefix="/api/settings", tags=["settings"], dependencies=[Depends(_require_admin())])
 
 SETTING_DEFINITIONS: tuple[dict[str, Any], ...] = (
     # "unit": "percent" marks a fraction (0.2) the page shows and edits as a percentage (20 %).
@@ -77,8 +83,12 @@ class TestRequest(BaseModel):
 def require_same_origin(request: HTTPConnection) -> None:
     """Reject requests whose Origin is not in TRUSTED_SETTINGS_ORIGINS (not authentication).
 
-    Works for HTTP requests and WebSocket handshakes alike.
+    Works for HTTP requests and WebSocket handshakes alike. Bearer-token requests
+    (the mobile app) skip it: no browser attaches that header on its own, so they
+    cannot be forged cross-site; ``require_user`` still validates the token.
     """
+    if request.headers.get("authorization", "").lower().startswith("bearer "):
+        return
     host = request.headers.get("host")
     if not host or "/" in host or "@" in host:
         raise HTTPException(status_code=403, detail="Requête refusée : hôte non reconnu.")
