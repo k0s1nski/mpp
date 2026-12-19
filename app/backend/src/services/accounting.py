@@ -16,9 +16,12 @@ from services.ledger import ordered
 
 ZERO = Decimal(0)
 # PFU 31.4 % and social charges 18.6 % on capital income from 1 January 2026 (LFSS 2026); editable in settings.
-TAX_RATE_DEFAULTS = {"cto": 0.314, "employee_savings": 0.186}
-TAX_RATE_SETTINGS = {"cto": "TAX_RATE_CTO", "employee_savings": "TAX_RATE_EMPLOYEE_SAVINGS"}
+# A PEA held 5 years or more pays the social charges only (18.6 % from 2026 as well).
+TAX_RATE_DEFAULTS = {"cto": 0.314, "pea": 0.186, "employee_savings": 0.186}
+TAX_RATE_SETTINGS = {"cto": "TAX_RATE_CTO", "pea": "TAX_RATE_PEA", "employee_savings": "TAX_RATE_EMPLOYEE_SAVINGS"}
 EMPLOYEE_SAVINGS_TAX_NOTE = "Plus-value PEE : prélèvements sociaux uniquement (estimation)"
+PEA_TAX_NOTE = "Plus-value PEA de plus de 5 ans : prélèvements sociaux uniquement (estimation)"
+TAX_NOTES = {"employee_savings": EMPLOYEE_SAVINGS_TAX_NOTE, "pea": PEA_TAX_NOTE}
 
 
 @dataclass
@@ -91,23 +94,29 @@ class Book:
         self.unlock_dates: list[tuple[date, Decimal]] = []
 
     def apply(self, tx: Transaction) -> None:
-        fees = _d(tx.fees)
+        fees, tax = _d(tx.fees), _d(tx.tax)
         self.fees += fees
-        if tx.kind == "buy":
-            self.cost += _d(tx.quantity) * _d(tx.unit_price) + fees
+        if tx.kind in ("buy", "transfer_in"):
+            if tx.kind == "transfer_in" and tx.amount is not None:
+                # A switch or merger carries the cost basis of the units it replaced.
+                self.cost += _d(tx.amount)
+            else:
+                self.cost += _d(tx.quantity) * _d(tx.unit_price) + fees + tax
             self.quantity += _d(tx.quantity)
             if tx.unlock_date:
                 self.unlock_dates.append((tx.unlock_date, _d(tx.quantity)))
-        elif tx.kind == "sell":
+        elif tx.kind in ("sell", "transfer_out"):
             if self.quantity <= 0:  # rejected by the API; never divide by zero on bad data
                 return
             quantity = _d(tx.quantity)
             average = self.cost / self.quantity
-            self.realised += quantity * _d(tx.unit_price) - fees - quantity * average
+            if tx.kind == "sell":
+                self.realised += quantity * _d(tx.unit_price) - fees - tax - quantity * average
+            # A transfer out realises nothing: its cost basis moves with the units.
             self.cost -= quantity * average
             self.quantity -= quantity
         elif tx.kind == "dividend":
-            self.dividends += _d(tx.amount)
+            self.dividends += _d(tx.amount) - tax
         elif tx.kind == "fee":
             self.fees += _d(tx.amount)
 
@@ -142,11 +151,11 @@ def _value(session: Session, position: Position, instrument: Instrument, account
     position.price, position.price_date = price, price_date
     position.value = position.quantity * price
     position.unrealised = position.value - position.invested
-    rate = Decimal(str(get_setting(TAX_RATE_SETTINGS[account.kind], TAX_RATE_DEFAULTS[account.kind])))
+    kind = account.kind if account.kind in TAX_RATE_SETTINGS else "cto"
+    rate = Decimal(str(get_setting(TAX_RATE_SETTINGS[kind], TAX_RATE_DEFAULTS[kind])))
     position.tax_if_sold = rate * max(position.unrealised, ZERO)
     position.net_if_sold = position.value - position.tax_if_sold
-    if account.kind == "employee_savings":
-        position.tax_note = EMPLOYEE_SAVINGS_TAX_NOTE
+    position.tax_note = TAX_NOTES.get(account.kind, position.tax_note)
 
 
 def positions(session: Session, as_of: date, include_closed: bool = False,
@@ -191,11 +200,11 @@ def _cash(session: Session, account_id: int, as_of: date) -> Decimal | None:
         elif tx.kind == "withdrawal":
             cash -= _d(tx.amount)
         elif tx.kind == "buy":
-            cash -= _d(tx.quantity) * _d(tx.unit_price) + fees
+            cash -= _d(tx.quantity) * _d(tx.unit_price) + fees + _d(tx.tax)
         elif tx.kind == "sell":
-            cash += _d(tx.quantity) * _d(tx.unit_price) - fees
+            cash += _d(tx.quantity) * _d(tx.unit_price) - fees - _d(tx.tax)
         elif tx.kind == "dividend":
-            cash += _d(tx.amount)
+            cash += _d(tx.amount) - _d(tx.tax)
         elif tx.kind == "fee":
             cash -= _d(tx.amount)
     return cash

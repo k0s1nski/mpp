@@ -8,6 +8,23 @@ export const accounts = [
   { id: 2, name: "Amundi PEE", kind: "employee_savings", broker: "Amundi" },
 ];
 
+/** Bank accounts and a manual pocket (Réglages › Regroupements, ADR 0020). */
+export const bankAccounts = [
+  { id: 3, name: "Revolut", kind: "current", broker: "Revolut", asset_group_id: 1, parent_account_id: null, balance_source: "manual", manual_balance: "1000.00" },
+  { id: 4, name: "Coffre Voyage", kind: "pocket", broker: "Revolut", asset_group_id: 1, parent_account_id: 3, balance_source: "manual", manual_balance: "300.00" },
+];
+
+export const seededGroups = [
+  { id: 1, name: "Liquidités", role: "cash", in_net_worth: true, position: 1, color: null },
+  { id: 2, name: "Épargne", role: "savings", in_net_worth: true, position: 2, color: null },
+  { id: 3, name: "Bourse", role: "investment", in_net_worth: true, position: 3, color: null },
+  { id: 4, name: "Épargne salariale", role: "investment", in_net_worth: true, position: 4, color: null },
+  { id: 5, name: "Retraite", role: "retirement", in_net_worth: true, position: 5, color: null },
+];
+
+/** Securities accounts' amounts in the mock (value + cash). */
+const SECURITIES_AMOUNTS: Record<number, number> = { 1: 2350, 2: 1800 };
+
 export const instruments = [
   { id: 1, symbol: "AIR.PA", name: "Airbus SE", isin: null, kind: "share", sector: "Industrials", industry: null, tracks_instrument_id: null },
   { id: 2, symbol: "SOP.PA", name: "Sopra Steria Group", isin: null, kind: "share", sector: "Technology", industry: null, tracks_instrument_id: null },
@@ -165,6 +182,33 @@ export async function mockApi(page: Page): Promise<ApiMock> {
   const overrides: { method: string; path: string | RegExp; handler: (route: Route) => Promise<void> | void }[] = [];
   const polls: Record<string, number> = {};
   const me = { ...owner };
+  const groups = seededGroups.map((group) => ({ ...group }));
+  const allAccounts: Record<string, unknown>[] = [
+    { ...accounts[0], asset_group_id: 3, parent_account_id: null, balance_source: "computed", manual_balance: null },
+    { ...accounts[1], asset_group_id: 4, parent_account_id: null, balance_source: "computed", manual_balance: null },
+    ...bankAccounts.map((account) => ({ ...account })),
+  ];
+  // Group totals the way the API computes them: pockets are taken off their parent.
+  const groupTotals = () => {
+    const amounts = new Map<number, number>();
+    for (const account of allAccounts) {
+      const id = account.id as number;
+      amounts.set(id, SECURITIES_AMOUNTS[id] ?? Number(account.manual_balance ?? 0));
+    }
+    for (const account of allAccounts) {
+      if (account.parent_account_id) {
+        const parent = account.parent_account_id as number;
+        amounts.set(parent, (amounts.get(parent) ?? 0) - (amounts.get(account.id as number) ?? 0));
+      }
+    }
+    const totals = groups.map((group) => {
+      const members = allAccounts.filter((account) => account.asset_group_id === group.id).map((account) => account.id as number);
+      const amount = members.reduce((sum, id) => sum + (amounts.get(id) ?? 0), 0);
+      return { id: group.id, name: group.name, role: group.role, in_net_worth: group.in_net_worth, amount: amount.toFixed(2), accounts: members, incomplete: false };
+    });
+    const netWorth = totals.filter((total) => total.in_net_worth).reduce((sum, total) => sum + Number(total.amount), 0);
+    return { groups: totals, net_worth: netWorth.toFixed(2), net_worth_incomplete: false };
+  };
   // Write-only secrets (ADR 0023): the mock keeps their state, never a value.
   const secrets: Record<string, { set: boolean; set_at: string | null; hint: string | null; source: "app" | "file" }> = {
     OPENAI_API_KEY: { set: true, set_at: "2026-12-01T08:30:00+00:00", hint: "7Qa9", source: "app" },
@@ -177,12 +221,37 @@ export async function mockApi(page: Page): Promise<ApiMock> {
     const path = url.pathname;
     const method = request.method();
     calls.push(`${method} ${path}${url.search}`);
-    if (request.postData()) (bodies[`${method} ${path}`] ??= []).push(request.postDataJSON());
+    // Multipart uploads (imports) are not JSON: tests read them with request.postData().
+    const isJson = (request.headers()["content-type"] ?? "").includes("application/json");
+    if (request.postData() && isJson) (bodies[`${method} ${path}`] ??= []).push(request.postDataJSON());
     const override = overrides.find((item) => item.method === method && (typeof item.path === "string" ? item.path === path : item.path.test(path)));
     if (override) return override.handler(route);
-    if (method === "GET" && path === "/api/portfolio") return json(route, portfolio);
+    if (method === "GET" && path === "/api/portfolio") return json(route, { ...portfolio, ...groupTotals() });
+    if (method === "GET" && path === "/api/groups") return json(route, groups);
+    if (method === "POST" && path === "/api/groups") {
+      const group = { id: groups.length + 10, position: groups.length + 1, color: null, in_net_worth: true, ...request.postDataJSON() };
+      groups.push(group);
+      return json(route, group, 201);
+    }
+    const groupPath = /^\/api\/groups\/(\d+)$/.exec(path);
+    if (method === "PATCH" && groupPath) {
+      const group = groups.find((item) => item.id === Number(groupPath[1]));
+      return json(route, Object.assign(group ?? {}, request.postDataJSON()));
+    }
+    if (method === "DELETE" && groupPath) {
+      if (allAccounts.some((account) => account.asset_group_id === Number(groupPath[1]))) {
+        return json(route, { detail: "Déplacez d'abord les comptes de ce regroupement." }, 409);
+      }
+      groups.splice(groups.findIndex((item) => item.id === Number(groupPath[1])), 1);
+      return route.fulfill({ status: 204 });
+    }
+    const accountPath = /^\/api\/accounts\/(\d+)$/.exec(path);
+    if (method === "PATCH" && accountPath) {
+      const account = allAccounts.find((item) => item.id === Number(accountPath[1]));
+      return json(route, Object.assign(account ?? {}, request.postDataJSON()));
+    }
     if (method === "GET" && path === "/api/portfolio/performance") return json(route, performance);
-    if (method === "GET" && path === "/api/accounts") return json(route, accounts);
+    if (method === "GET" && path === "/api/accounts") return json(route, allAccounts);
     if (method === "GET" && path === "/api/signals") return json(route, signals);
     if (method === "GET" && path === "/api/portfolio/digest") return json(route, digest);
     if (method === "GET" && path === "/api/news") {
@@ -199,7 +268,13 @@ export async function mockApi(page: Page): Promise<ApiMock> {
     }
     const rule = /^\/api\/holdings\/(\d+)\/rule$/.exec(path);
     if (method === "PUT" && rule) return json(route, { ...holdingDetail(Number(rule[1])), rule: request.postDataJSON() });
-    if (method === "POST" && path === "/api/accounts") return json(route, { id: 9, ...request.postDataJSON() }, 201);
+    if (method === "POST" && path === "/api/accounts") {
+      const body = request.postDataJSON() as Record<string, unknown>;
+      const parent = allAccounts.find((item) => item.id === body.parent_account_id);
+      const account = { id: 9, asset_group_id: parent?.asset_group_id ?? 1, parent_account_id: null, balance_source: "computed", manual_balance: null, ...body };
+      allAccounts.push(account);
+      return json(route, account, 201);
+    }
     if (method === "GET" && path === "/api/instruments") return json(route, instruments);
     if (method === "GET" && path === "/api/instruments/search") return json(route, [{ symbol: "SAN.PA", name: "Sanofi", exchange: "PAR", kind: "share" }]);
     if (method === "POST" && path === "/api/instruments") return json(route, { id: 7, isin: null, sector: null, industry: null, tracks_instrument_id: null, ...request.postDataJSON() }, 201);

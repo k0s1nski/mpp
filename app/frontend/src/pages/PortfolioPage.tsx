@@ -29,6 +29,8 @@ export default function PortfolioPage({ portfolio, performance, accounts, instru
   useEffect(() => { request<GeneratedText | null>("/api/portfolio/digest").then(setDigest).catch(() => setDigest(null)); }, [version]);
   const positions = portfolio?.positions ?? [];
   const totals = portfolio?.totals;
+  // Groups that hold at least one account (empty seeded groups stay out of the way).
+  const groups = (portfolio?.groups ?? []).filter((group) => group.accounts.length > 0);
   const show = (value: string) => (loading ? "…" : value);
   const accountName = (id: number) => accounts.find((item) => item.id === id)?.name ?? "";
   const missingNav = positions.find((position) => position.missing === "no_nav");
@@ -58,6 +60,26 @@ export default function PortfolioPage({ portfolio, performance, accounts, instru
       )}
       {!regenerate.running && regenerate.outcome && (
         <p className={`job-feedback ${regenerate.outcome.kind} page-feedback`} role="status">{regenerate.outcome.message}</p>
+      )}
+
+      {groups.length > 0 && (
+        <section className="group-totals" aria-label="Patrimoine par regroupement">
+          <article className="stat-card stat-primary">
+            <span className="stat-label">Patrimoine net</span>
+            <strong>{show(money(portfolio?.net_worth ?? null))}</strong>
+            <small>{portfolio?.net_worth_incomplete ? <span className="status-pill warn">Incomplet</span> : "Somme des regroupements comptés"}</small>
+          </article>
+          {groups.map((group) => (
+            <article className="stat-card" key={group.id} aria-label={group.name}>
+              <span className="stat-label">{group.name}</span>
+              <strong>{show(money(group.amount))}</strong>
+              <small>
+                {group.incomplete ? <span className="status-pill warn">Incomplet</span>
+                  : group.in_net_worth ? `${group.accounts.length} compte${group.accounts.length > 1 ? "s" : ""}` : "Hors patrimoine"}
+              </small>
+            </article>
+          ))}
+        </section>
       )}
 
       <section className="stat-grid" aria-label="Résumé du portefeuille">

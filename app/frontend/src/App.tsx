@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { errorMessage, request, sortSignals, type Account, type Instrument, type Performance, type Portfolio, type SignalItem } from "./api";
+import { errorMessage, request, sortSignals, type Account, type Instrument, type Performance, type Portfolio, type SignalItem, SECURITIES_ACCOUNT_KINDS } from "./api";
 import NavDialog from "./components/NavDialog";
 import TransactionDialog, { type DialogTarget } from "./components/TransactionDialog";
 import HoldingPage from "./pages/HoldingPage";
+import ImportPage from "./pages/ImportPage";
 import NewsPage from "./pages/NewsPage";
 import PortfolioPage from "./pages/PortfolioPage";
 import TransactionsPage from "./pages/TransactionsPage";
@@ -14,6 +15,7 @@ import { useTheme } from "./theme/useTheme";
 const tabs: { route: Route; label: string; icon: string }[] = [
   { route: { page: "portfolio" }, label: "Portefeuille", icon: "▦" },
   { route: { page: "transactions" }, label: "Opérations", icon: "⇄" },
+  { route: { page: "import" }, label: "Importer", icon: "⇪" },
   { route: { page: "news" }, label: "Actualités", icon: "▤" },
   { route: { page: "settings" }, label: "Réglages", icon: "⚙" },
 ];
@@ -63,7 +65,8 @@ export default function App({ onLogout }: { onLogout: () => Promise<void> }) {
       setSignals(sortSignals(signalData));
       setPortfolio(portfolioData);
       setPerformance(performanceData);
-      setAccounts(accountData);
+      // Bank accounts and pockets have no securities ledger: they live in Réglages › Regroupements.
+      setAccounts(accountData.filter((account) => SECURITIES_ACCOUNT_KINDS.includes(account.kind)));
       setInstruments(instrumentData);
       setVersion((current) => current + 1);
     } catch (failure) {
@@ -119,6 +122,7 @@ export default function App({ onLogout }: { onLogout: () => Promise<void> }) {
           {route.page === "holding" && <HoldingPage {...state} instrumentId={route.instrumentId} />}
           {route.page === "transactions" && <TransactionsPage {...state} />}
           {route.page === "news" && <NewsPage {...state} />}
+          {route.page === "import" && <ImportPage {...state} />}
           {route.page === "settings" && <SettingsPage />}
         </main>
 

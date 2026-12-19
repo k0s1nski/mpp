@@ -1,8 +1,38 @@
 /** Decimal values arrive as strings from the API (exact money); null when unknown. */
 export type Dec = string | null;
 
-export type AccountKind = "cto" | "employee_savings";
-export type Account = { id: number; name: string; kind: AccountKind; broker: string };
+export type AccountKind = "cto" | "pea" | "employee_savings" | "current" | "savings" | "pocket";
+export type EmployeeSavingsPlan = "pee" | "peg" | "pereco";
+export type Account = {
+  id: number;
+  name: string;
+  kind: AccountKind;
+  broker: string;
+  plan?: EmployeeSavingsPlan | null;
+  currency?: string;
+  /** Only the masked IBAN is ever sent to the page. */
+  iban_masked?: string | null;
+  asset_group_id?: number | null;
+  /** Pockets: the account they are carved out of. */
+  parent_account_id?: number | null;
+  balance_source?: "computed" | "reported" | "manual";
+  manual_balance?: Dec | null;
+};
+
+/** Accounts that hold securities ledgers (transactions, positions). */
+export const SECURITIES_ACCOUNT_KINDS: AccountKind[] = ["cto", "pea", "employee_savings"];
+
+export type GroupRole = "cash" | "savings" | "investment" | "retirement" | "other";
+export type AssetGroup = { id: number; name: string; role: GroupRole; in_net_worth: boolean; position: number; color: string | null };
+export type GroupTotal = { id: number; name: string; role: GroupRole; in_net_worth: boolean; amount: Dec; accounts: number[]; incomplete: boolean };
+
+export const groupRoleLabels: Record<GroupRole, string> = {
+  cash: "Liquidités",
+  savings: "Épargne",
+  investment: "Placements",
+  retirement: "Retraite",
+  other: "Autre",
+};
 
 export type Instrument = {
   id: number;
@@ -67,6 +97,9 @@ export type Portfolio = {
   accounts: AccountSummary[];
   exposure: { group: string; name: string; weight_pct: Dec }[];
   totals: Totals;
+  groups?: GroupTotal[];
+  net_worth?: Dec;
+  net_worth_incomplete?: boolean;
 };
 
 export type Performance = {
@@ -170,7 +203,8 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     response = await fetch(path, {
       ...init,
-      headers: { "Content-Type": "application/json", ...init?.headers },
+      // A FormData body sets its own multipart Content-Type (file uploads).
+      headers: init?.body instanceof FormData ? { ...init?.headers } : { "Content-Type": "application/json", ...init?.headers },
     });
   } catch {
     throw new Error("Le serveur est injoignable. Vérifiez que l'API tourne.");
@@ -199,7 +233,11 @@ export const transactionLabels: Record<TransactionKind, string> = {
 
 export const accountKindLabels: Record<AccountKind, string> = {
   cto: "Compte-titres (CTO)",
+  pea: "PEA",
   employee_savings: "Épargne salariale",
+  current: "Compte courant",
+  savings: "Livret d'épargne",
+  pocket: "Poche",
 };
 
 export type SignalStatus = "buy_zone" | "sell_zone" | "neutral";
