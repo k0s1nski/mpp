@@ -403,8 +403,8 @@ a.article-title:hover { color: var(--accent); text-decoration: underline; }
 .setting-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 0; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .setting-meta .text-button { padding: 2px 6px; }
 .secret-state { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 40px; }
-.secret-control { display: flex; align-items: center; gap: 8px; }
-.secret-control input { flex: 1; }
+.secret-control { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.secret-control input { flex: 1 1 12rem; min-width: 0; }
 .settings-test { display: grid; gap: 10px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border); }
 .settings-test-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .settings-test-row small { color: var(--muted); font-size: 12px; }

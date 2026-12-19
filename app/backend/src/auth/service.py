@@ -48,9 +48,11 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def record_event(session, kind: str, *, user_id=None, actor_id=None, ip=None, device_id=None, now=None) -> None:
+def record_event(session, kind: str, *, user_id=None, actor_id=None, ip=None, device_id=None, detail=None,
+                 now=None) -> None:
+    """``detail`` names what changed (a setting key), never a value."""
     session.add(AuthEvent(kind=kind, user_id=user_id, actor_id=actor_id, ip=ip, device_id=device_id,
-                          created_at=now or _utcnow()))
+                          detail=detail, created_at=now or _utcnow()))
 
 
 def _require_admin(actor: AppUser) -> None:

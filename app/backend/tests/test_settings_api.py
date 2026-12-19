@@ -1,7 +1,6 @@
 import json
 
 import pytest
-from cryptography.fernet import Fernet
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -26,7 +25,10 @@ def settings_client(monkeypatch):
     original_engine = original_session_factory.kw["bind"]
     configuration.ConfigurationSession.configure(bind=test_engine)
     monkeypatch.setattr(configuration, "configuration_database_ready", True)
-    monkeypatch.setattr(configuration, "SETTINGS_ENCRYPTION_KEY", Fernet.generate_key().decode("ascii"))
+    import config
+
+    monkeypatch.setattr(config, "OPENAI_API_KEY", None)
+    monkeypatch.setattr(config, "MISTRAL_API_KEY", None)
     monkeypatch.setattr(application_database, "engine", test_engine)
     monkeypatch.setattr(settings_api, "TRUSTED_SETTINGS_ORIGINS", ("http://testserver",))
 
@@ -50,31 +52,25 @@ def _stored_value(engine, key):
 
 
 @pytest.mark.parametrize("secret_key", ("OPENAI_API_KEY", "MISTRAL_API_KEY"))
-def test_secret_values_are_encrypted_and_never_returned(settings_client, monkeypatch, secret_key):
+def test_secret_values_are_encrypted_and_never_returned(settings_client, secret_key):
     client, test_engine = settings_client
-    monkeypatch.setitem(settings_api.DEFINITIONS_BY_KEY[secret_key], "default", None)
     fake_credential = "not-a-real-provider-credential"
 
-    saved = client.put("/api/settings", json={"values": {secret_key: fake_credential}})
-    assert saved.status_code == 200
-    result = _setting(saved.json(), secret_key)
-    assert result["configured"] is True
-    assert "value" not in result
-    assert "masked_value" not in result
-    assert fake_credential not in json.dumps(saved.json())
+    # Secrets are saved one by one (PUT /api/settings/{key}, ADR 0023), never in bulk.
+    rejected = client.put("/api/settings", json={"values": {secret_key: fake_credential}})
+    assert rejected.status_code == 422 and fake_credential not in rejected.text
+    assert client.put("/api/settings", json={"values": {}, "clear_secrets": [secret_key]}).status_code == 422
 
+    configuration.write_settings({secret_key: fake_credential})
     row = _stored_value(test_engine, secret_key)
-    assert fake_credential not in row
-    encrypted_value = row
+    assert fake_credential not in row and json.loads(row)["token"].startswith("v1:")
 
     preserved = client.put("/api/settings", json={"values": {secret_key: ""}})
     assert preserved.status_code == 200
-    assert _setting(preserved.json(), secret_key)["configured"] is True
-    assert _stored_value(test_engine, secret_key) == encrypted_value
-
-    cleared = client.put("/api/settings", json={"values": {}, "clear_secrets": [secret_key]})
-    assert cleared.status_code == 200
-    assert _setting(cleared.json(), secret_key)["configured"] is False
+    result = _setting(preserved.json(), secret_key)
+    assert result["configured"] is True and result["set"] is True
+    assert "value" not in result and fake_credential not in json.dumps(preserved.json())
+    assert _stored_value(test_engine, secret_key) == row
 
 
 def test_nonsecret_settings_apply_live_and_candidate_checks_do_not_save(settings_client, monkeypatch):
@@ -181,6 +177,9 @@ def test_startup_persists_compose_environment_settings(settings_client, monkeypa
             "restart": False,
         },
     )
+    import config
+
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "compose-secret")
     monkeypatch.setattr(settings_api, "SETTING_DEFINITIONS", environment_settings)
     monkeypatch.setattr(configuration, "configuration_engine", test_engine)
     monkeypatch.delenv("TRADING_PROCESS_ROLE", raising=False)
@@ -190,9 +189,13 @@ def test_startup_persists_compose_environment_settings(settings_client, monkeypa
     response = client.get("/api/settings")
     assert _setting(response.json(), "OPENAI_MODEL")["value"] == "compose-model"
     secret = _setting(response.json(), "OPENAI_API_KEY")
-    assert secret["configured"] is True
+    assert secret["configured"] is True and secret["source"] == "file"
     assert "value" not in secret
-    assert "compose-secret" not in _stored_value(test_engine, "OPENAI_API_KEY")
+    with test_engine.connect() as connection:
+        # A server-provided secret is read from its variable, never copied into the database.
+        assert connection.exec_driver_sql(
+            "SELECT COUNT(*) FROM application_settings WHERE key = 'OPENAI_API_KEY'"
+        ).scalar_one() == 0
 
     configuration.write_settings({"OPENAI_MODEL": "saved-in-settings"})
     monkeypatch.setattr(
@@ -236,7 +239,7 @@ def test_settings_describe_defaults_units_and_visibility_without_leaking_secrets
     secret = _setting(payload, "OPENAI_API_KEY")
     assert "default" not in secret and "value" not in secret
     assert "env-provided-credential" not in json.dumps(payload)
-    assert _setting(payload, "SETTINGS_ENCRYPTION_KEY")["kind"] == "status"
+    assert _setting(payload, "DATA_ENCRYPTION_KEY")["kind"] == "status"
     assert all("pending_restart" not in setting for setting in payload["settings"])
 
 

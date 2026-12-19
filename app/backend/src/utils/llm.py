@@ -3,14 +3,13 @@ from typing import Any
 
 from config import (
     LLM_PROVIDER,
-    MISTRAL_API_KEY,
     MISTRAL_MODEL,
     OLLAMA_BASE_URL,
     OLLAMA_MODEL,
-    OPENAI_API_KEY,
     OPENAI_MODEL,
 )
 from runtime_settings import get_setting
+from services.settings import read_secret
 from langchain_openai import ChatOpenAI
 from langchain_mistralai import ChatMistralAI
 from langchain_ollama import ChatOllama
@@ -29,7 +28,7 @@ def get_llm_details() -> tuple[Any, str, str]:
             model=model_name,
         ), "ollama", model_name
     if provider == "mistral":
-        api_key = get_setting("MISTRAL_API_KEY", MISTRAL_API_KEY)
+        api_key = read_secret("MISTRAL_API_KEY")
         model_name = get_setting("MISTRAL_MODEL", MISTRAL_MODEL)
         if not api_key:
             raise RuntimeError("MISTRAL_API_KEY must be configured when LLM_PROVIDER is mistral.")
@@ -39,7 +38,7 @@ def get_llm_details() -> tuple[Any, str, str]:
         ), "mistral", model_name
     if provider != "openai":
         raise RuntimeError("LLM_PROVIDER must be 'openai', 'ollama', or 'mistral'.")
-    api_key = get_setting("OPENAI_API_KEY", OPENAI_API_KEY)
+    api_key = read_secret("OPENAI_API_KEY")
     model_name = get_setting("OPENAI_MODEL", OPENAI_MODEL)
     if not api_key:
         raise RuntimeError("OPENAI_API_KEY must be configured when LLM_PROVIDER is openai.")

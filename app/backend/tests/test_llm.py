@@ -1,4 +1,6 @@
 
+
+import config
 import pytest
 
 from utils import llm
@@ -17,7 +19,7 @@ def test_get_llm_details_returns_ollama_metadata(monkeypatch):
 
 def test_get_llm_details_preserves_standard_openai(monkeypatch):
     monkeypatch.setattr(llm, "LLM_PROVIDER", "openai")
-    monkeypatch.setattr(llm, "OPENAI_API_KEY", "test-key")
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "test-key")
     monkeypatch.setattr(llm, "OPENAI_MODEL", "gpt-test")
     monkeypatch.setattr(llm, "ChatOpenAI", lambda **kwargs: kwargs)
 
@@ -29,7 +31,7 @@ def test_get_llm_details_preserves_standard_openai(monkeypatch):
 
 def test_get_llm_details_builds_mistral_model(monkeypatch):
     monkeypatch.setattr(llm, "LLM_PROVIDER", "mistral")
-    monkeypatch.setattr(llm, "MISTRAL_API_KEY", "test-key")
+    monkeypatch.setattr(config, "MISTRAL_API_KEY", "test-key")
     monkeypatch.setattr(llm, "MISTRAL_MODEL", "mistral-test")
     monkeypatch.setattr(llm, "ChatMistralAI", lambda **kwargs: kwargs)
 
@@ -47,7 +49,7 @@ def test_langchain_mistral_adapter_accepts_api_key_and_model():
 
 def test_get_llm_details_requires_mistral_api_key(monkeypatch):
     monkeypatch.setattr(llm, "LLM_PROVIDER", "mistral")
-    monkeypatch.setattr(llm, "MISTRAL_API_KEY", None)
+    monkeypatch.setattr(config, "MISTRAL_API_KEY", None)
     monkeypatch.setattr(llm, "get_setting", lambda key, default: default)
 
     with pytest.raises(RuntimeError, match="MISTRAL_API_KEY must be configured"):

@@ -165,6 +165,11 @@ export async function mockApi(page: Page): Promise<ApiMock> {
   const overrides: { method: string; path: string | RegExp; handler: (route: Route) => Promise<void> | void }[] = [];
   const polls: Record<string, number> = {};
   const me = { ...owner };
+  // Write-only secrets (ADR 0023): the mock keeps their state, never a value.
+  const secrets: Record<string, { set: boolean; set_at: string | null; hint: string | null; source: "app" | "file" }> = {
+    OPENAI_API_KEY: { set: true, set_at: "2026-12-01T08:30:00+00:00", hint: "7Qa9", source: "app" },
+    MISTRAL_API_KEY: { set: false, set_at: null, hint: null, source: "app" },
+  };
   await page.clock.setFixedTime(new Date(`${TODAY}T10:00:00+01:00`));
   await page.route("**/api/**", async (route) => {
     const request = route.request();
@@ -219,14 +224,26 @@ export async function mockApi(page: Page): Promise<ApiMock> {
       if (polls[poll[1]] === 1) return json(route, { status: "running", result: null, error: null });
       return json(route, { status: "succeeded", error: null, result: { success: true, stages: {} } });
     }
+    const secretPut = /^\/api\/settings\/([A-Z_]+)$/.exec(path);
+    if (method === "PUT" && secretPut && secretPut[1] in secrets) {
+      const value = (request.postDataJSON() as { value: string | null }).value;
+      secrets[secretPut[1]] = value
+        ? { set: true, set_at: "2026-12-19T09:00:00+00:00", hint: value.length >= 16 ? value.slice(-4) : null, source: "app" }
+        : { set: false, set_at: null, hint: null, source: "app" };
+      return route.fulfill({ status: 204 });
+    }
+    if (method === "POST" && path === "/api/settings/test") {
+      return json(route, { provider: "llm", success: true, message: "Selected language model connection succeeded." });
+    }
     if (method === "GET" && path === "/api/settings") {
       return json(route, { settings: [
         { key: "SIGNAL_DRAWDOWN", label: "Baisse depuis le plus haut", group: "Signaux", kind: "decimal", unit: "percent", value: 0.2, default: 0.2, minimum: 0.05, maximum: 0.8, options: [], configured: true, restart_required: false, description: "" },
         { key: "LLM_PROVIDER", label: "Fournisseur", group: "Intelligence artificielle", kind: "choice", value: "openai", default: "openai", options: ["openai", "mistral", "ollama"], configured: true, restart_required: false, description: "" },
         { key: "OPENAI_MODEL", label: "Modèle OpenAI", group: "Intelligence artificielle", kind: "string", value: "gpt-4o-mini", default: "gpt-4o-mini", options: [], configured: true, restart_required: false, description: "", shown_when: { LLM_PROVIDER: "openai" } },
-        { key: "MISTRAL_API_KEY", label: "Clé d'API Mistral", group: "Intelligence artificielle", kind: "secret", configured: false, restart_required: false, description: "", options: [], shown_when: { LLM_PROVIDER: "mistral" } },
+        { key: "OPENAI_API_KEY", label: "Clé d'API OpenAI", group: "Intelligence artificielle", kind: "secret", configured: secrets.OPENAI_API_KEY.set, ...secrets.OPENAI_API_KEY, restart_required: false, description: "", options: [], shown_when: { LLM_PROVIDER: "openai" } },
+        { key: "MISTRAL_API_KEY", label: "Clé d'API Mistral", group: "Intelligence artificielle", kind: "secret", configured: secrets.MISTRAL_API_KEY.set, ...secrets.MISTRAL_API_KEY, restart_required: false, description: "", options: [], shown_when: { LLM_PROVIDER: "mistral" } },
         { key: "MISTRAL_MODEL", label: "Modèle Mistral", group: "Intelligence artificielle", kind: "string", value: "mistral-small-latest", default: "mistral-small-latest", options: [], configured: true, restart_required: false, description: "", shown_when: { LLM_PROVIDER: "mistral" } },
-        { key: "SETTINGS_ENCRYPTION_KEY", label: "Clé de chiffrement des réglages", group: "Sécurité", kind: "status", options: [], configured: true, restart_required: true, description: "" },
+        { key: "DATA_ENCRYPTION_KEY", label: "Clé de chiffrement des données", group: "Sécurité", kind: "status", options: [], configured: true, restart_required: true, description: "" },
       ] });
     }
     unmocked.push(`${method} ${path}`);

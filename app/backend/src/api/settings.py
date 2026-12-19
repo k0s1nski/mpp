@@ -7,31 +7,28 @@ from ipaddress import ip_address
 from typing import Any, Literal
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from starlette.requests import HTTPConnection
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from config import (
     LLM_PROVIDER,
-    MISTRAL_API_KEY,
     MISTRAL_MODEL,
     OLLAMA_BASE_URL,
     OLLAMA_MODEL,
-    OPENAI_API_KEY,
     OPENAI_MODEL,
-    SETTINGS_ENCRYPTION_KEY,
     TRUSTED_SETTINGS_ORIGINS,
 )
-from database.configuration import delete_settings, write_settings
+from auth.dependency import client_ip, require_recent_totp, require_role
+from auth.service import record_event
+from database.configuration import write_settings
+from database.init_db import get_session
+from models.auth import AppUser
 from runtime_settings import get_setting
+from services.settings import SecretLocked, save_secret, secret_status
 
-def _require_admin():
-    from auth.dependency import require_role
-
-    return require_role("admin")
-
-
-router = APIRouter(prefix="/api/settings", tags=["settings"], dependencies=[Depends(_require_admin())])
+router = APIRouter(prefix="/api/settings", tags=["settings"], dependencies=[Depends(require_role("admin"))])
 
 SETTING_DEFINITIONS: tuple[dict[str, Any], ...] = (
     # "unit": "percent" marks a fraction (0.2) the page shows and edits as a percentage (20 %).
@@ -54,11 +51,11 @@ SETTING_DEFINITIONS: tuple[dict[str, Any], ...] = (
      "description": "18,6 % depuis 2026 ; vérifiez le taux applicable à votre plan."},
     {"key": "LLM_PROVIDER", "label": "Fournisseur", "group": "Intelligence artificielle", "kind": "choice", "options": ["openai", "mistral", "ollama"], "default": LLM_PROVIDER, "restart": False,
      "description": "Rédige les explications et le résumé de la semaine."},
-    {"key": "OPENAI_API_KEY", "label": "Clé d'API OpenAI", "group": "Intelligence artificielle", "kind": "secret", "default": OPENAI_API_KEY, "restart": False,
+    {"key": "OPENAI_API_KEY", "label": "Clé d'API OpenAI", "group": "Intelligence artificielle", "kind": "secret", "default": None, "restart": False,
      "shown_when": {"LLM_PROVIDER": "openai"}},
     {"key": "OPENAI_MODEL", "label": "Modèle OpenAI", "group": "Intelligence artificielle", "kind": "string", "default": OPENAI_MODEL, "restart": False,
      "shown_when": {"LLM_PROVIDER": "openai"}},
-    {"key": "MISTRAL_API_KEY", "label": "Clé d'API Mistral", "group": "Intelligence artificielle", "kind": "secret", "default": MISTRAL_API_KEY, "restart": False,
+    {"key": "MISTRAL_API_KEY", "label": "Clé d'API Mistral", "group": "Intelligence artificielle", "kind": "secret", "default": None, "restart": False,
      "shown_when": {"LLM_PROVIDER": "mistral"}},
     {"key": "MISTRAL_MODEL", "label": "Modèle Mistral", "group": "Intelligence artificielle", "kind": "string", "default": MISTRAL_MODEL, "restart": False,
      "shown_when": {"LLM_PROVIDER": "mistral"}},
@@ -69,11 +66,21 @@ SETTING_DEFINITIONS: tuple[dict[str, Any], ...] = (
      "shown_when": {"LLM_PROVIDER": "ollama"}},
 )
 DEFINITIONS_BY_KEY = {item["key"]: item for item in SETTING_DEFINITIONS}
+_SECRET_ONE_BY_ONE = "Les clés secrètes s'enregistrent une par une, avec une vérification du code de sécurité."
 
 
 class SettingsUpdate(BaseModel):
     values: dict[str, Any]
     clear_secrets: list[str] = Field(default_factory=list)
+
+
+class SecretUpdate(BaseModel):
+    # None or "" clears the saved value. Typed Any and checked in the route, so a
+    # validation error never echoes the submitted secret back.
+    value: Any = None
+
+
+_SECRET_MAX_LENGTH = 20_000
 
 
 class TestRequest(BaseModel):
@@ -202,6 +209,16 @@ def _coerce_value(key: str, value: Any) -> Any:
         raise HTTPException(status_code=422, detail=f"Valeur invalide pour « {DEFINITIONS_BY_KEY[key]['label']} ».") from None
 
 
+def _data_key_configured() -> bool:
+    from security.crypto import KeyConfigurationError, data_keys
+
+    try:
+        data_keys()
+    except KeyConfigurationError:
+        return False
+    return True
+
+
 def _setting_response() -> dict[str, Any]:
     response = []
     for definition in SETTING_DEFINITIONS:
@@ -223,21 +240,22 @@ def _setting_response() -> dict[str, Any]:
             "shown_when": definition.get("shown_when"),
         }
         if definition["kind"] == "secret":
-            # Never expose a secret, nor its environment fallback, as a "default".
+            # Never expose a secret, nor its server-provided value, as a "default".
             item.pop("value", None)
-            item["configured"] = bool(value)
+            item.update(secret_status(key))
+            item["configured"] = item["set"]
         else:
             item["default"] = definition["default"]
         response.append(item)
 
     response.append({
-        "key": "SETTINGS_ENCRYPTION_KEY",
-        "label": "Clé de chiffrement des réglages",
+        "key": "DATA_ENCRYPTION_KEY",
+        "label": "Clé de chiffrement des données",
         "group": "Sécurité",
         "kind": "status",
         "restart_required": True,
-        "configured": bool(SETTINGS_ENCRYPTION_KEY),
-        "description": "Fournie par la variable d'environnement SETTINGS_ENCRYPTION_KEY, jamais stockée en base. La changer demande de redémarrer l'API.",
+        "configured": _data_key_configured(),
+        "description": "Fournie par le fichier DATA_ENCRYPTION_KEY_FILE, jamais stockée en base ni modifiable ici. Elle chiffre les clés enregistrées sur cet écran.",
         "options": [],
     })
     return {"settings": response}
@@ -251,24 +269,43 @@ def read_settings() -> dict[str, Any]:
 @router.put("", dependencies=[Depends(require_same_origin)])
 def update_settings(payload: SettingsUpdate) -> dict[str, Any]:
     updates: dict[str, Any] = {}
-    clear_secrets = set(payload.clear_secrets)
-    if any(key not in DEFINITIONS_BY_KEY or DEFINITIONS_BY_KEY[key]["kind"] != "secret" for key in clear_secrets):
-        raise HTTPException(status_code=422, detail="Suppression de clé invalide.")
+    if payload.clear_secrets:
+        raise HTTPException(status_code=422, detail=_SECRET_ONE_BY_ONE)
     for key, value in payload.values.items():
         if key not in DEFINITIONS_BY_KEY:
             raise HTTPException(status_code=422, detail="Réglage inconnu.")
         definition = DEFINITIONS_BY_KEY[key]
-        if definition["kind"] == "secret" and (value is None or value == ""):
-            continue
+        if definition["kind"] == "secret":
+            if value is None or value == "":
+                continue
+            raise HTTPException(status_code=422, detail=_SECRET_ONE_BY_ONE)
         updates[key] = _coerce_value(key, value)
     try:
         if updates:
             write_settings(updates)
-        if clear_secrets:
-            delete_settings(clear_secrets)
     except RuntimeError as error:
         raise HTTPException(status_code=503, detail=str(error)) from None
     return _setting_response()
+
+
+@router.put("/{key}", status_code=204, dependencies=[Depends(require_same_origin)])
+def update_secret(key: str, payload: SecretUpdate, request: Request,
+                  user: AppUser = Depends(require_recent_totp), db: Session = Depends(get_session)) -> Response:
+    """Replace or clear one secret; never echoes it (admin, TOTP in the last 5 minutes)."""
+    definition = DEFINITIONS_BY_KEY.get(key)
+    if definition is None or definition["kind"] != "secret":
+        raise HTTPException(status_code=404, detail="Clé secrète inconnue.")
+    if payload.value is not None and (not isinstance(payload.value, str) or len(payload.value) > _SECRET_MAX_LENGTH):
+        raise HTTPException(status_code=422, detail=f"Valeur invalide pour « {definition['label']} ».")
+    try:
+        save_secret(key, payload.value)
+    except SecretLocked:
+        raise HTTPException(status_code=409, detail="Cette clé est fournie par le serveur et ne peut pas être modifiée ici.") from None
+    except RuntimeError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from None
+    record_event(db, "setting_secret_changed", user_id=user.id, actor_id=user.id, ip=client_ip(request), detail=key)
+    db.commit()
+    return Response(status_code=204)
 
 
 def _test_connection(provider: str) -> tuple[bool, str]:

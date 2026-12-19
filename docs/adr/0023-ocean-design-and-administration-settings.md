@@ -76,8 +76,11 @@ and are never editable in the app.
 
 - The frontend gains a theme layer (`theme/ocean.css` with light and dark
   variable sets) and the pages listed above.
-- `GET /api/settings` returns `{set: bool, set_at, hint}` for secret keys;
-  `PUT` accepts a new value and never echoes it.
+- `GET /api/settings` returns `{set: bool, set_at, hint, source}` for secret keys;
+  `PUT /api/settings/{key}` accepts a new value (or `null` to clear), answers
+  204 and never echoes it; `source: "file"` keys answer 409.
+- `SETTINGS_ENCRYPTION_KEY` (Fernet, ADR 0012) is read only by the upgrade that
+  re-encrypts previously saved keys under the data key.
 - A stolen admin session plus a valid TOTP could replace a key but never read
   it; replacing is audited.
 

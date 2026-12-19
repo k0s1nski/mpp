@@ -3,52 +3,63 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import JSON, String, create_engine, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
-from config import DATABASE_URL, SETTINGS_ENCRYPTION_KEY
+from config import DATABASE_URL
 
 SECRET_SETTING_KEYS = {"OPENAI_API_KEY", "MISTRAL_API_KEY"}
 
 
-def _fernet():
-    if not SETTINGS_ENCRYPTION_KEY:
-        raise RuntimeError("SETTINGS_ENCRYPTION_KEY is required for saved credentials.")
-    try:
-        from cryptography.fernet import Fernet
-
-        return Fernet(SETTINGS_ENCRYPTION_KEY.encode("ascii"))
-    except (ImportError, ValueError, UnicodeEncodeError):
-        raise RuntimeError("SETTINGS_ENCRYPTION_KEY is invalid or encryption support is unavailable.") from None
+def secret_context(key: str) -> str:
+    """Associated data binding a saved secret to its row (ADR 0021, ADR 0023)."""
+    return f"application_settings.{key}"
 
 
-def encrypt_setting(key: str, value: Any) -> Any:
+def encrypt_setting(key: str, value: Any, *, set_at: datetime | None = None) -> Any:
+    """Secrets are stored as ``{"token": AES-GCM token, "set_at": ISO time}`` under the data key."""
     if key not in SECRET_SETTING_KEYS:
         return value
-    raw = json.dumps(value, separators=(",", ":")).encode("utf-8")
-    return {"encrypted": _fernet().encrypt(raw).decode("ascii")}
+    from security.crypto import encrypt
+
+    when = (set_at or datetime.now(timezone.utc)).isoformat()
+    return {"token": encrypt(str(value), context=secret_context(key)), "set_at": when}
 
 
 def _decrypt_setting(key: str, value: Any) -> Any:
     if key not in SECRET_SETTING_KEYS:
         return value
-    if not isinstance(value, dict) or "encrypted" not in value:
+    if not isinstance(value, dict) or "token" not in value:
         raise RuntimeError(
-            "A saved credential is not encrypted. Clear and re-enter it through the settings page."
+            "A saved credential is not in the current encrypted format. Run the API once to "
+            "migrate it, or clear and re-enter it through the settings page."
         )
+    from security.crypto import decrypt
+
     try:
-        raw = _fernet().decrypt(value["encrypted"].encode("ascii"))
-        return json.loads(raw.decode("utf-8"))
+        return decrypt(value["token"], context=secret_context(key))
     except Exception:
         # Never continue with a lost key or corrupted ciphertext; credentials must
         # not silently fall back to another source.
         raise RuntimeError(
-            "A saved encrypted setting cannot be decrypted. Restore the original "
-            "SETTINGS_ENCRYPTION_KEY or clear/re-enter the saved credential."
+            "A saved encrypted setting cannot be decrypted. Restore the data key "
+            "(DATA_ENCRYPTION_KEY_FILE) or clear and re-enter the saved credential."
         ) from None
+
+
+def secret_set_at(key: str) -> str | None:
+    """When a saved secret was set, without decrypting it; None when absent."""
+    if not configuration_database_ready:
+        return None
+    with ConfigurationSession() as session:
+        row = session.get(StoredSetting, key)
+    if row is None or not isinstance(row.value, dict):
+        return None
+    return row.value.get("set_at")
 
 
 class ConfigurationBase(DeclarativeBase):
@@ -124,6 +135,9 @@ def seed_settings(values: dict[str, Any]) -> None:
     with ConfigurationSession.begin() as session:
         for key, value in values.items():
             if session.get(StoredSetting, key) is None:
+                if key in SECRET_SETTING_KEYS:
+                    # Server-provided secrets are read from their file or variable, never copied.
+                    continue
                 saved_value = encrypt_setting(key, value)
                 session.add(StoredSetting(key=key, value=json.loads(json.dumps(saved_value))))
 
@@ -144,6 +158,8 @@ __all__ = [
     "initialize_configuration_database",
     "load_all_settings",
     "read_setting",
+    "secret_context",
+    "secret_set_at",
     "seed_settings",
     "write_settings",
 ]

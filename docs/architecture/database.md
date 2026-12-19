@@ -359,7 +359,7 @@ appearance choice.
 
 | File | Use |
 |---|---|
-| `SETTINGS_ENCRYPTION_KEY_FILE` | existing Fernet key for `application_settings` secrets |
+| `SETTINGS_ENCRYPTION_KEY_FILE` | legacy Fernet key, read only by revision `20261219_0004` to move saved secrets under the data key |
 | `DATA_ENCRYPTION_KEY_FILE` | AES-256-GCM keys (one per line, `key_id:base64`) for 🔒 columns |
 | `DATA_INDEX_KEY_FILE` | HMAC key for 🔎 columns |
 | `ENABLE_BANKING_PRIVATE_KEY_FILE` | optional PEM key signing Enable Banking JWTs; overrides the key entered in the app |
