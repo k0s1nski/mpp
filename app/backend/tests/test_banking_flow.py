@@ -14,6 +14,7 @@ from api.banking import public_router as banking_callback_router
 from api.banking import router as banking_router
 from auth_helpers import as_owner
 from models.schema import (
+    Category,
     Account,
     BalanceSnapshot,
     BankConnection,
@@ -114,7 +115,7 @@ def _linked(db, connection, uid, name, kind="current", **extra):
 # --- consent -----------------------------------------------------------------
 
 @pytest.fixture
-def api(app_db, monkeypatch):
+def api(app_db, monkeypatch, background_jobs):
     monkeypatch.setattr(settings_api, "TRUSTED_SETTINGS_ORIGINS", ("http://testserver",))
     fake = FakeClient(accounts=[SessionAccount("uid-1", IBAN_MAIN, "Compte chèques", "EUR", "CACC")])
     monkeypatch.setattr(sync, "make_client", lambda db: fake)
@@ -129,7 +130,7 @@ def api(app_db, monkeypatch):
 
     app.dependency_overrides[require_recent_totp] = lambda: None
     client = TestClient(app, headers={"Origin": "http://testserver"})
-    client.fake, client.db = fake, app_db
+    client.fake, client.db, client.background_jobs = fake, app_db, background_jobs
     return client
 
 
@@ -147,6 +148,7 @@ def test_connect_then_callback_links_accounts(api):
 
     callback = api.get("/api/banking/callback", params={"code": "c-1", "state": auth["state"]}, follow_redirects=False)
     assert callback.status_code == 303 and callback.headers["location"] == "/#/accounts?banque=liee"
+    assert api.background_jobs == ["banks"]  # ADR 0025: the first sync starts at once
     with api.db() as db:
         connection = db.scalars(select(BankConnection)).one()
         assert connection.status == "active" and connection.state_hash is None and connection.session_id == "sess-secret"
@@ -262,6 +264,9 @@ def test_stage_dedupes_by_entry_reference(db):
     assert [(r.external_id, r.kind, r.amount) for r in rows] == [("r1", "card", Decimal("-12.40")),
                                                                  ("r2", "transfer", Decimal("1500"))]
     assert rows[0].label == "CARTE BOULANGERIE" and rows[0].label_hash == blind_index("CARTE BOULANGERIE")
+    # ADR 0025: filed on arrival, by card code (bakery) and by keyword (salary).
+    seeds = {c.id: c.seed_key for c in db.scalars(select(Category))}
+    assert [(seeds[r.category_id], r.category_source) for r in rows] == [("groceries", "auto"), ("income", "auto")]
     snapshot = db.scalars(select(BalanceSnapshot)).one()
     assert (snapshot.account_id, snapshot.date, snapshot.amount) == (account.id, date(2026, 12, 18), Decimal("812.40"))
     assert account_balances(db, TODAY)[account.id] == Decimal("812.40")

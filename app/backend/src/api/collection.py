@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
 from time import monotonic
 from uuid import uuid4
@@ -14,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from api.settings import require_same_origin
 from database.init_db import get_session
+from jobs.background import executor as _executor
 from jobs.daily_collection import run_collection
 from models.schema import JobRun
 from utils.logger import get_logger
@@ -21,7 +21,6 @@ from utils.logger import get_logger
 router = APIRouter(prefix="/api/collection", tags=["collection"])
 logger = get_logger("collection_api")
 
-_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="collection")
 _tasks: dict[str, dict] = {}
 _lock = Lock()
 _RETENTION_SECONDS = 60 * 60

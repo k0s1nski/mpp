@@ -30,6 +30,9 @@ _ISOLATED_VARIABLES = (
     "TRADING_PROCESS_ROLE",
 )
 
+# The built-in scheduler (ADR 0025) never starts in tests; tests call its functions directly.
+os.environ["SCHEDULER_ENABLED"] = "false"
+
 # Never load the repository .env during tests.
 os.environ["PYTHON_DOTENV_DISABLED"] = "true"
 
@@ -63,6 +66,16 @@ def _reset_schema_ready_marker():
     init_db._SCHEMA_READY_URL = None
     yield
     init_db._SCHEMA_READY_URL = None
+
+
+@pytest.fixture(autouse=True)
+def background_jobs(monkeypatch):
+    """Automatic background runs (ADR 0025) are recorded, never run: no network, no thread."""
+    import jobs.background as background
+
+    queued: list[str] = []
+    monkeypatch.setattr(background, "_submit", lambda key, function: queued.append(key) or True)
+    return queued
 
 
 @pytest.fixture(autouse=True)

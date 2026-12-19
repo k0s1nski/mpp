@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from api.settings import require_same_origin
 from auth.dependency import AccountScope, account_scope
 from database.init_db import get_session
+from jobs import background
 from models.schema import Account, Instrument, Transaction
 from services.ledger import SELL_EXCEEDS_HOLDINGS, holdings_never_negative
 
@@ -138,6 +139,7 @@ def create_transaction(payload: TransactionIn, db: Session = Depends(get_session
     db.add(tx)
     _check_holdings(db, {(tx.account_id, tx.instrument_id)})
     db.commit()
+    background.refresh_instruments([tx.instrument_id], scope.user.id)  # ADR 0025: no manual refresh needed
     return serialize_transaction(tx)
 
 
@@ -158,6 +160,7 @@ def update_transaction(transaction_id: int, payload: TransactionPatch, db: Sessi
         setattr(tx, field, values[field])
     _check_holdings(db, {before, (tx.account_id, tx.instrument_id)})
     db.commit()
+    background.refresh_instruments([before[1], tx.instrument_id], scope.user.id)
     return serialize_transaction(tx)
 
 
@@ -171,3 +174,4 @@ def delete_transaction(transaction_id: int, db: Session = Depends(get_session),
     db.delete(tx)
     _check_holdings(db, {pair})
     db.commit()
+    background.refresh_instruments([pair[1]], scope.user.id)

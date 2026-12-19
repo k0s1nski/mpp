@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from api.settings import require_same_origin
 from auth.dependency import AccountScope, account_scope
 from database.init_db import get_session
+from jobs import background
 from models.schema import HoldingRule, Instrument
 from services import holdings
 
@@ -49,4 +50,5 @@ def save_rule(instrument_id: int, payload: RuleIn, db: Session = Depends(get_ses
     for field, value in payload.model_dump().items():
         setattr(rule, field, value)
     db.commit()
+    background.recompute_signals(scope.user.id)  # the stored signal follows the new levels (ADR 0025)
     return _detail(db, instrument_id, scope)
