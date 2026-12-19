@@ -31,7 +31,7 @@ application has never been deployed, so no data needs migrating.
   concentration including the combined Sopra Steria exposure, upcoming events).
   Each rule returns a reason with a signed effect; score ≥ 2 is a buy zone,
   ≤ −2 a sell zone. Locked FCPE units are never shown in a sell zone.
-- **AI:** OpenAI or Ollama (ADR 0013) only writes French explanations, a weekly
+- **AI:** OpenAI, Mistral or Ollama (ADR 0013) only writes French explanations, a weekly
   digest and a news relevance filter. Any number in generated text that is not
   in its input causes the text to be discarded.
 - **MCP:** the app no longer consumes MCP servers. It exposes a read-only stdio

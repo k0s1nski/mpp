@@ -30,6 +30,9 @@ or the Compose workflow.
 - Containers run as a non-root user with a read-only root filesystem. Kubernetes mounts
   the secrets readable by that user, so the chart bypasses the Compose entrypoint that
   needs root to copy secrets.
+- Chart workloads disable automatic service-account token mounts because they do not call
+  the Kubernetes API. This avoids unnecessary credentials and projected-token mount
+  failures with read-only root filesystems.
 - The frontend nginx configuration comes from a ConfigMap so the upstream is the
   release's backend Service.
 - TLS is off by default; `ingress.tls.enabled` adds the `cert-manager.io/cluster-issuer`

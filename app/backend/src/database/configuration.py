@@ -11,7 +11,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 from config import DATABASE_URL, SETTINGS_ENCRYPTION_KEY
 
-SECRET_SETTING_KEYS = {"OPENAI_API_KEY"}
+SECRET_SETTING_KEYS = {"OPENAI_API_KEY", "MISTRAL_API_KEY"}
 
 
 def _fernet():

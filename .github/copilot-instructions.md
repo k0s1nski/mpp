@@ -26,7 +26,7 @@ This repository currently includes:
 - FastAPI application entry points and WebSocket support
 - SQLAlchemy models and SQLite-backed persistence
 - stock-market price and news ingestion flows
-- LangChain / OpenAI / Ollama integration
+- LangChain / OpenAI / Mistral / Ollama integration
 - a React/Vite frontend under `app/frontend/`, served through the local Nginx Compose service
 - pytest-based automated tests
 - GitHub Copilot instructions, specialist agents, and workflow customizations under `.github/`

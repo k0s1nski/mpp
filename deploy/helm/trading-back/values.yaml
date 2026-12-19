@@ -13,7 +13,7 @@ image:
   backend:
     repository: ghcr.io/k0s1nski/mpp/backend
     # Defaults to the chart appVersion when empty.
-    tag: ""
+    tag: "sha-bbb88dd"
     pullPolicy: Always
   frontend:
     repository: ghcr.io/k0s1nski/mpp/frontend
@@ -24,9 +24,10 @@ image:
 # Application configuration (non-secret)
 # ---------------------------------------------------------------------------
 config:
-  # openai or ollama
+  # openai, mistral or ollama
   llmProvider: openai
   openaiModel: gpt-4o-mini
+  mistralModel: mistral-small-latest
   # Leave empty to use the bundled Ollama service when ollama.enabled=true.
   ollamaBaseUrl: ""
   ollamaModel: llama3.2
@@ -45,8 +46,8 @@ config:
 # ---------------------------------------------------------------------------
 secrets:
   # Use an existing Secret instead of the chart-managed one. It must hold the
-  # keys postgres-password, settings-encryption-key and openai-api-key (the
-  # last one may be empty).
+  # keys postgres-password, settings-encryption-key, openai-api-key and
+  # mistral-api-key (provider keys may be empty).
   existingSecret: ""
   # Left empty, the chart generates a random password and a Fernet key on the
   # first install and reuses them on upgrades. The chart-managed Secret is kept
@@ -54,6 +55,7 @@ secrets:
   postgresPassword: ""
   settingsEncryptionKey: ""
   openaiApiKey: ""
+  mistralApiKey: ""
 
 # ---------------------------------------------------------------------------
 # Backend (FastAPI). Alembic migrations run automatically at startup.
@@ -186,10 +188,10 @@ ollama:
 # websocket) to the backend.
 # ---------------------------------------------------------------------------
 ingress:
-  enabled: false
+  enabled: true
   className: ""
   annotations: {}
-  host: mpp.example.com
+  host: mpp.anton.lan
   # TLS through cert-manager. Requires cert-manager and a ClusterIssuer.
   tls:
     enabled: false

@@ -56,13 +56,15 @@ WEBSOCKET_HOST = os.getenv("WEBSOCKET_HOST", "127.0.0.1")
 WEBSOCKET_PORT = int(os.getenv("WEBSOCKET_PORT", 8000))
 OPENAI_API_KEY = _read_secret("OPENAI_API_KEY", "OPENAI_API_KEY_FILE")
 OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+MISTRAL_API_KEY = _read_secret("MISTRAL_API_KEY", "MISTRAL_API_KEY_FILE")
+MISTRAL_MODEL = os.getenv("MISTRAL_MODEL", "mistral-small-latest")
 USE_OLLAMA = os.getenv("USE_OLLAMA", "false").lower() == "true"
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3.2")
 configured_llm_provider = os.getenv("LLM_PROVIDER", "ollama" if USE_OLLAMA else "openai").lower()
 LLM_PROVIDER = (
     configured_llm_provider
-    if configured_llm_provider in {"openai", "ollama"}
+    if configured_llm_provider in {"openai", "ollama", "mistral"}
     else ("ollama" if USE_OLLAMA else "openai")
 )
 TRUSTED_SETTINGS_ORIGINS = tuple(

@@ -53,6 +53,7 @@ spec:
       labels:
         {{- include "trading-back.componentSelectorLabels" $ctx | nindent 8 }}
     spec:
+      automountServiceAccountToken: false
       containers:
         - name: ollama
           image: "{{ .Values.ollama.image.repository }}:{{ .Values.ollama.image.tag }}"

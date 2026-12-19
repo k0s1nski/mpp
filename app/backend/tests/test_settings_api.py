@@ -48,32 +48,32 @@ def _stored_value(engine, key):
         ).scalar_one()
 
 
-def test_secret_values_are_encrypted_and_never_returned(settings_client, monkeypatch):
+@pytest.mark.parametrize("secret_key", ("OPENAI_API_KEY", "MISTRAL_API_KEY"))
+def test_secret_values_are_encrypted_and_never_returned(settings_client, monkeypatch, secret_key):
     client, test_engine = settings_client
-    monkeypatch.setattr(settings_api, "OPENAI_API_KEY", None)
-    monkeypatch.setitem(settings_api.DEFINITIONS_BY_KEY["OPENAI_API_KEY"], "default", None)
+    monkeypatch.setitem(settings_api.DEFINITIONS_BY_KEY[secret_key], "default", None)
     fake_credential = "not-a-real-provider-credential"
 
-    saved = client.put("/api/settings", json={"values": {"OPENAI_API_KEY": fake_credential}})
+    saved = client.put("/api/settings", json={"values": {secret_key: fake_credential}})
     assert saved.status_code == 200
-    result = _setting(saved.json(), "OPENAI_API_KEY")
+    result = _setting(saved.json(), secret_key)
     assert result["configured"] is True
     assert "value" not in result
     assert "masked_value" not in result
     assert fake_credential not in json.dumps(saved.json())
 
-    row = _stored_value(test_engine, "OPENAI_API_KEY")
+    row = _stored_value(test_engine, secret_key)
     assert fake_credential not in row
     encrypted_value = row
 
-    preserved = client.put("/api/settings", json={"values": {"OPENAI_API_KEY": ""}})
+    preserved = client.put("/api/settings", json={"values": {secret_key: ""}})
     assert preserved.status_code == 200
-    assert _setting(preserved.json(), "OPENAI_API_KEY")["configured"] is True
-    assert _stored_value(test_engine, "OPENAI_API_KEY") == encrypted_value
+    assert _setting(preserved.json(), secret_key)["configured"] is True
+    assert _stored_value(test_engine, secret_key) == encrypted_value
 
-    cleared = client.put("/api/settings", json={"values": {}, "clear_secrets": ["OPENAI_API_KEY"]})
+    cleared = client.put("/api/settings", json={"values": {}, "clear_secrets": [secret_key]})
     assert cleared.status_code == 200
-    assert _setting(cleared.json(), "OPENAI_API_KEY")["configured"] is False
+    assert _setting(cleared.json(), secret_key)["configured"] is False
 
 
 def test_nonsecret_settings_apply_live_and_candidate_checks_do_not_save(settings_client, monkeypatch):
@@ -90,6 +90,18 @@ def test_nonsecret_settings_apply_live_and_candidate_checks_do_not_save(settings
         assert connection.exec_driver_sql(
             "SELECT COUNT(*) FROM application_settings"
         ).scalar_one() == 1
+
+
+def test_mistral_provider_and_model_can_be_selected(settings_client):
+    client, _ = settings_client
+    response = client.put(
+        "/api/settings",
+        json={"values": {"LLM_PROVIDER": "mistral", "MISTRAL_MODEL": "mistral-test"}},
+    )
+
+    assert response.status_code == 200
+    assert _setting(response.json(), "LLM_PROVIDER")["value"] == "mistral"
+    assert _setting(response.json(), "MISTRAL_MODEL")["value"] == "mistral-test"
 
 
 def test_settings_mutations_reject_cross_origin_and_validate_custom_urls(settings_client):
@@ -141,7 +153,7 @@ def test_secret_api_fields_expose_only_configured_state(settings_client):
     client, _ = settings_client
     response = client.get("/api/settings")
     assert response.status_code == 200
-    for key in ("OPENAI_API_KEY",):
+    for key in ("OPENAI_API_KEY", "MISTRAL_API_KEY"):
         setting = _setting(response.json(), key)
         assert "value" not in setting
         assert "masked_value" not in setting
@@ -194,8 +206,10 @@ def test_startup_persists_compose_environment_settings(settings_client, monkeypa
 
 def test_settings_expose_only_llm_and_application_keys(settings_client):
     client, _ = settings_client
-    keys = {setting["key"] for setting in client.get("/api/settings").json()["settings"]}
-    assert {"LLM_PROVIDER", "OPENAI_MODEL", "OLLAMA_MODEL", "OPENAI_API_KEY"} <= keys
+    payload = client.get("/api/settings").json()
+    keys = {setting["key"] for setting in payload["settings"]}
+    assert {"LLM_PROVIDER", "OPENAI_MODEL", "OLLAMA_MODEL", "OPENAI_API_KEY", "MISTRAL_MODEL", "MISTRAL_API_KEY"} <= keys
+    assert _setting(payload, "LLM_PROVIDER")["options"] == ["openai", "mistral", "ollama"]
     removed = {"DATABASE_URL", "WEBSOCKET_HOST", "WEBSOCKET_PORT", "CONFIG_DATABASE_URL", "MCP_SERVER_REGISTRY"}
     assert not keys & removed
 
@@ -215,6 +229,8 @@ def test_settings_describe_defaults_units_and_visibility_without_leaking_secrets
     assert drawdown["unit"] == "percent"
     assert (drawdown["minimum"], drawdown["maximum"]) == (0.05, 0.8)
     assert _setting(payload, "OLLAMA_MODEL")["shown_when"] == {"LLM_PROVIDER": "ollama"}
+    assert _setting(payload, "MISTRAL_MODEL")["shown_when"] == {"LLM_PROVIDER": "mistral"}
+    assert _setting(payload, "MISTRAL_API_KEY")["shown_when"] == {"LLM_PROVIDER": "mistral"}
 
     secret = _setting(payload, "OPENAI_API_KEY")
     assert "default" not in secret and "value" not in secret

@@ -54,6 +54,7 @@ def test_compose_provider_environment_is_allowlisted():
 
     required_provider_settings = (
         "OPENAI_MODEL",
+        "MISTRAL_MODEL",
         "LLM_PROVIDER",
         "USE_OLLAMA",
         "OLLAMA_BASE_URL",
@@ -64,6 +65,7 @@ def test_compose_provider_environment_is_allowlisted():
         for setting in required_provider_settings:
             assert f"{setting}:" in service
         assert "OPENAI_API_KEY_FILE:" in service
+        assert "MISTRAL_API_KEY_FILE:" in service
         assert "SETTINGS_ENCRYPTION_KEY_FILE:" in service
         assert "ALPHA_VANTAGE_API_KEY_FILE:" not in service
         assert "MARKETAUX_API_TOKEN_FILE:" not in service

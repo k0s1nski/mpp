@@ -29,7 +29,7 @@ Design spec: `docs/superpowers/specs/2026-11-29-portfolio-decision-support-desig
 | `GET /api/news?instrument_id=&days=` | Relevant articles; a fund reads its tracked share's news. |
 | `POST /api/collection/run`, `GET /api/collection/run/{task_id}`, `GET /api/collection/runs` | Start the job in the background, poll it, list recent stage runs. |
 | `POST /api/collection/explanations` | Force the AI texts now (signals then explanations, no new prices), even when their inputs have not changed: one holding with `instrument_id`, else every holding and the weekly digest. Polled like a run; a text that fails the checks keeps the previous one. |
-| `GET/PUT /api/settings`, `POST /api/settings/test` | Signal thresholds, tax rates and LLM provider; secrets encrypted and never returned. Each non-secret setting carries its `default`, `minimum`/`maximum`, `unit` (`percent`: a fraction edited as a percentage; `days`) and `shown_when` (shown only while another setting has a value); the encryption key is a read-only `status` entry. |
+| `GET/PUT /api/settings`, `POST /api/settings/test` | Signal thresholds, tax rates and OpenAI, Mistral or Ollama LLM provider; API keys encrypted and never returned. Each non-secret setting carries its `default`, `minimum`/`maximum`, `unit` (`percent`: a fraction edited as a percentage; `days`) and `shown_when` (shown only while another setting has a value); the encryption key is a read-only `status` entry. |
 
 Mutating routes require an `Origin` listed in `TRUSTED_SETTINGS_ORIGINS`. This is
 defense in depth, not authentication: the app stays private/trusted-network only.
@@ -59,6 +59,7 @@ Each stage writes a `job_run` row; a failing stage or symbol never stops the nex
 | `services/indicators.py`, `services/signals.py` | Pure indicators; rule engine (`evaluate`) and database side (`evaluate_holdings`, `compute_signals`). |
 | `services/holdings.py` | Holding detail and the signal list (used by the API and the MCP server). |
 | `services/news.py`, `services/explanations.py` | News collection; AI texts with the number guard. |
+| `utils/llm.py` | OpenAI, Mistral and Ollama chat-model selection for news and explanations. |
 | `services/serialize.py` | Decimal-as-string JSON views. |
 | `database/configuration.py` | Settings table in the application database, Fernet-encrypted secrets. |
 
@@ -71,4 +72,4 @@ every `/api` call and fail on any unmocked request.
 
 ## Kubernetes
 
-`deploy/helm/trading-back/` deploys PostgreSQL, the API, the dashboard, the collector CronJob, optional Ollama and an optional ingress with cert-manager TLS (ADR 0018). `deploy/kubernetes/daily-collection-cronjob.yaml` remains a standalone collector example.
+`deploy/helm/trading-back/` deploys PostgreSQL, the API, the dashboard, the collector CronJob, optional Ollama and an optional ingress with cert-manager TLS (ADR 0018). Chart workloads do not mount service-account tokens because they do not call the Kubernetes API. `deploy/kubernetes/daily-collection-cronjob.yaml` remains a standalone collector example.

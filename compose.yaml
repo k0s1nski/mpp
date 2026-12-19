@@ -33,6 +33,8 @@ services:
       LOG_DIR: /tmp/trading-back-logs
       OPENAI_API_KEY_FILE: /run/secrets/openai_api_key
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      MISTRAL_API_KEY_FILE: /run/secrets/mistral_api_key
+      MISTRAL_MODEL: ${MISTRAL_MODEL:-mistral-small-latest}
       LLM_PROVIDER: ${LLM_PROVIDER:-openai}
       USE_OLLAMA: ${USE_OLLAMA:-false}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://localhost:11434}
@@ -41,6 +43,7 @@ services:
       - postgres_password
       - settings_encryption_key
       - openai_api_key
+      - mistral_api_key
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -78,6 +81,8 @@ services:
       SETTINGS_ENCRYPTION_KEY_FILE: /run/secrets/settings_encryption_key
       OPENAI_API_KEY_FILE: /run/secrets/openai_api_key
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      MISTRAL_API_KEY_FILE: /run/secrets/mistral_api_key
+      MISTRAL_MODEL: ${MISTRAL_MODEL:-mistral-small-latest}
       LLM_PROVIDER: ${LLM_PROVIDER:-openai}
       USE_OLLAMA: ${USE_OLLAMA:-false}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://localhost:11434}
@@ -86,6 +91,7 @@ services:
       - postgres_password
       - settings_encryption_key
       - openai_api_key
+      - mistral_api_key
     depends_on:
       db:
         condition: service_healthy
@@ -100,3 +106,5 @@ secrets:
     file: ${SETTINGS_ENCRYPTION_KEY_FILE:-./secrets/settings_encryption_key}
   openai_api_key:
     file: ${OPENAI_API_KEY_FILE:-./secrets/openai_api_key}
+  mistral_api_key:
+    file: ${MISTRAL_API_KEY_FILE:-./secrets/mistral_api_key}

@@ -26,6 +26,7 @@ spec:
             {{- include "trading-back.componentSelectorLabels" $ctx | nindent 12 }}
         spec:
           restartPolicy: Never
+          automountServiceAccountToken: false
           {{- with .Values.imagePullSecrets }}
           imagePullSecrets:
             {{- toYaml . | nindent 12 }}

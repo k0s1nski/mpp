@@ -34,7 +34,7 @@ const GROUP_NOTES: Record<string, string> = {
   Fiscalité: "Les taux utilisés pour calculer le montant net si vous vendez.",
   [AI_GROUP]: "Le modèle qui rédige les textes marqués « Texte généré par IA ».",
 };
-const OPTION_LABELS: Record<string, string> = { openai: "OpenAI", ollama: "Ollama (local)", true: "Activé", false: "Désactivé" };
+const OPTION_LABELS: Record<string, string> = { openai: "OpenAI", mistral: "Mistral", ollama: "Ollama (local)", true: "Activé", false: "Désactivé" };
 
 const plainNumber = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 4, useGrouping: false });
 const shortNumber = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });

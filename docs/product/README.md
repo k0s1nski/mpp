@@ -71,8 +71,7 @@ Do not expose it beyond that boundary without authentication and rate limits.
 
 If price collection or news synchronization fails, the later summary step is
 skipped. Market data and stock/industry news use explicitly assigned remote
-MCP tools; general news is a separate stateless search API. Summary generation supports Ollama
-and OpenAI. Summaries persist, but the React app has no summary
+MCP tools; general news is a separate stateless search API. Summary generation supports Ollama, OpenAI and Mistral. Summaries persist, but the React app has no summary
 view or read route.
 
 Settings also exposes a manually invoked, one-time MCP role auto-configuration

@@ -105,9 +105,11 @@ def test_secret_files_build_encoded_database_url_and_load_settings_secrets(tmp_p
     database_password_file = tmp_path / "postgres_password"
     encryption_key_file = tmp_path / "settings_encryption_key"
     openai_key_file = tmp_path / "openai_api_key"
+    mistral_key_file = tmp_path / "mistral_api_key"
     database_password_file.write_text("p@ss:/word?%\n", encoding="utf-8")
     encryption_key_file.write_text("encryption-key\n", encoding="utf-8")
     openai_key_file.write_text("provider-key\n", encoding="utf-8")
+    mistral_key_file.write_text("mistral-provider-key\n", encoding="utf-8")
     environment = {
         "PATH": os.environ.get("PATH", ""),
         "PYTHONPATH": str(ROOT / "app" / "backend" / "src"),
@@ -120,15 +122,17 @@ def test_secret_files_build_encoded_database_url_and_load_settings_secrets(tmp_p
         "DATABASE_PASSWORD_FILE": str(database_password_file),
         "SETTINGS_ENCRYPTION_KEY_FILE": str(encryption_key_file),
         "OPENAI_API_KEY_FILE": str(openai_key_file),
+        "MISTRAL_API_KEY_FILE": str(mistral_key_file),
     }
 
     result = subprocess.run(
         [
             sys.executable,
             "-c",
-            "import json; from config import DATABASE_URL, SETTINGS_ENCRYPTION_KEY, OPENAI_API_KEY; "
+            "import json; from config import DATABASE_URL, SETTINGS_ENCRYPTION_KEY, OPENAI_API_KEY, MISTRAL_API_KEY; "
             "print(json.dumps({'database_url': DATABASE_URL, "
-            "'encryption_key': SETTINGS_ENCRYPTION_KEY, 'openai_key': OPENAI_API_KEY}))",
+            "'encryption_key': SETTINGS_ENCRYPTION_KEY, 'openai_key': OPENAI_API_KEY, "
+            "'mistral_key': MISTRAL_API_KEY}))",
         ],
         cwd=tmp_path,
         env=environment,
@@ -145,6 +149,7 @@ def test_secret_files_build_encoded_database_url_and_load_settings_secrets(tmp_p
     assert database_url.database == "trading"
     assert values["encryption_key"] == "encryption-key"
     assert values["openai_key"] == "provider-key"
+    assert values["mistral_key"] == "mistral-provider-key"
 
 
 def test_relative_secret_file_resolves_against_repository_root(tmp_path, monkeypatch):

@@ -117,18 +117,20 @@ helm upgrade --install mpp deploy/helm/trading-back -n mpp -f my-values.yaml
 | `image.backend.repository` / `.tag` | `ghcr.io/k0s1nski/mpp/backend` / chart `appVersion` (`latest`) | Backend image (also used by the collector) |
 | `image.frontend.repository` / `.tag` | `ghcr.io/k0s1nski/mpp/frontend` / `latest` | Frontend image |
 | `image.*.pullPolicy` | `Always` | Use `IfNotPresent` when you pin a tag |
-| `config.llmProvider` | `openai` | `openai` or `ollama` |
+| `config.llmProvider` | `openai` | `openai`, `mistral` or `ollama` |
 | `config.openaiModel` | `gpt-4o-mini` | OpenAI model |
+| `config.mistralModel` | `mistral-small-latest` | Mistral model |
 | `config.ollamaBaseUrl` | `""` | Empty uses the bundled Ollama when `ollama.enabled` |
 | `config.ollamaModel` | `llama3.2` | Ollama model |
 | `config.summaryPriceHistoryDays` | `14` | Summary context (7-30) |
 | `config.summaryNewsArticlesPerScope` | `5` | Summary context (5-10) |
 | `config.extraTrustedOrigins` | `[]` | Extra origins allowed to save settings |
 | `config.extraEnv` | `[]` | Extra env vars for backend and collector |
-| `secrets.existingSecret` | `""` | Use your own Secret (keys `postgres-password`, `settings-encryption-key`, `openai-api-key`) |
+| `secrets.existingSecret` | `""` | Use your own Secret (keys `postgres-password`, `settings-encryption-key`, `openai-api-key`, `mistral-api-key`) |
 | `secrets.postgresPassword` | generated | Only used on first install of the bundled database |
 | `secrets.settingsEncryptionKey` | generated | Fernet key that encrypts saved credentials |
 | `secrets.openaiApiKey` | `""` | OpenAI API key |
+| `secrets.mistralApiKey` | `""` | Mistral API key |
 | `backend.replicaCount` | `1` | Keep at 1: task state is in memory |
 | `backend.resources`, `frontend.resources`, `collector.resources` | see `values.yaml` | Requests/limits |
 | `collector.enabled` | `true` | Deploy the CronJob |
@@ -150,6 +152,10 @@ helm upgrade --install mpp deploy/helm/trading-back -n mpp -f my-values.yaml
 | `podSecurityContext`, `containerSecurityContext` | non-root 10001, read-only root fs | App container security |
 
 Each component also accepts `nodeSelector`, `tolerations` and `affinity`.
+
+When upgrading with `secrets.existingSecret`, add the `mistral-api-key` key to
+that Secret before upgrading the chart; it may contain an empty value when
+Mistral is not used.
 
 ## 4. Operations
 
@@ -175,6 +181,10 @@ on your own machine, so it is not a cluster service. Run it locally against the 
 database through `kubectl port-forward svc/mpp-trading-back-postgresql 5432` if needed.
 
 ## Security notes
+
+Chart workloads disable automatic service-account token mounts because none of them needs
+to call the Kubernetes API. This also avoids a projected-token mount path requiring writes
+to containers that use a read-only root filesystem.
 
 The app has no login and is meant for a private network. An ingress on a public host
 exposes the dashboard to anyone who can reach it: keep the host internal, or add

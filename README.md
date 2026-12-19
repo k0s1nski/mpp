@@ -5,7 +5,7 @@ A private portfolio app for Euronext Paris shares (a Trade Republic compte-titre
 - **Fast:** pages read only the local database. One daily job (after the Paris close) collects free Yahoo Finance data and Google News RSS.
 - **Accounting:** buys, sells, dividends, fees and deposits per account; weighted-average cost (PMP) with fees; gain after the 31.4 % flat tax (CTO) or 18.6 % social charges (PEE), the 2026 rates, editable in Réglages; XIRR, time-weighted return and the CAC 40 over the same period.
 - **Signals:** fixed rules over a months-to-years horizon (trend vs 200/50-day averages, drop from the 52-week high, stretch above the average, valuation vs its own history, your buy/sell/stop levels, concentration including combined Sopra Steria exposure, upcoming earnings and dividend dates). Every signal lists its reasons.
-- **AI only where it helps:** OpenAI or Ollama writes a short French explanation per holding, a weekly digest and filters news relevance. Any number it writes that is not in its input causes the text to be thrown away.
+- **AI only where it helps:** OpenAI, Mistral or Ollama writes a short French explanation per holding, a weekly digest and filters news relevance. Any number it writes that is not in its input causes the text to be thrown away.
 - **MCP the other way round:** a read-only MCP server lets Claude Desktop query your portfolio.
 
 Design: [ADR 0017](docs/adr/0017-direct-yahoo-data-and-deterministic-signals.md) and `docs/architecture/overview.md`.
@@ -32,7 +32,7 @@ trading-back
 
 ## Settings and secrets
 
-The **Réglages** page edits the signal thresholds, the tax rates and the LLM provider (OpenAI or Ollama, ADR 0013), in that order. Percentages are typed as percentages (`31,4`), each field shows its default and allowed range with a **Rétablir** link, and invalid values are flagged in the field before anything is sent. Only the selected provider's fields are shown. Changes collect in a save bar at the bottom (**Annuler** / **Enregistrer**), only changed values are sent, and leaving the page with unsaved changes asks first. **Tester la connexion** sends a short request to the saved model, saving pending AI changes first. Settings are stored in the application database; the OpenAI key is encrypted with Fernet using `SETTINGS_ENCRYPTION_KEY`, which is supplied outside the database (environment or file) and shown read-only under **Sécurité**. Secret values are never returned by the API: a saved key shows as *Clé enregistrée*, with **Remplacer** and **Supprimer** (applied on save).
+The **Réglages** page edits the signal thresholds, the tax rates and the LLM provider (OpenAI, Mistral or Ollama, ADR 0013), in that order. Percentages are typed as percentages (`31,4`), each field shows its default and allowed range with a **Rétablir** link, and invalid values are flagged in the field before anything is sent. Only the selected provider's fields are shown. Changes collect in a save bar at the bottom (**Annuler** / **Enregistrer**), only changed values are sent, and leaving the page with unsaved changes asks first. **Tester la connexion** sends a short request to the saved model, saving pending AI changes first. Settings are stored in the application database; provider API keys are encrypted with Fernet using `SETTINGS_ENCRYPTION_KEY`, which is supplied outside the database (environment or file) and shown read-only under **Sécurité**. Secret values are never returned by the API: a saved key shows as *Clé enregistrée*, with **Remplacer** and **Supprimer** (applied on save).
 
 Compose mounts secret files under `/run/secrets`. Before starting Compose, create them:
 
@@ -41,7 +41,7 @@ mkdir -p secrets
 chmod 700 secrets
 openssl rand -hex 32 > secrets/postgres_password
 python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())" > secrets/settings_encryption_key
-touch secrets/openai_api_key
+touch secrets/openai_api_key secrets/mistral_api_key
 chmod 600 secrets/*
 ```
 
