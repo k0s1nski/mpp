@@ -23,7 +23,7 @@ EXPECTED_TABLES = {
     "job_run",
 }
 AUTH_TABLES = {"app_user", "invitation", "web_session", "device", "refresh_token", "auth_event", "account_access"}
-HEAD = "20261219_0005"
+HEAD = "20261219_0006"
 
 
 @pytest.fixture
@@ -190,3 +190,26 @@ def test_new_account_kinds_and_institution(engine):
         session.add(Account(name="bad", kind="crypto", broker="x"))
         with pytest.raises(IntegrityError):
             session.commit()
+
+
+def test_group_upgrade_seeds_and_maps_existing_accounts(tmp_path):
+    from alembic import command
+    from sqlalchemy import text
+
+    from database.init_db import _alembic_config
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'groups.db'}")
+    with engine.begin() as connection:
+        command.upgrade(_alembic_config(connection), "20261219_0005")
+        connection.execute(text("INSERT INTO account (id, name, kind, broker) VALUES (1, 'CTO', 'cto', 'TR')"))
+        connection.execute(text(
+            "INSERT INTO account (id, name, kind, broker, plan) VALUES (2, 'Retraite', 'employee_savings', 'Amundi', 'pereco')"))
+    with engine.begin() as connection:
+        command.upgrade(_alembic_config(connection), "head")
+        rows = dict(connection.execute(text(
+            "SELECT a.name, g.name FROM account a JOIN asset_group g ON g.id = a.asset_group_id")).all())
+    assert rows == {"CTO": "Bourse", "Retraite": "Retraite"}
+    with engine.begin() as connection:
+        command.downgrade(_alembic_config(connection), "20261219_0005")
+        assert "asset_group" not in inspect(connection).get_table_names()
+    engine.dispose()

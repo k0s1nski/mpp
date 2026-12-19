@@ -1,7 +1,7 @@
 /** Decimal values arrive as strings from the API (exact money); null when unknown. */
 export type Dec = string | null;
 
-export type AccountKind = "cto" | "pea" | "employee_savings" | "current" | "savings";
+export type AccountKind = "cto" | "pea" | "employee_savings" | "current" | "savings" | "pocket";
 export type EmployeeSavingsPlan = "pee" | "peg" | "pereco";
 export type Account = {
   id: number;
@@ -12,6 +12,26 @@ export type Account = {
   currency?: string;
   /** Only the masked IBAN is ever sent to the page. */
   iban_masked?: string | null;
+  asset_group_id?: number | null;
+  /** Pockets: the account they are carved out of. */
+  parent_account_id?: number | null;
+  balance_source?: "computed" | "reported" | "manual";
+  manual_balance?: Dec | null;
+};
+
+/** Accounts that hold securities ledgers (transactions, positions). */
+export const SECURITIES_ACCOUNT_KINDS: AccountKind[] = ["cto", "pea", "employee_savings"];
+
+export type GroupRole = "cash" | "savings" | "investment" | "retirement" | "other";
+export type AssetGroup = { id: number; name: string; role: GroupRole; in_net_worth: boolean; position: number; color: string | null };
+export type GroupTotal = { id: number; name: string; role: GroupRole; in_net_worth: boolean; amount: Dec; accounts: number[]; incomplete: boolean };
+
+export const groupRoleLabels: Record<GroupRole, string> = {
+  cash: "Liquidités",
+  savings: "Épargne",
+  investment: "Placements",
+  retirement: "Retraite",
+  other: "Autre",
 };
 
 export type Instrument = {
@@ -77,6 +97,9 @@ export type Portfolio = {
   accounts: AccountSummary[];
   exposure: { group: string; name: string; weight_pct: Dec }[];
   totals: Totals;
+  groups?: GroupTotal[];
+  net_worth?: Dec;
+  net_worth_incomplete?: boolean;
 };
 
 export type Performance = {
@@ -213,6 +236,7 @@ export const accountKindLabels: Record<AccountKind, string> = {
   employee_savings: "Épargne salariale",
   current: "Compte courant",
   savings: "Livret d'épargne",
+  pocket: "Poche",
 };
 
 export type SignalStatus = "buy_zone" | "sell_zone" | "neutral";

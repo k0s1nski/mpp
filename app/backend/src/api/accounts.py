@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import Literal
+from decimal import Decimal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field, model_validator
@@ -12,27 +13,40 @@ from auth.dependency import AccountScope, account_scope, client_ip, raise_auth, 
 from auth.service import AuthError, record_event
 from database.init_db import get_session
 from models.auth import AccountAccess, AppUser
-from models.schema import Account
+from models.schema import Account, AssetGroup
+from services.groups import SECURITIES_KINDS, default_group_id
+from services.serialize import money
 
 router = APIRouter(prefix="/api/accounts", tags=["accounts"])
 
 
+Balance = Annotated[Decimal, Field(max_digits=16, decimal_places=2)]
+
+
 class AccountIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
-    kind: Literal["cto", "pea", "employee_savings", "current", "savings"]
+    kind: Literal["cto", "pea", "employee_savings", "current", "savings", "pocket"]
     broker: str = Field(min_length=1, max_length=80)
     # Employee savings only: PEE, PEG or PERECO.
     plan: Literal["pee", "peg", "pereco"] | None = None
+    asset_group_id: int | None = None
+    # Pockets only: the account the pocket is carved out of.
+    parent_account_id: int | None = None
+    manual_balance: Balance | None = None
 
     @model_validator(mode="after")
-    def _plan_only_for_employee_savings(self) -> "AccountIn":
+    def _consistent(self) -> "AccountIn":
         if self.plan is not None and self.kind != "employee_savings":
             raise ValueError("Un plan ne s'applique qu'à l'épargne salariale.")
+        if (self.kind == "pocket") != (self.parent_account_id is not None):
+            raise ValueError("Une poche, et seulement une poche, a un compte parent.")
         return self
 
 
-class AccountRename(BaseModel):
-    name: str = Field(min_length=1, max_length=80)
+class AccountPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    asset_group_id: int | None = None
+    manual_balance: Balance | None = None
 
 
 class AccessIn(BaseModel):
@@ -46,7 +60,15 @@ def serialize_account(account: Account) -> dict:
             "owner_user_id": account.owner_user_id, "institution_id": account.institution_id,
             "plan": account.plan, "currency": account.currency or "EUR", "iban_masked": account.iban_masked,
             "opened_on": account.opened_on.isoformat() if account.opened_on else None,
-            "closed_on": account.closed_on.isoformat() if account.closed_on else None}
+            "closed_on": account.closed_on.isoformat() if account.closed_on else None,
+            "asset_group_id": account.asset_group_id, "parent_account_id": account.parent_account_id,
+            "balance_source": account.balance_source,
+            "manual_balance": money(account.manual_balance) if account.manual_balance is not None else None}
+
+
+def _check_group(db: Session, group_id: int) -> None:
+    if db.get(AssetGroup, group_id) is None:
+        raise HTTPException(status_code=422, detail="Regroupement inconnu.")
 
 
 def _name_taken(db: Session, name: str, exclude_id: int | None = None) -> bool:
@@ -75,22 +97,45 @@ def create_account(payload: AccountIn, db: Session = Depends(get_session),
     name = payload.name.strip()
     if _name_taken(db, name):
         raise HTTPException(status_code=409, detail="Un compte porte déjà ce nom.")
+    parent = None
+    if payload.parent_account_id is not None:
+        parent = _account(db, payload.parent_account_id, scope)
+        scope.check_write(parent.id)
+        if parent.kind == "pocket":
+            raise HTTPException(status_code=422, detail="Une poche ne peut pas contenir une autre poche.")
+    group_id = payload.asset_group_id
+    if group_id is not None:
+        _check_group(db, group_id)
+    else:
+        group_id = default_group_id(db, payload.kind, payload.plan, parent)
+    manual = payload.kind not in SECURITIES_KINDS and (payload.kind == "pocket" or payload.manual_balance is not None)
     account = Account(name=name, kind=payload.kind, broker=payload.broker.strip(), plan=payload.plan,
-                      owner_user_id=scope.user.id)
+                      owner_user_id=scope.user.id, asset_group_id=group_id, parent_account_id=payload.parent_account_id,
+                      balance_source="manual" if manual else "computed", manual_balance=payload.manual_balance)
     db.add(account)
     db.commit()
     return serialize_account(account)
 
 
 @router.patch("/{account_id}", dependencies=[Depends(require_same_origin)])
-def rename_account(account_id: int, payload: AccountRename, db: Session = Depends(get_session),
+def update_account(account_id: int, payload: AccountPatch, db: Session = Depends(get_session),
                    scope: AccountScope = Depends(account_scope)) -> dict:
     account = _account(db, account_id, scope)
     scope.check_write(account_id)
-    name = payload.name.strip()
-    if _name_taken(db, name, exclude_id=account_id):
-        raise HTTPException(status_code=409, detail="Un compte porte déjà ce nom.")
-    account.name = name
+    changes = payload.model_dump(exclude_unset=True)
+    if changes.get("name") is not None:
+        name = changes["name"].strip()
+        if _name_taken(db, name, exclude_id=account_id):
+            raise HTTPException(status_code=409, detail="Un compte porte déjà ce nom.")
+        account.name = name
+    if changes.get("asset_group_id") is not None:
+        _check_group(db, changes["asset_group_id"])
+        account.asset_group_id = changes["asset_group_id"]
+    if "manual_balance" in changes:
+        if account.kind in SECURITIES_KINDS:
+            raise HTTPException(status_code=422, detail="Le solde d'un compte-titres se calcule à partir des opérations.")
+        account.manual_balance = changes["manual_balance"]
+        account.balance_source = "manual" if changes["manual_balance"] is not None or account.kind == "pocket" else "computed"
     db.commit()
     return serialize_account(account)
 

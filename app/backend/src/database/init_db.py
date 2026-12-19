@@ -76,6 +76,10 @@ def run_migrations(target_engine: Engine) -> None:
         alembic_config = _alembic_config(connection)
         if _current_revision(connection) is None:
             Base.metadata.create_all(connection)
+            # Seed rows that revisions insert, which create_all alone would leave out.
+            from services.groups import seed_groups
+
+            seed_groups(connection)
             command.stamp(alembic_config, "head")
         else:
             command.upgrade(alembic_config, "head")

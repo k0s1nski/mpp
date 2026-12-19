@@ -33,7 +33,9 @@ def _in(column: str, values: tuple[str, ...]) -> str:
 
 
 INSTRUMENT_KINDS = ("share", "fund", "index")
-ACCOUNT_KINDS = ("cto", "pea", "employee_savings", "current", "savings")
+ACCOUNT_KINDS = ("cto", "pea", "employee_savings", "current", "savings", "pocket")
+GROUP_ROLES = ("cash", "savings", "investment", "retirement", "other")
+BALANCE_SOURCES = ("computed", "reported", "manual")
 EMPLOYEE_SAVINGS_PLANS = ("pee", "peg", "pereco")
 TRANSACTION_KINDS = ("buy", "sell", "dividend", "fee", "deposit", "withdrawal", "transfer_in", "transfer_out")
 # Employee savings contributions (Amundi operations).
@@ -78,11 +80,28 @@ class Institution(Base):
     aspsp_name = Column(String, nullable=True)
 
 
+class AssetGroup(Base):
+    """An owner-defined grouping of accounts (what counts as cash, savings, ...)."""
+
+    __tablename__ = "asset_group"
+    __table_args__ = (CheckConstraint(_in("role", GROUP_ROLES), name="ck_asset_group_role"),)
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(60), nullable=False, unique=True)
+    role = Column(String(16), nullable=False, default="other")
+    in_net_worth = Column(Boolean, nullable=False, default=True)
+    position = Column(Integer, nullable=False, default=0)
+    color = Column(String(16), nullable=True)
+    # Identifies a seeded group across renames, for the default mapping by account kind.
+    seed_key = Column(String(24), nullable=True, unique=True)
+
+
 class Account(Base):
     __tablename__ = "account"
     __table_args__ = (
         CheckConstraint(_in("kind", ACCOUNT_KINDS), name="ck_account_kind"),
         CheckConstraint("plan IS NULL OR " + _in("plan", EMPLOYEE_SAVINGS_PLANS), name="ck_account_plan"),
+        CheckConstraint(_in("balance_source", BALANCE_SOURCES), name="ck_account_balance_source"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -99,6 +118,11 @@ class Account(Base):
     iban_masked = Column(String(40), nullable=True)
     opened_on = Column(Date, nullable=True)
     closed_on = Column(Date, nullable=True)
+    asset_group_id = Column(Integer, ForeignKey("asset_group.id"), nullable=True, index=True)
+    # A pocket carved out of a parent account: its balance is taken off the parent's in every total.
+    parent_account_id = Column(Integer, ForeignKey("account.id"), nullable=True, index=True)
+    balance_source = Column(String(16), nullable=False, default="computed")
+    manual_balance = Column(Numeric(18, 2), nullable=True)
 
 
 class Transaction(Base):

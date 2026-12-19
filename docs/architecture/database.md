@@ -372,7 +372,7 @@ appearance choice.
 | `20261219_0003_account_access` | 1 | `account_access`, `account.owner_user_id` (existing accounts go to the first admin, at upgrade or when `make setup-admin` creates it) |
 | `20261219_0004_settings_secrets` | 6 | settings secrets under the data key; `auth_event.detail` |
 | `20261219_0005_accounts_imports` | 2 | `institution`, new `account` columns and kinds, `transaction` changes, `import_batch` (with the ADR 0024 journal columns), `import_issue`, `employee_savings_position` |
-| next | 2 | `asset_group` (seeded), `account.asset_group_id`, `parent_account_id`, `balance_source`, kind `pocket` (Task 7b) |
+| `20261219_0006_asset_groups` | 2 | `asset_group` (seeded, `seed_key`), `account.asset_group_id`, `parent_account_id`, `balance_source`, `manual_balance`, kind `pocket` |
 | `20270101_0005_banking` | 3 | `bank_connection`, `cash_movement`, `category`, `balance_snapshot` |
 | `20270101_0006_history` | 2–3 | `import_batch` journal columns, `import_issue`, `job_execution`, `job_run` columns, `bank_sync_run` |
 

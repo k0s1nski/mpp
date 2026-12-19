@@ -3,6 +3,7 @@ import { errorMessage, request } from "../api";
 import AppearanceSettings from "../theme/AppearanceSettings";
 import SecretSetting, { type SecretState } from "./SecretSetting";
 import SecuritySettings from "./SecuritySettings";
+import GroupsSettings from "./GroupsSettings";
 import UsersSettings from "./UsersSettings";
 
 type SettingValue = string | number | boolean;
@@ -386,6 +387,8 @@ export default function AdminSettingsPage() {
           )}
         </section>
       ))}
+
+      <GroupsSettings />
 
       <UsersSettings />
 

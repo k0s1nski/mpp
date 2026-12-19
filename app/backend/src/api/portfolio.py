@@ -11,6 +11,7 @@ from database.init_db import get_session
 from models.schema import Instrument
 from services.accounting import account_summary, exposure_by_group, positions, summarise
 from services.explanations import latest_digest
+from services.groups import net_worth, totals_by_group
 from services.performance import performance
 from services.serialize import money, serialize_position, serialize_totals
 
@@ -23,6 +24,7 @@ def read_portfolio(as_of: date | None = Query(None), db: Session = Depends(get_s
     items = positions(db, as_of, include_closed=True, account_ids=scope.readable)
     held = [p for p in items if p.quantity > 0]
     names = {row.symbol: row.name for row in db.scalars(select(Instrument))}
+    groups = totals_by_group(db, as_of, scope.readable)
     return {
         "as_of": as_of.isoformat(),
         "positions": [serialize_position(p) for p in held],
@@ -30,6 +32,11 @@ def read_portfolio(as_of: date | None = Query(None), db: Session = Depends(get_s
         "exposure": [{"group": group, "name": names.get(group, group), "weight_pct": money(weight)}
                      for group, weight in exposure_by_group(held).items()],
         "totals": serialize_totals(summarise(items)),
+        # Owner-defined groupings; pockets are taken off their parent (ADR 0020).
+        "groups": [{"id": t.group_id, "name": t.name, "role": t.role, "in_net_worth": t.in_net_worth,
+                    "amount": money(t.amount), "accounts": t.accounts, "incomplete": t.incomplete} for t in groups],
+        "net_worth": money(net_worth(groups)),
+        "net_worth_incomplete": any(t.incomplete for t in groups if t.in_net_worth),
     }
 
 

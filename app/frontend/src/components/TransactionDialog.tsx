@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   accountKindLabels,
+  SECURITIES_ACCOUNT_KINDS,
   errorMessage,
   request,
   transactionLabels,
@@ -40,8 +41,6 @@ type Form = {
 };
 
 const NEEDS_INSTRUMENT: TransactionKind[] = ["buy", "sell", "dividend"];
-// Securities ledgers only; bank accounts come from Enable Banking or the Comptes screen.
-const SECURITIES_ACCOUNT_KINDS: AccountKind[] = ["cto", "pea", "employee_savings"];
 const TRADES: TransactionKind[] = ["buy", "sell"];
 
 function initialForm(target: DialogTarget, accounts: Account[]): Form {
