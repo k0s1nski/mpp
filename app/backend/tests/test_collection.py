@@ -286,7 +286,7 @@ def test_regenerate_explanations_api_forces_the_ai_stages(app_db, monkeypatch):
 def test_runs_are_grouped_in_one_execution_banks_first(app_db):
     from jobs.daily_collection import STAGES
 
-    assert STAGES[0] == "banks" and STAGES[1:] == ("prices", "benchmark", "news", "signals", "explanations")
+    assert STAGES[0] == "banks" and STAGES[1:] == ("prices", "benchmark", "news", "signals", "explanations", "purge")
     with app_db.begin() as session:
         _share(session, "AAA.PA")
         _share(session, "BBB.PA")

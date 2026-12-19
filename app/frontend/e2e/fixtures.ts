@@ -113,6 +113,26 @@ export const transactions = [
   { id: 3, account_id: 1, instrument_id: null, kind: "deposit", date: "2026-06-30", quantity: null, unit_price: null, fees: "0", amount: "3000", unlock_date: null, note: null },
 ];
 
+/** Import journal (ADR 0024): invented rows, codes and counts only. */
+export const importHistory = [
+  { id: 12, source: "trade_republic_csv", status: "confirmed", file_name: "transactions.csv", file_size: 2048, period_start: "2026-03-02", period_end: "2026-07-03", account_ids: [1], counts: { total: 11, created: 4, duplicate: 0, ignored: 3, to_review: 2, error: 0 }, error_code: null, created_at: "2026-11-20T09:00:00+00:00", confirmed_at: "2026-11-20T09:01:00+00:00", reverted_at: null, duration_ms: 120 },
+  { id: 11, source: "amundi_operations", status: "failed", file_name: "operations.xlsx", file_size: 4096, period_start: "2026-02-01", period_end: "2026-03-01", account_ids: [], counts: { total: 2, created: 0, duplicate: 0, ignored: 0, to_review: 0, error: 0 }, error_code: "negative_holdings", created_at: "2026-11-19T09:00:00+00:00", confirmed_at: null, reverted_at: null, duration_ms: 80 },
+];
+export const importDetail = { ...importHistory[0], issues: [{ row_number: 11, code: "unknown_type", severity: "warning", resolved: false }, { row_number: 12, code: "unpaired_delivery", severity: "warning", resolved: false }], revertable: true };
+export const runHistory = [
+  { id: 31, job: "daily_collection", trigger: "schedule", status: "partial", started_at: "2026-11-27T02:00:00+00:00", finished_at: "2026-11-27T02:04:00+00:00", stages: { banks: "failed", prices: "succeeded", purge: "succeeded" } },
+  { id: 30, job: "daily_collection", trigger: "manual", status: "success", started_at: "2026-11-26T18:00:00+00:00", finished_at: "2026-11-26T18:03:00+00:00", stages: { banks: "succeeded", prices: "succeeded" } },
+];
+export const runDetail = {
+  ...runHistory[0],
+  stages: [
+    { stage: "banks", status: "failed", started_at: "2026-11-27T02:00:00+00:00", finished_at: "2026-11-27T02:00:05+00:00", items_ok: 0, items_failed: 1, error_code: null },
+    { stage: "prices", status: "succeeded", started_at: "2026-11-27T02:00:05+00:00", finished_at: "2026-11-27T02:03:00+00:00", items_ok: 6, items_failed: 0, error_code: null },
+    { stage: "purge", status: "succeeded", started_at: "2026-11-27T02:03:59+00:00", finished_at: "2026-11-27T02:04:00+00:00", items_ok: null, items_failed: null, error_code: null },
+  ],
+  bank_syncs: [{ institution: "BNP Paribas", status: "consent_expired", accounts_updated: 0, movements_new: 0, movements_duplicate: 0, balance_date: null, http_status: 401, error_code: "consent_expired", consent_days_left: 0 }],
+};
+
 export const jobRuns = [
   { id: 2, job: "daily", stage: "benchmark", status: "succeeded", started_at: "2026-11-26T17:31:00Z", finished_at: "2026-11-26T17:31:02Z", detail: { prices_saved: 1 } },
   { id: 1, job: "daily", stage: "prices", status: "failed", started_at: "2026-11-26T17:30:00Z", finished_at: "2026-11-26T17:31:00Z", detail: { prices_saved: 3, errors: { "NEWCO.PA": "no data" } } },
@@ -309,6 +329,11 @@ export async function mockApi(page: Page): Promise<ApiMock> {
     if (method === "GET" && path === "/api/users") return json(route, users);
     if (method === "PATCH" && path === "/api/auth/me") return json(route, Object.assign(me, request.postDataJSON()));
     if (method === "GET" && path === "/api/collection/runs") return json(route, jobRuns);
+    if (method === "GET" && path === "/api/imports") return json(route, importHistory);
+    if (method === "GET" && /^\/api\/imports\/\d+$/.test(path)) return json(route, importDetail);
+    if (method === "POST" && /^\/api\/imports\/\d+\/revert$/.test(path)) return route.fulfill({ status: 204 });
+    if (method === "GET" && path === "/api/runs") return json(route, runHistory);
+    if (method === "GET" && /^\/api\/runs\/\d+$/.test(path)) return json(route, runDetail);
     if (method === "POST" && path === "/api/collection/run") return json(route, { task_id: "collect-1" }, 202);
     const poll = /^\/api\/collection\/run\/(.+)$/.exec(path);
     if (method === "GET" && poll) {

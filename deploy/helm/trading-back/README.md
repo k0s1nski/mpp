@@ -166,8 +166,10 @@ Mistral is not used.
   backend uses the `Recreate` strategy, so a new version migrates the schema alone.
 - **Rollback:** `helm rollback mpp -n mpp`. Alembic does not downgrade the schema on
   rollback; take a backup before upgrading across migrations.
-- **Backup:**
-  `kubectl -n mpp exec mpp-trading-back-postgresql-0 -- pg_dump -U trading trading > mpp.sql`
+- **Backup:** set `backup.enabled=true` and `backup.ageRecipients[0]=age1...` (your age
+  public key): a CronJob writes an encrypted dump each night to a PVC kept on uninstall (or
+  `backup.persistence.existingClaim`). Copy it off the cluster. Restore steps, the drill and
+  the list of keys to keep are in `docs/operations/backup.md`.
 - **Uninstall:** `helm uninstall mpp -n mpp`. The database PVC, the Ollama PVC and the
   generated Secret are kept on purpose, so a reinstall finds the same data and keys.
   Delete them by hand to start from scratch:

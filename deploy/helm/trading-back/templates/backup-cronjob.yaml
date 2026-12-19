@@ -1,0 +1,130 @@
+{{- if .Values.backup.enabled }}
+{{- if not .Values.backup.ageRecipients }}
+{{- fail "backup.enabled needs at least one age public key in backup.ageRecipients" }}
+{{- end }}
+{{- $ctx := dict "root" . "component" "backup" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "trading-back.componentName" $ctx }}
+  labels:
+    {{- include "trading-back.componentLabels" $ctx | nindent 4 }}
+data:
+  # Public keys only: the private identity never goes into the cluster.
+  recipients: |
+    {{- range .Values.backup.ageRecipients }}
+    {{ . }}
+    {{- end }}
+{{- if not .Values.backup.persistence.existingClaim }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "trading-back.componentName" $ctx }}
+  labels:
+    {{- include "trading-back.componentLabels" $ctx | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes:
+    {{- toYaml .Values.backup.persistence.accessModes | nindent 4 }}
+  {{- with .Values.backup.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.backup.persistence.size }}
+{{- end }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "trading-back.componentName" $ctx }}
+  labels:
+    {{- include "trading-back.componentLabels" $ctx | nindent 4 }}
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  {{- with .Values.backup.timeZone }}
+  timeZone: {{ . | quote }}
+  {{- end }}
+  suspend: {{ .Values.backup.suspend }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels:
+            {{- include "trading-back.componentSelectorLabels" $ctx | nindent 12 }}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- toYaml .Values.podSecurityContext | nindent 12 }}
+          containers:
+            - name: backup
+              image: {{ include "trading-back.image" (dict "root" . "image" .Values.backup.image) | quote }}
+              imagePullPolicy: {{ .Values.backup.image.pullPolicy }}
+              command: ["backup.sh"]
+              env:
+                - name: DATABASE_HOST
+                  value: {{ include "trading-back.databaseHost" . | quote }}
+                - name: DATABASE_PORT
+                  value: {{ include "trading-back.databasePort" . | quote }}
+                - name: DATABASE_NAME
+                  value: {{ include "trading-back.databaseName" . | quote }}
+                - name: DATABASE_USER
+                  value: {{ include "trading-back.databaseUser" . | quote }}
+                - name: DATABASE_PASSWORD_FILE
+                  value: /run/secrets/postgres_password
+                - name: BACKUP_AGE_RECIPIENTS_FILE
+                  value: /run/backup/recipients
+                - name: BACKUP_DIR
+                  value: /backups
+                - name: BACKUP_KEEP_DAYS
+                  value: {{ .Values.backup.keepDays | quote }}
+              resources:
+                {{- toYaml .Values.backup.resources | nindent 16 }}
+              securityContext:
+                {{- toYaml .Values.containerSecurityContext | nindent 16 }}
+              volumeMounts:
+                - name: database-password
+                  mountPath: /run/secrets
+                  readOnly: true
+                - name: recipients
+                  mountPath: /run/backup
+                  readOnly: true
+                - name: backups
+                  mountPath: /backups
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            # Only the database password: the backup job never sees the data or settings keys.
+            - name: database-password
+              secret:
+                secretName: {{ include "trading-back.secretName" . }}
+                defaultMode: 0440
+                items:
+                  - key: postgres-password
+                    path: postgres_password
+            - name: recipients
+              configMap:
+                name: {{ include "trading-back.componentName" $ctx }}
+            - name: backups
+              persistentVolumeClaim:
+                claimName: {{ default (include "trading-back.componentName" $ctx) .Values.backup.persistence.existingClaim }}
+            - name: tmp
+              emptyDir: {}
+          {{- with .Values.backup.nodeSelector }}
+          nodeSelector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+{{- end }}
