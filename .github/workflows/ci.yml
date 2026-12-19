@@ -45,6 +45,9 @@ jobs:
       - name: Run backend tests
         run: make test
 
+      - name: Check the /api/v1 contract is current
+        run: make openapi-check
+
       - name: Build frontend and Python distribution
         run: make build
 

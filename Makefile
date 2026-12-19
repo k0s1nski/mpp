@@ -8,7 +8,7 @@ HOST ?= 127.0.0.1
 PORT ?= 8000
 DEBUG_PORT ?= 5678
 
-.PHONY: run mcp setup-admin test lint frontend-e2e build sync debug frontend-install frontend-build docker-build db-upgrade compose-up compose-down compose-logs compose-collector compose-setup-admin
+.PHONY: run mcp setup-admin test lint frontend-e2e build sync debug frontend-install frontend-build docker-build db-upgrade compose-up compose-down compose-logs compose-collector compose-setup-admin openapi openapi-check
 
 run:
 	@echo "Starting Trading Back..."
@@ -25,6 +25,13 @@ setup-admin:
 test:
 	@echo "Running tests..."
 	PYTHONPATH=app/backend/src $(UV) run --project app/backend -- pytest -c app/backend/pytest.ini -q
+
+openapi:
+	@# Regenerate the /api/v1 client contract (ADR 0022); commit docs/api/openapi-v1.json.
+	PYTHONPATH=app/backend/src $(UV) run --project app/backend -- python -m api_contract export
+
+openapi-check:
+	PYTHONPATH=app/backend/src $(UV) run --project app/backend -- python -m api_contract check
 
 lint:
 	$(UV) run --project app/backend -- ruff check app/backend/src app/backend/tests app/backend/migrations

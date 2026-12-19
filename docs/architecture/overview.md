@@ -15,6 +15,8 @@ Target design (bank aggregation, authentication, Android, Océan look, history):
 
 ## HTTP API
 
+Every route below is also served under `/api/v1/` (ADR 0022): `api_version.ApiVersionMiddleware` rewrites `/api/v1/...` to `/api/...` before routing, so both prefixes reach the same handler, authentication and origin checks. The versioned contract is `docs/api/openapi-v1.json` (`make openapi` regenerates it, `make openapi-check` fails in CI when the routes or schemas changed without regenerating it); the public bank callback is left out because only the bank calls it.
+
 | Route | Purpose |
 |---|---|
 | `GET /api/health` | Liveness; public. |
