@@ -1,7 +1,7 @@
 # ADR 0022: Serve an Android client through a versioned API, PWA first
 
 - Title: Serve an Android client through a versioned API, PWA first
-- Status: proposed
+- Status: accepted (2026-12-19; phase 1 implemented: `/api/v1` with its OpenAPI contract checked in CI, and the PWA. The native app stays a later option.)
 - Date: 2026-12-19
 
 ## Context

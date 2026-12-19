@@ -175,6 +175,12 @@ Let's Encrypt, HSTS, rate limit on login); inside, the app stays plain HTTP.
 
 Valuation rules stay neutral until a year of daily fundamentals has been collected, because Yahoo's free data has no history of its own.
 
+## Android and other phones
+
+Open the public HTTPS address in Chrome on Android and choose **Installer l'application** (or **Ajouter à l'écran d'accueil**): the dashboard then opens full screen from its own icon. It uses the same login and TOTP as the web. Only the app shell (pages, scripts, icons) is kept on the phone; balances, positions and movements are always fetched from your server and never cached. Installation needs HTTPS (the edge nginx of ADR 0021) or `http://localhost`.
+
+Other clients can use the versioned API under `/api/v1/`, described by `docs/api/openapi-v1.json`.
+
 ## MCP server for Claude Desktop
 
 `make mcp` starts a read-only stdio MCP server with four tools: `list_positions`, `get_holding(symbol)`, `get_signals`, `get_performance`. It never migrates or writes. Add it to Claude Desktop's `claude_desktop_config.json`:
