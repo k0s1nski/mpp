@@ -112,6 +112,10 @@ app.kubernetes.io/component: {{ .component }}
   value: /run/secrets/postgres_password
 - name: SETTINGS_ENCRYPTION_KEY_FILE
   value: /run/secrets/settings_encryption_key
+- name: DATA_ENCRYPTION_KEY_FILE
+  value: /run/secrets/data_encryption_key
+- name: DATA_INDEX_KEY_FILE
+  value: /run/secrets/data_index_key
 - name: OPENAI_API_KEY_FILE
   value: /run/secrets/openai_api_key
 - name: MISTRAL_API_KEY_FILE
@@ -154,6 +158,10 @@ app.kubernetes.io/component: {{ .component }}
         path: postgres_password
       - key: settings-encryption-key
         path: settings_encryption_key
+      - key: data-encryption-key
+        path: data_encryption_key
+      - key: data-index-key
+        path: data_index_key
       - key: openai-api-key
         path: openai_api_key
       - key: mistral-api-key

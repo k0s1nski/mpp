@@ -46,14 +46,18 @@ config:
 # ---------------------------------------------------------------------------
 secrets:
   # Use an existing Secret instead of the chart-managed one. It must hold the
-  # keys postgres-password, settings-encryption-key, openai-api-key and
-  # mistral-api-key (provider keys may be empty).
+  # keys postgres-password, settings-encryption-key, data-encryption-key,
+  # data-index-key, openai-api-key and mistral-api-key (provider keys may be empty).
   existingSecret: ""
   # Left empty, the chart generates a random password and a Fernet key on the
   # first install and reuses them on upgrades. The chart-managed Secret is kept
   # on `helm uninstall` so the data stays readable on reinstall.
   postgresPassword: ""
   settingsEncryptionKey: ""
+  # Column encryption and blind-index keys (ADR 0021), `k1:<base64 32 bytes>`
+  # per line, last line current. Generated on first install when empty.
+  dataEncryptionKey: ""
+  dataIndexKey: ""
   openaiApiKey: ""
   mistralApiKey: ""
 

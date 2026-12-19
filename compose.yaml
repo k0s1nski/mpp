@@ -27,6 +27,8 @@ services:
       DATABASE_USER: ${POSTGRES_USER:-trading}
       DATABASE_PASSWORD_FILE: /run/secrets/postgres_password
       SETTINGS_ENCRYPTION_KEY_FILE: /run/secrets/settings_encryption_key
+      DATA_ENCRYPTION_KEY_FILE: /run/secrets/data_encryption_key
+      DATA_INDEX_KEY_FILE: /run/secrets/data_index_key
       TRUSTED_SETTINGS_ORIGINS: ${TRUSTED_SETTINGS_ORIGINS:-http://127.0.0.1:8080,http://localhost:8080}
       WEBSOCKET_HOST: 0.0.0.0
       WEBSOCKET_PORT: 8000
@@ -42,6 +44,8 @@ services:
     secrets:
       - postgres_password
       - settings_encryption_key
+      - data_encryption_key
+      - data_index_key
       - openai_api_key
       - mistral_api_key
     ports:
@@ -79,6 +83,8 @@ services:
       DATABASE_USER: ${POSTGRES_USER:-trading}
       DATABASE_PASSWORD_FILE: /run/secrets/postgres_password
       SETTINGS_ENCRYPTION_KEY_FILE: /run/secrets/settings_encryption_key
+      DATA_ENCRYPTION_KEY_FILE: /run/secrets/data_encryption_key
+      DATA_INDEX_KEY_FILE: /run/secrets/data_index_key
       OPENAI_API_KEY_FILE: /run/secrets/openai_api_key
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
       MISTRAL_API_KEY_FILE: /run/secrets/mistral_api_key
@@ -90,6 +96,8 @@ services:
     secrets:
       - postgres_password
       - settings_encryption_key
+      - data_encryption_key
+      - data_index_key
       - openai_api_key
       - mistral_api_key
     depends_on:
@@ -104,6 +112,10 @@ secrets:
     file: ${POSTGRES_PASSWORD_FILE:-./secrets/postgres_password}
   settings_encryption_key:
     file: ${SETTINGS_ENCRYPTION_KEY_FILE:-./secrets/settings_encryption_key}
+  data_encryption_key:
+    file: ${DATA_ENCRYPTION_KEY_FILE:-./secrets/data_encryption_key}
+  data_index_key:
+    file: ${DATA_INDEX_KEY_FILE:-./secrets/data_index_key}
   openai_api_key:
     file: ${OPENAI_API_KEY_FILE:-./secrets/openai_api_key}
   mistral_api_key:

@@ -41,11 +41,15 @@ mkdir -p secrets
 chmod 700 secrets
 openssl rand -hex 32 > secrets/postgres_password
 python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())" > secrets/settings_encryption_key
+echo "k1:$(openssl rand -base64 32)" > secrets/data_encryption_key
+echo "k1:$(openssl rand -base64 32)" > secrets/data_index_key
 touch secrets/openai_api_key secrets/mistral_api_key
 chmod 600 secrets/*
 ```
 
 Relative `*_FILE` paths (such as `./secrets/...` in `.env`) resolve against the repository root. Back up the encryption key separately from the database: a missing or changed key makes startup fail closed. To rotate it, stop the backend, set `NEW_SETTINGS_ENCRYPTION_KEY_FILE` to a new key file and run `python -m database.rotate_settings_key` from `app/backend/src` while the current key is still configured, then swap the key file.
+
+The column-encryption keys (`DATA_ENCRYPTION_KEY_FILE`, `DATA_INDEX_KEY_FILE`, ADR 0021) hold one `key_id:base64` line per key; the last line is the current key. To rotate the data key, append a new line (for example `k2:...`), restart, and re-encrypt old rows with `security.columns.rotate_rows`; remove the old line only once no row uses it. Back these files up apart from the database, like the settings key.
 
 The app has no login and must stay on a private, trusted network. Mutating routes require an exact `Origin` from `TRUSTED_SETTINGS_ORIGINS` (defense in depth, not authentication).
 
