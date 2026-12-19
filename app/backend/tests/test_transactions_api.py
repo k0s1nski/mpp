@@ -208,3 +208,15 @@ def test_buy_by_amount_rounds_quantity_to_six_decimals_and_can_be_sold_out(clien
 def test_quantity_with_more_than_six_decimals_is_rejected(client):
     account, instrument = _account(client), _instrument(client)
     assert _buy(client, account, instrument, quantity="1.1234567").status_code == 422
+
+
+def test_accounts_accept_pea_bank_kinds_and_plans(client):
+    pea = client.post("/api/accounts", json={"name": "PEA", "kind": "pea", "broker": "Trade Republic"})
+    assert pea.status_code == 201
+    assert pea.json() | {"plan": None, "currency": "EUR", "iban_masked": None} == pea.json()
+    peg = client.post("/api/accounts", json={"name": "PEG", "kind": "employee_savings", "broker": "Amundi", "plan": "peg"})
+    assert peg.status_code == 201 and peg.json()["plan"] == "peg"
+    assert "iban" not in peg.json() and "iban_hash" not in peg.json()
+    assert client.post("/api/accounts", json={"name": "Courant", "kind": "current", "broker": "Banque"}).status_code == 201
+    bad_plan = client.post("/api/accounts", json={"name": "X", "kind": "cto", "broker": "b", "plan": "pee"})
+    assert bad_plan.status_code == 422

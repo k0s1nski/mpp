@@ -47,6 +47,8 @@ SETTING_DEFINITIONS: tuple[dict[str, Any], ...] = (
      "description": "Les résultats et dividendes prévus dans ce délai apparaissent comme information dans le signal."},
     {"key": "TAX_RATE_CTO", "label": "Flat tax sur les plus-values du CTO", "group": "Fiscalité", "kind": "decimal", "unit": "percent", "default": 0.314, "restart": False, "minimum": 0, "maximum": 1,
      "description": "PFU de 31,4 % depuis le 1er janvier 2026 (LFSS 2026)."},
+    {"key": "TAX_RATE_PEA", "label": "Prélèvements sociaux du PEA", "group": "Fiscalité", "kind": "decimal", "unit": "percent", "default": 0.186, "restart": False, "minimum": 0, "maximum": 1,
+     "description": "18,6 % depuis 2026 pour un PEA de plus de 5 ans ; avant 5 ans, la flat tax s'applique."},
     {"key": "TAX_RATE_EMPLOYEE_SAVINGS", "label": "Prélèvements sociaux du PEE", "group": "Fiscalité", "kind": "decimal", "unit": "percent", "default": 0.186, "restart": False, "minimum": 0, "maximum": 1,
      "description": "18,6 % depuis 2026 ; vérifiez le taux applicable à votre plan."},
     {"key": "LLM_PROVIDER", "label": "Fournisseur", "group": "Intelligence artificielle", "kind": "choice", "options": ["openai", "mistral", "ollama"], "default": LLM_PROVIDER, "restart": False,

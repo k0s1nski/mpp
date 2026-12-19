@@ -257,3 +257,38 @@ def test_tax_rates_come_from_settings(db, monkeypatch):
     _tx(db, account, share, "buy", date(2026, 1, 5), 10, 100)
     _close(db, share, TODAY, 150)
     assert _only(db).tax_if_sold == D("150")
+
+
+def test_pea_after_tax_uses_social_charges(db):
+    pea, share = _account(db, "pea"), _share(db)
+    _tx(db, pea, share, "buy", date(2026, 1, 5), 10, 100)
+    _close(db, share, TODAY, 150)
+    position = _only(db)
+    assert position.tax_if_sold == D("93")  # 18.6 % of 500 (prélèvements sociaux 2026)
+    assert position.tax_note
+
+
+def test_transfer_moves_cost_basis(db):
+    pee = _account(db, "employee_savings")
+    share = _share(db, "SOP.PA")
+    fund_a, fund_b = _fund(db, share, "FUND-A"), _fund(db, share, "FUND-B")
+    _tx(db, pee, fund_a, "buy", date(2026, 1, 5), 10, 100)
+    _tx(db, pee, fund_a, "transfer_out", date(2026, 3, 1), 10, 120)
+    _tx(db, pee, fund_b, "transfer_in", date(2026, 3, 1), 20, 60, amount=1000)
+    for fund in (fund_a, fund_b):
+        db.add(FundNav(instrument_id=fund.id, date=TODAY, nav=60))
+    db.flush()
+    by_symbol = {position.symbol: position for position in positions(db, TODAY, include_closed=True)}
+    assert "FUND-A" not in by_symbol  # fully switched out, nothing realised
+    assert by_symbol["FUND-B"].invested == D("1000") and by_symbol["FUND-B"].pmp == D("50")
+
+
+def test_tax_on_buy_and_dividend(db):
+    account, share = _account(db), _share(db)
+    buy = _tx(db, account, share, "buy", date(2026, 1, 5), 10, 100)
+    buy.tax = D("3")  # TTF is part of the acquisition cost
+    dividend = _tx(db, account, share, "dividend", date(2026, 6, 1), amount=50)
+    dividend.tax = D("6.40")  # withholding
+    _close(db, share, TODAY, 100)
+    position = _only(db)
+    assert position.invested == D("1003") and position.dividends == D("43.60")

@@ -23,7 +23,7 @@ EXPECTED_TABLES = {
     "job_run",
 }
 AUTH_TABLES = {"app_user", "invitation", "web_session", "device", "refresh_token", "auth_event", "account_access"}
-HEAD = "20261219_0004"
+HEAD = "20261219_0005"
 
 
 @pytest.fixture
@@ -131,3 +131,62 @@ def test_auth_upgrade_encrypts_existing_transaction_notes(tmp_path):
         assert connection.execute(text("SELECT note FROM \"transaction\"")).scalar_one() == "plain note"
         assert "app_user" not in inspect(connection).get_table_names()
     engine.dispose()
+
+
+IMPORT_TABLES = {"institution", "import_batch", "import_issue", "employee_savings_position"}
+
+
+def test_import_keeps_hash_not_file(engine):
+    from sqlalchemy import text
+
+    from models.auth import AppUser
+    from models.schema import ImportBatch
+
+    assert IMPORT_TABLES <= set(inspect(engine).get_table_names())
+    columns = {column["name"] for column in inspect(engine).get_columns("import_batch")}
+    assert {"file_name", "file_size", "file_sha256"} <= columns
+    assert not columns & {"content", "file", "file_content", "data", "raw"}
+    with Session(engine) as session:
+        user = AppUser(username="owner", display_name="Owner", role="admin", password_hash="x")
+        session.add(user)
+        session.flush()
+        session.add(ImportBatch(user_id=user.id, source="trade_republic_csv", file_name="export-dupont.csv",
+                                file_size=1234, file_sha256="a" * 64, status="previewed"))
+        session.commit()
+        raw = session.execute(text("SELECT file_name FROM import_batch")).scalar_one()
+        assert raw.startswith("v1:") and "dupont" not in raw
+        assert session.query(ImportBatch).one().file_name == "export-dupont.csv"
+
+
+def test_unique_external_id_per_source(engine):
+    from models.schema import Account, Transaction
+
+    with Session(engine) as session:
+        account = Account(name="TR", kind="pea", broker="Trade Republic")
+        session.add(account)
+        session.flush()
+        common = {"account_id": account.id, "kind": "deposit", "date": date(2026, 1, 2), "amount": 10}
+        session.add(Transaction(**common, source="trade_republic_csv", external_id="tx-1"))
+        session.add(Transaction(**common, source="amundi_operations", external_id="tx-1"))
+        session.add(Transaction(**common, source="manual"))
+        session.add(Transaction(**common, source="manual"))
+        session.flush()
+        session.add(Transaction(**common, source="trade_republic_csv", external_id="tx-1"))
+        with pytest.raises(IntegrityError):
+            session.flush()
+
+
+def test_new_account_kinds_and_institution(engine):
+    from models.schema import Account, Institution
+
+    with Session(engine) as session:
+        bank = Institution(name="Banque Test", country="FR", access="manual")
+        session.add(bank)
+        session.flush()
+        for kind in ("current", "savings", "pea"):
+            session.add(Account(name=f"compte {kind}", kind=kind, broker="Banque Test", institution_id=bank.id))
+        session.add(Account(name="plan", kind="employee_savings", broker="Amundi", plan="pereco"))
+        session.commit()
+        session.add(Account(name="bad", kind="crypto", broker="x"))
+        with pytest.raises(IntegrityError):
+            session.commit()

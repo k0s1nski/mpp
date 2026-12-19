@@ -40,6 +40,8 @@ type Form = {
 };
 
 const NEEDS_INSTRUMENT: TransactionKind[] = ["buy", "sell", "dividend"];
+// Securities ledgers only; bank accounts come from Enable Banking or the Comptes screen.
+const SECURITIES_ACCOUNT_KINDS: AccountKind[] = ["cto", "pea", "employee_savings"];
 const TRADES: TransactionKind[] = ["buy", "sell"];
 
 function initialForm(target: DialogTarget, accounts: Account[]): Form {
@@ -225,7 +227,7 @@ export default function TransactionDialog({ target, accounts, instruments, onClo
             <label>Nom du compte<input value={newAccount.name} maxLength={80} onChange={(event) => setNewAccount({ ...newAccount, name: event.target.value })} /></label>
             <label htmlFor="new-account-kind">Type de compte</label>
             <select id="new-account-kind" value={newAccount.kind} onChange={(event) => setNewAccount({ ...newAccount, kind: event.target.value as AccountKind })}>
-              {Object.entries(accountKindLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              {SECURITIES_ACCOUNT_KINDS.map((value) => <option key={value} value={value}>{accountKindLabels[value]}</option>)}
             </select>
             <label>Courtier<input value={newAccount.broker} maxLength={80} onChange={(event) => setNewAccount({ ...newAccount, broker: event.target.value })} /></label>
             <div className="modal-actions">

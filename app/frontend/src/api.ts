@@ -1,8 +1,18 @@
 /** Decimal values arrive as strings from the API (exact money); null when unknown. */
 export type Dec = string | null;
 
-export type AccountKind = "cto" | "employee_savings";
-export type Account = { id: number; name: string; kind: AccountKind; broker: string };
+export type AccountKind = "cto" | "pea" | "employee_savings" | "current" | "savings";
+export type EmployeeSavingsPlan = "pee" | "peg" | "pereco";
+export type Account = {
+  id: number;
+  name: string;
+  kind: AccountKind;
+  broker: string;
+  plan?: EmployeeSavingsPlan | null;
+  currency?: string;
+  /** Only the masked IBAN is ever sent to the page. */
+  iban_masked?: string | null;
+};
 
 export type Instrument = {
   id: number;
@@ -199,7 +209,10 @@ export const transactionLabels: Record<TransactionKind, string> = {
 
 export const accountKindLabels: Record<AccountKind, string> = {
   cto: "Compte-titres (CTO)",
+  pea: "PEA",
   employee_savings: "Épargne salariale",
+  current: "Compte courant",
+  savings: "Livret d'épargne",
 };
 
 export type SignalStatus = "buy_zone" | "sell_zone" | "neutral";

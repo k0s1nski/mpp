@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
@@ -19,8 +19,16 @@ router = APIRouter(prefix="/api/accounts", tags=["accounts"])
 
 class AccountIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
-    kind: Literal["cto", "employee_savings"]
+    kind: Literal["cto", "pea", "employee_savings", "current", "savings"]
     broker: str = Field(min_length=1, max_length=80)
+    # Employee savings only: PEE, PEG or PERECO.
+    plan: Literal["pee", "peg", "pereco"] | None = None
+
+    @model_validator(mode="after")
+    def _plan_only_for_employee_savings(self) -> "AccountIn":
+        if self.plan is not None and self.kind != "employee_savings":
+            raise ValueError("Un plan ne s'applique qu'à l'épargne salariale.")
+        return self
 
 
 class AccountRename(BaseModel):
@@ -33,8 +41,12 @@ class AccessIn(BaseModel):
 
 
 def serialize_account(account: Account) -> dict:
+    # The full IBAN and its index never leave the server; only the masked form is shown.
     return {"id": account.id, "name": account.name, "kind": account.kind, "broker": account.broker,
-            "owner_user_id": account.owner_user_id}
+            "owner_user_id": account.owner_user_id, "institution_id": account.institution_id,
+            "plan": account.plan, "currency": account.currency or "EUR", "iban_masked": account.iban_masked,
+            "opened_on": account.opened_on.isoformat() if account.opened_on else None,
+            "closed_on": account.closed_on.isoformat() if account.closed_on else None}
 
 
 def _name_taken(db: Session, name: str, exclude_id: int | None = None) -> bool:
@@ -63,7 +75,8 @@ def create_account(payload: AccountIn, db: Session = Depends(get_session),
     name = payload.name.strip()
     if _name_taken(db, name):
         raise HTTPException(status_code=409, detail="Un compte porte déjà ce nom.")
-    account = Account(name=name, kind=payload.kind, broker=payload.broker.strip(), owner_user_id=scope.user.id)
+    account = Account(name=name, kind=payload.kind, broker=payload.broker.strip(), plan=payload.plan,
+                      owner_user_id=scope.user.id)
     db.add(account)
     db.commit()
     return serialize_account(account)

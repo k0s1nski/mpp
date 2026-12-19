@@ -24,7 +24,7 @@ Target design (bank aggregation, authentication, Android, Océan look, history):
 | `POST /api/auth/invitations/{token}`, `POST /api/auth/totp/start`, `POST /api/auth/totp/confirm` | Invitation (set password), then TOTP enrolment; confirming returns 10 recovery codes once. Public. |
 | `GET/POST /api/users`, `PATCH /api/users/{id}`, `POST /api/users/{id}/reset-totp` | Admins only: invite (returns the one-time token), change role, disable, reset TOTP. |
 | `GET/PUT /api/accounts/{id}/access` | Owner or admin: who else may read or write the account. |
-| `GET/POST /api/accounts`, `PATCH /api/accounts/{id}` | Accounts (`cto`, `employee_savings`). |
+| `GET/POST /api/accounts`, `PATCH /api/accounts/{id}` | Accounts (`cto`, `pea`, `employee_savings` with `plan` `pee`/`peg`/`pereco`, `current`, `savings`); only the masked IBAN is returned. |
 | `GET /api/instruments`, `GET /api/instruments/search?query=`, `POST /api/instruments` | Instruments; search is Euronext Paris only (Yahoo); creating one schedules its collection. A fund needs `tracks_symbol`. |
 | `GET/POST /api/instruments/{id}/nav` | Manual FCPE unit values. |
 | `GET/POST /api/transactions`, `PATCH/DELETE /api/transactions/{id}` | Manual transactions; a change that would make a running quantity negative is rejected (422). |
@@ -66,7 +66,7 @@ Each stage writes a `job_run` row; a failing stage or symbol never stops the nex
 
 | Module | Responsibility |
 |---|---|
-| `models/schema.py`, `models/auth.py` | Tables; Alembic revisions `20261129_0001` (initial), `20261219_0002` (authentication, encrypted `transaction.note`), `20261219_0003` (account owners and sharing). |
+| `models/schema.py`, `models/auth.py` | Tables; Alembic revisions `20261129_0001` (initial), `20261219_0002` (authentication, encrypted `transaction.note`), `20261219_0003` (account owners and sharing), `20261219_0004` (settings secrets under the data key), `20261219_0005` (institutions, account kinds and IBAN, transaction `origin`/`tax`/`external_id` unique per account and source, `import_batch` journal with encrypted file name and hash only, `import_issue`, `employee_savings_position`). Accounting: `transfer_in`/`transfer_out` move the cost basis without realising a gain; `tax` adds to buy cost and comes off sells and dividends; PEA uses `TAX_RATE_PEA` (18.6 %). |
 | `security/crypto.py`, `security/columns.py` | AES-256-GCM column encryption (`EncryptedText`), blind index, key rotation. |
 | `auth/` | Argon2id passwords, TOTP and recovery codes, lockout, invitations and roles (`service`), web sessions, mobile tokens, FastAPI dependencies (`require_user`, `require_role`, `account_scope`), `setup_admin`. |
 | `services/market_data.py`, `services/yahoo.py` | Provider protocol and the `yfinance` implementation. |
