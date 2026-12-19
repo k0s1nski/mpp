@@ -15,7 +15,7 @@ next action. Read it first when resuming work.
 
 ## Next action
 
-Task 3: admin setup, invitations, login service, TOTP.
+Task 4: web sessions, mobile tokens, global auth dependency.
 
 ## Phases and tasks
 
@@ -24,7 +24,7 @@ Task 3: admin setup, invitations, login service, TOTP.
 | **Phase 1** | **Authentication and column encryption** | 0021 | | | |
 | 1 | Data encryption (`EncryptedText`) and blind index | 0021 | | done | 2e4b560 |
 | 2 | Users, sessions, devices, audit tables | 0021 | 1 | done | see journal |
-| 3 | Admin setup, invitations, login service, TOTP | 0021 | 2 | todo | |
+| 3 | Admin setup, invitations, login service, TOTP | 0021 | 2 | done | see journal |
 | 4 | Web sessions, mobile tokens, global auth dependency | 0021 | 3 | todo | |
 | 5 | Login, invitation, TOTP enrolment, users screens, security headers | 0021 | 4, 17 | todo | |
 | 6 | Edge nginx sample and docs | 0021 | 4 | todo | |
@@ -73,3 +73,5 @@ built once, directly in the Océan look.
   `rotate_rows`, key files in Compose, Helm and README. Key paths read from env lazily.
 - 2026-12-19: Task 2 done: `models/auth.py` (six tables), revision `20261219_0002`,
   `transaction.note` encrypted (upgrade encrypts, downgrade decrypts).
+- 2026-12-19: Task 3 done: `auth` package (Argon2id, TOTP, recovery codes, lockout,
+  invitations, roles), `make setup-admin`. Added `app_user.totp_enrolled_at`.

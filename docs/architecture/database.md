@@ -271,7 +271,8 @@ Adds `execution_id` (FK job_execution), `items_ok`, `items_failed` (int) and
 | email 🔒 | text null | for invitations only, never shown in logs |
 | role | text | `admin`, `member`, `viewer` |
 | password_hash | text null | Argon2id; null until the invitation is accepted |
-| totp_secret 🔒 | text null | null until TOTP is enrolled; login refused without it |
+| totp_secret 🔒 | text null | null until TOTP enrolment starts |
+| totp_enrolled_at | timestamptz null | set when the first code is confirmed; login refused while null |
 | recovery_codes 🔒 | text null | hashed list, encrypted as a whole |
 | failed_logins | int | lockout counter |
 | locked_until | timestamptz null | |

@@ -19,6 +19,8 @@ from sqlalchemy import (
     Text,
 )
 
+from sqlalchemy.orm import relationship
+
 from database.init_db import Base
 from security.columns import EncryptedText
 
@@ -63,6 +65,7 @@ class AppUser(Base):
     role = Column(String(16), nullable=False)
     password_hash = Column(Text, nullable=True)
     totp_secret = Column(EncryptedText("app_user.totp_secret"), nullable=True)
+    totp_enrolled_at = Column(DateTime(timezone=True), nullable=True)
     recovery_codes = Column(EncryptedText("app_user.recovery_codes"), nullable=True)
     failed_logins = Column(Integer, nullable=False, default=0)
     locked_until = Column(DateTime(timezone=True), nullable=True)
@@ -95,6 +98,8 @@ class WebSession(Base):
     totp_verified_at = Column(DateTime(timezone=True), nullable=True)
     user_agent = Column(String(256), nullable=True)
     revoked_at = Column(DateTime(timezone=True), nullable=True)
+
+    user = relationship(AppUser)
 
 
 class Device(Base):

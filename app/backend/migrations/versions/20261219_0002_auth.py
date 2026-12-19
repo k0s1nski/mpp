@@ -57,6 +57,7 @@ def upgrade() -> None:
         sa.Column("role", sa.String(16), nullable=False),
         sa.Column("password_hash", sa.Text(), nullable=True),
         sa.Column("totp_secret", sa.Text(), nullable=True),
+        _ts("totp_enrolled_at"),
         sa.Column("recovery_codes", sa.Text(), nullable=True),
         sa.Column("failed_logins", sa.Integer(), nullable=False, server_default="0"),
         _ts("locked_until"),
