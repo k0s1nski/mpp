@@ -1,7 +1,7 @@
 # ADR 0021: Authenticate every request and expose the app through an edge proxy
 
 - Title: Authenticate every request and expose the app through an edge proxy
-- Status: proposed
+- Status: accepted (owner, 2026-12-19); implemented in Phase 1
 - Date: 2026-12-19
 - Supersedes when accepted: the "no login, private network only" boundary of ADR 0008, ADR 0012 and ADR 0017
 

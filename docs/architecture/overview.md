@@ -47,7 +47,7 @@ are admin only. User management and sharing need a TOTP check in the last 5
 minutes (or a fresh `X-TOTP-Code`). Cookie requests that change data also need an
 `Origin` listed in `TRUSTED_SETTINGS_ORIGINS`; bearer requests do not.
 `TRUSTED_PROXIES` names the proxies whose `X-Forwarded-*` headers are believed.
-The first admin is created on the host with `make setup-admin`.
+The first admin is created on the host with `make setup-admin`. Outside access goes through the edge nginx sample in `deploy/edge-nginx/` (TLS, HSTS, 5 requests a minute on login routes, API description hidden); the frontend nginx keeps the scheme it reports in `X-Forwarded-Proto`.
 
 ## Daily job stages
 

@@ -15,7 +15,7 @@ next action. Read it first when resuming work.
 
 ## Next action
 
-Task 6: edge nginx sample and docs, then push Phase 1 and open its PR.
+Whole-branch review of Phase 1, push `feature/phase-1-auth-encryption`, open its PR. Then Task 18.
 
 ## Phases and tasks
 
@@ -27,7 +27,7 @@ Task 6: edge nginx sample and docs, then push Phase 1 and open its PR.
 | 3 | Admin setup, invitations, login service, TOTP | 0021 | 2 | done | see journal |
 | 4 | Web sessions, mobile tokens, global auth dependency | 0021 | 3 | done | see journal |
 | 5 | Login, invitation, TOTP enrolment, users screens, security headers | 0021 | 4, 17 | done | see journal |
-| 6 | Edge nginx sample and docs | 0021 | 4 | todo | |
+| 6 | Edge nginx sample and docs | 0021 | 4 | done | see journal |
 | **Phase 2** | **File imports** | 0020, 0024 | 1–4 | | |
 | 7 | Accounts, institutions, import journal (`import_batch`, `import_issue`) | 0020, 0024 | 4 | todo | |
 | 7b | Owner-defined groupings and pockets | 0020 | 7 | todo | |
@@ -81,3 +81,5 @@ built once, directly in the Océan look.
   `PATCH /api/auth/me`; axe contrast check on Accueil in both themes.
 - 2026-12-19: Task 5 done: Connexion, invitation and TOTP enrolment (local QR code), Réglages ›
   Utilisateurs and Sécurité, sensitive-action code prompt, viewer read-only UI, nginx security headers.
+- 2026-12-19: Task 6 done: `deploy/edge-nginx/` (validated with `nginx -t`), README first login,
+  ADR 0021 accepted, frontend nginx keeps the edge's `X-Forwarded-Proto` (Compose and Helm).
