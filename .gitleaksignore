@@ -1,0 +1,3 @@
+# Reviewed Gitleaks false positives (ADR 0026). One fingerprint per line: commit:path:rule:line.
+# PEM markers in an assertion of test_pem_pasted_on_one_line_is_rebuilt; the key is generated per test run.
+1ae6a1ef43c4971b6a183f3ba78ecb464afa38b2:app/backend/tests/test_enable_banking.py:private-key:202

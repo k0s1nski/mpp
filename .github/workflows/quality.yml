@@ -1,0 +1,60 @@
+name: Code quality
+
+# SonarQube Cloud (free for public repositories): bugs, code smells, security hotspots,
+# duplication and coverage, with the quality gate enforced (ADR 0026).
+# Set-up, once: import the repository on https://sonarcloud.io (organization
+# `k0s1nski`, project key `k0s1nski_mpp`), turn off Automatic Analysis, and add the
+# token as the repository secret SONAR_TOKEN. Until the secret exists the job fails
+# with a message saying so (it never passes silently).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sonarqube:
+    name: SonarQube Cloud
+    # Secrets are not given to pull requests from forks; those get the other checks only.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read # pull request decoration
+    steps:
+      - name: Check out the whole history (blame and new-code detection)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Require the SONAR_TOKEN secret
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -z "${SONAR_TOKEN}" ]; then
+            echo "::error title=SonarQube Cloud not configured::Add the SONAR_TOKEN repository secret (see the header of .github/workflows/quality.yml)."
+            exit 1
+          fi
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Install locked Python dependencies
+        run: make sync
+
+      - name: Backend tests with coverage
+        run: make coverage
+
+      - name: Analyse and wait for the quality gate
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: https://sonarcloud.io

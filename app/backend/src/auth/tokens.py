@@ -25,7 +25,7 @@ def _pair(session, device: Device, family_id: str, now: datetime.datetime) -> di
     session.add(RefreshToken(device_id=device.id, token_hash=hash_token(refresh), family_id=family_id,
                              access_token_hash=hash_token(access), access_expires_at=now + ACCESS_LIFETIME,
                              issued_at=now, expires_at=now + REFRESH_INACTIVITY))
-    return {"access_token": access, "refresh_token": refresh, "token_type": "bearer",
+    return {"access_token": access, "refresh_token": refresh, "token_type": "bearer",  # nosec B105  # OAuth token type
             "expires_in": int(ACCESS_LIFETIME.total_seconds())}
 
 

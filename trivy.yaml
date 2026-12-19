@@ -1,0 +1,21 @@
+# Trivy settings shared by CI (.github/workflows/security.yml) and local runs:
+#   trivy fs .            (dependencies, secrets, Dockerfile/Helm/Kubernetes misconfigurations)
+#   trivy image <image>   (OS packages and libraries in a built image)
+# Gate: any MEDIUM, HIGH or CRITICAL finding that has a fix fails (ADR 0026).
+# Accepted findings live in .trivyignore.yaml, each with its reason.
+severity:
+  - MEDIUM
+  - HIGH
+  - CRITICAL
+exit-code: 1
+ignorefile: .trivyignore.yaml
+scan:
+  scanners:
+    - vuln
+    - secret
+    - misconfig
+  skip-dirs:
+    - app/frontend/node_modules
+    - app/backend/.venv
+vulnerability:
+  ignore-unfixed: true

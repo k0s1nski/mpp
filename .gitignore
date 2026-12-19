@@ -21,3 +21,7 @@ app/frontend/dist/
 secrets/
 samples/
 /backups/
+.coverage
+coverage.xml
+*.sarif
+.scannerwork/

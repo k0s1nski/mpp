@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import re
 import urllib.request
-import xml.etree.ElementTree as ElementTree
 from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from urllib.parse import quote
 
+from defusedxml import ElementTree
 from langchain_core.messages import HumanMessage, SystemMessage
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -23,6 +23,8 @@ logger = get_logger("news")
 
 RSS_URL = "https://news.google.com/rss/search?q={query}&hl=fr&gl=FR&ceid=FR:fr"
 RSS_TIMEOUT_SECONDS = 10
+# Upper bound on one RSS response; a larger feed is refused rather than parsed.
+RSS_MAX_BYTES = 2 * 1024 * 1024
 NEWS_WINDOW = timedelta(days=7)
 _SUFFIXES = re.compile(r"(\s+(group|groupe|se|sa|s\.a\.|nv|n\.v\.|plc|ag|inc\.?))+$", re.IGNORECASE)
 RELEVANCE_PROMPT = (
@@ -43,7 +45,11 @@ def short_name(name: str) -> str:
 def fetch_google_rss(company_name: str, opener=urllib.request.urlopen) -> list[NewsItem]:
     url = RSS_URL.format(query=quote(f'"{company_name}"'))
     with opener(url, timeout=RSS_TIMEOUT_SECONDS) as response:
-        root = ElementTree.fromstring(response.read())
+        body = response.read(RSS_MAX_BYTES + 1)
+    if len(body) > RSS_MAX_BYTES:
+        raise ValueError("The RSS feed is larger than the allowed size.")
+    # defusedxml refuses entity expansion and external entities (untrusted feed).
+    root = ElementTree.fromstring(body)
     items = []
     for item in root.iter("item"):
         title, link = (item.findtext("title") or "").strip(), (item.findtext("link") or "").strip()
@@ -107,7 +113,7 @@ def collect_news(session: Session, provider: MarketDataProvider, instrument_id: 
                     if item.published_at is not None and item.published_at < cutoff:
                         continue
                     found.setdefault(item.url, (item, label))
-            except (ProviderError, OSError, ElementTree.ParseError) as error:
+            except (ProviderError, OSError, ElementTree.ParseError, ValueError) as error:
                 detail["warnings"].setdefault(instrument.symbol, []).append(f"{label.split('_')[0]}: {error}")
         new = []
         for url, (item, label) in found.items():

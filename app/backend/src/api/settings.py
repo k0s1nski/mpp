@@ -75,7 +75,7 @@ SETTING_DEFINITIONS: tuple[dict[str, Any], ...] = (
      "description": "Collez le contenu du fichier .pem. Seule son empreinte SHA-256 est affichée ensuite."},
 )
 DEFINITIONS_BY_KEY = {item["key"]: item for item in SETTING_DEFINITIONS}
-_SECRET_ONE_BY_ONE = "Les clés secrètes s'enregistrent une par une, avec une vérification du code de sécurité."
+_SECRET_ONE_BY_ONE = "Les clés secrètes s'enregistrent une par une, avec une vérification du code de sécurité."  # nosec B105  # UI message, not a password
 
 
 class SettingsUpdate(BaseModel):

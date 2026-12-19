@@ -114,6 +114,10 @@ RSS and the LLM are faked, and each test gets a fresh migrated SQLite database
 fixture), and the scheduler stays off (`SCHEDULER_ENABLED=false`). Browser tests (`app/frontend/e2e/`, `make frontend-e2e`) mock
 every `/api` call and fail on any unmocked request.
 
+## CI/CD and supply chain
+
+ADR 0026, `docs/operations/security-ci.md`. `ci.yml` builds and tests; `security.yml` (PRs, `main`, daily) gates on Trivy (dependencies, secrets, Dockerfile/Helm/Kubernetes files and the three built images, MEDIUM and above with a fix), Gitleaks over the whole history, CodeQL (Python, TypeScript, Actions), Bandit (every severity), pip-audit and npm audit (any advisory, registry signatures), zizmor and actionlint, and dependency review on PRs; `quality.yml` runs SonarQube Cloud with backend coverage and waits for its quality gate; `scorecard.yml` runs OpenSSF Scorecard. `images.yml` scans each image before pushing it with an SBOM and SLSA provenance, then signs it with cosign and adds a build attestation. Actions are pinned by commit SHA, base images by digest, workflows start from `permissions: {}`; Dependabot keeps the pins current. Accepted findings: `.trivyignore.yaml`, `.gitleaksignore`, inline `# nosec` (each with its reason). The news job parses Google News RSS with `defusedxml`, 2 MiB at most.
+
 ## Kubernetes
 
 `deploy/helm/trading-back/` deploys PostgreSQL, the API (with its scheduler, `backend.scheduler.*`), the dashboard, the optional collector CronJob (`collector.enabled`, off by default), optional Ollama, an optional encrypted backup CronJob (`backup.enabled`, age public keys in `backup.ageRecipients`, PVC kept on uninstall; it mounts only the database password) and an optional ingress with cert-manager TLS (ADR 0018). Chart workloads do not mount service-account tokens because they do not call the Kubernetes API. `deploy/kubernetes/daily-collection-cronjob.yaml` remains a standalone collector example.

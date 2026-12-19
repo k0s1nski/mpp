@@ -27,8 +27,8 @@ class FakeResponse:
     def __init__(self, body):
         self.body = body
 
-    def read(self):
-        return self.body
+    def read(self, size=-1):
+        return self.body if size is None or size < 0 else self.body[:size]
 
     def __enter__(self):
         return self
@@ -65,6 +65,19 @@ def test_rss_parsing():
     assert items[0].published_at == datetime(2026, 11, 26, 8, tzinfo=timezone.utc)
     assert "q=%22Sopra%20Steria%22" in requested[0][0] and "hl=fr" in requested[0][0]
     assert requested[0][1] == 10
+
+
+def test_rss_with_entity_expansion_is_refused():
+    bomb = (b'<?xml version="1.0"?><!DOCTYPE r [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;">]>'
+            b'<rss><channel><item><title>&b;</title><link>https://x</link></item></channel></rss>')
+    with pytest.raises(ValueError):
+        fetch_google_rss("Sopra Steria", opener=lambda url, timeout: FakeResponse(bomb))
+
+
+def test_rss_larger_than_the_limit_is_refused(monkeypatch):
+    monkeypatch.setattr(news, "RSS_MAX_BYTES", 16)
+    with pytest.raises(ValueError):
+        fetch_google_rss("Sopra Steria", opener=lambda url, timeout: FakeResponse(RSS))
 
 
 def test_short_name_drops_corporate_suffixes():

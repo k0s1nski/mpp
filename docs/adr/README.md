@@ -34,6 +34,7 @@ operational prerequisite is in place.
 | [0023](0023-ocean-design-and-administration-settings.md) | Océan visual design and an administration settings screen | Accepted. Bento look in light and dark themes; admin screen for AI, Enable Banking and runtime settings, with write-only encrypted secrets. Implemented: Océan look and write-only AI keys; the Enable Banking and other sections arrive with their phases. |
 | [0024](0024-import-and-job-run-history.md) | Keep a history of imports and job runs | Accepted and implemented. Import journal with per-row issues and revert, file hash only (no raw files), `job_execution` and `bank_sync_run` per run, 24-month retention. |
 | [0025](0025-automatic-runs-and-daily-ease.md) | Run everything on its own and remove daily chores | Accepted and implemented. Scheduler in the API with catch-up, refresh after each change, to-do list, Web Push, import auto-detection with remembered accounts, spending categories, daily backup without cron. |
+| [0026](0026-security-and-quality-gates-in-ci.md) | Security and quality gates in CI/CD | Proposed and implemented. Trivy (repository and images), Gitleaks, CodeQL, Bandit, pip-audit, npm audit, zizmor, dependency review, SonarQube Cloud, Scorecard; actions and images pinned; images signed with SBOM and provenance. |
 
 ## Status and follow-ups
 
