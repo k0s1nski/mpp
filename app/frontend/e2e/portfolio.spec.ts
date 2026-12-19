@@ -10,6 +10,31 @@ test.describe("Portefeuille", () => {
     await expect(summary.getByText("+400,00 €")).toBeVisible();
   });
 
+  test("prioritizes a missing fund NAV and opens its entry dialog", async ({ page, api }) => {
+    api.override("GET", "/api/portfolio", (route) => json(route, {
+      ...portfolio,
+      positions: portfolio.positions.map((position) => position.instrument_id === 3
+        ? { ...position, price: null, value: null, unrealised: null, missing: "no_nav" }
+        : position),
+    }));
+    await page.goto("/");
+    await page.getByRole("button", { name: "Saisir une valeur" }).click();
+    const dialog = page.getByRole("dialog", { name: "Valeur liquidative" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByLabel("Date").fill("2026-11-27");
+    await dialog.getByLabel("Valeur par part").fill("45.50");
+    await dialog.getByRole("button", { name: "Enregistrer", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect.poll(() => api.calls.filter((call) => call === "POST /api/instruments/3/nav").length).toBe(1);
+  });
+
+  test("offers collection refresh for a position without a market price", async ({ page, api }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Actualiser les données" }).click();
+    await expect.poll(() => api.calls.filter((call) => call === "POST /api/collection/run").length).toBe(1);
+    await expect(page.getByRole("status")).toContainText("Collecte des cours");
+  });
+
   test("shows one card per account with cash when deposits exist", async ({ page }) => {
     await page.goto("/");
     const accounts = page.getByRole("region", { name: "Comptes" });
@@ -38,7 +63,7 @@ test.describe("Portefeuille", () => {
 
   test("lists holdings, labels the fund estimate and the missing price", async ({ page }) => {
     await page.goto("/");
-    const holdings = page.getByRole("region", { name: "Positions" });
+    const holdings = page.getByRole("region", { name: "Positions", exact: true });
     await expect(holdings.getByRole("row")).toHaveCount(5); // header + 4 positions
     await expect(holdings.getByText("estimation")).toBeVisible();
     await expect(holdings.getByText("Pas encore de cours")).toBeVisible();
@@ -46,7 +71,7 @@ test.describe("Portefeuille", () => {
 
   test("selecting a row opens the holding", async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("region", { name: "Positions" }).getByRole("link", { name: /AIR\.PA/ }).click();
+    await page.getByRole("region", { name: "Positions", exact: true }).getByRole("link", { name: /AIR\.PA/ }).click();
     await expect(page).toHaveURL(/#\/holding\/1$/);
     await expect(page.getByRole("heading", { level: 1, name: "Airbus SE" })).toBeVisible();
   });
@@ -77,7 +102,7 @@ test.describe("Portefeuille", () => {
 
   test("fits the viewport", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("region", { name: "Positions" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Positions", exact: true })).toBeVisible();
     await expectNoHorizontalScroll(page);
   });
 });
@@ -102,5 +127,5 @@ test("flags returns that leave out a holding without a price", async ({ page, ap
 test("shows fractional quantities to six decimals", async ({ page, api }) => {
   api.override("GET", "/api/portfolio", (route) => json(route, { ...portfolio, positions: [{ ...portfolio.positions[0], quantity: "3.123456" }] }));
   await page.goto("/");
-  await expect(page.getByRole("region", { name: "Positions" }).getByText("3,123456")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Positions", exact: true }).getByText("3,123456")).toBeVisible();
 });

@@ -27,12 +27,14 @@ operational prerequisite is in place.
 | [0016](0016-async-run-agent-task-api.md) | Run the manual stock update workflow as an asynchronous task | Superseded by ADR 0017: `/api/run-agent` and the WebSocket API were removed. |
 | [0017](0017-direct-yahoo-data-and-deterministic-signals.md) | Direct Yahoo data, deterministic signals, AI only to explain | Current design: Yahoo/RSS daily collection, accounts and transactions with PMP, FCPE estimate, rule-based signals with reasons, LLM explanations behind a number guard, read-only MCP server. |
 | [0018](0018-helm-chart-kubernetes-deployment.md) | Deploy the full stack with a self-contained Helm chart | `deploy/helm/trading-back` deploys PostgreSQL, API, dashboard, collector CronJob, optional Ollama and ingress with optional cert-manager TLS; generated secrets are kept across upgrades and uninstall; images are published to GHCR. |
+| [0019](0019-terminal-dashboard-and-prioritized-next-step.md) | Use a terminal-style portfolio dashboard with a data-driven next step | Responsive sidebar navigation and prioritized portfolio follow-up reuse existing API routes and forms; no persistence or backend contract changes. |
 
 ## Status and follow-ups
 
-ADR 0017 is the current design. ADRs 0003, 0006, 0009, 0012 (bootstrap
-database), 0014 and 0016 are superseded; 0002, 0004 and 0007 are partly
-historical as described above. Open boundaries:
+ADR 0017 is the current market-data and domain design; ADR 0019 records the
+current dashboard layout and next-step policy. ADRs 0003, 0006, 0009, 0012
+(bootstrap database), 0014 and 0016 are superseded; 0002, 0004 and 0007 are
+partly historical as described above. Open boundaries:
 
 - **Free data (ADR 0017):** `yfinance` is unofficial; watch the `job_run`
   failures shown on the Transactions page, and keep the `MarketDataProvider`
