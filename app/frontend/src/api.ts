@@ -287,3 +287,22 @@ export const eventLabels: Record<string, string> = {
 
 export type NewsArticle = { id: number; url: string; title: string; source: string | null; published_at: string | null; provider: string; symbol: string };
 export type GeneratedText = { text: string; date: string; model: string };
+
+/** GET /api/accounts/balances: each account's amount and where it comes from. */
+export type AccountBalance = { account_id: number; amount: Dec; source: "computed" | "reported" | "manual"; reported_on: string | null };
+export type Institution = { id: number; name: string; country: string };
+export type BankConnection = {
+  id: number; institution_id: number; institution: string; status: "active" | "expired" | "revoked" | "error";
+  valid_until: string | null; days_left: number | null; last_success_at: string | null; last_error_code: string | null;
+  accounts: { id: number; name: string; kind: AccountKind; iban_masked: string | null }[];
+};
+export type CashMovementKind = "card" | "transfer" | "direct_debit" | "interest" | "fee" | "top_up" | "other";
+export type CashMovement = {
+  id: number; account_id: number; booking_date: string; amount: string; currency: string; label: string;
+  counterparty: string | null; kind: CashMovementKind; category_id: number | null; source: string;
+};
+export const cashKindLabels: Record<CashMovementKind, string> = {
+  card: "Carte", transfer: "Virement", direct_debit: "Prélèvement", interest: "Intérêts", fee: "Frais", top_up: "Rechargement", other: "Autre",
+};
+/** Accounts with a cash ledger (bank accounts and pockets). */
+export const CASH_ACCOUNT_KINDS: AccountKind[] = ["current", "savings", "pocket"];

@@ -57,6 +57,11 @@ WEBSOCKET_PORT = int(os.getenv("WEBSOCKET_PORT", 8000))
 OPENAI_API_KEY = _read_secret("OPENAI_API_KEY", "OPENAI_API_KEY_FILE")
 OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 MISTRAL_API_KEY = _read_secret("MISTRAL_API_KEY", "MISTRAL_API_KEY_FILE")
+# Enable Banking (ADR 0020): the private key file wins over the one saved in the app (ADR 0023).
+ENABLE_BANKING_PRIVATE_KEY = _read_secret("ENABLE_BANKING_PRIVATE_KEY", "ENABLE_BANKING_PRIVATE_KEY_FILE")
+ENABLE_BANKING_APP_ID = os.getenv("ENABLE_BANKING_APP_ID", "")
+# Public HTTPS address of the app, for the bank's redirect after consent.
+PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "")
 MISTRAL_MODEL = os.getenv("MISTRAL_MODEL", "mistral-small-latest")
 USE_OLLAMA = os.getenv("USE_OLLAMA", "false").lower() == "true"
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")

@@ -49,6 +49,13 @@ SIGNAL_STATUSES = ("buy_zone", "sell_zone", "neutral")
 EXPLANATION_SCOPES = ("holding", "digest")
 NEWS_PROVIDERS = ("yahoo", "google_rss")
 JOB_STATUSES = ("running", "succeeded", "failed")
+BANK_CONNECTION_STATUSES = ("pending", "active", "expired", "revoked", "error")
+CASH_MOVEMENT_KINDS = ("card", "transfer", "direct_debit", "interest", "fee", "top_up", "other")
+CASH_MOVEMENT_SOURCES = ("enable_banking", "trade_republic_csv", "manual")
+BALANCE_SNAPSHOT_SOURCES = ("enable_banking", "trade_republic_pdf", "manual")
+EXECUTION_STATUSES = ("running", "success", "partial", "failed")
+EXECUTION_TRIGGERS = ("schedule", "manual", "api")
+BANK_SYNC_STATUSES = ("success", "partial", "failed", "consent_expired", "rate_limited")
 
 
 class Instrument(Base):
@@ -123,6 +130,10 @@ class Account(Base):
     parent_account_id = Column(Integer, ForeignKey("account.id"), nullable=True, index=True)
     balance_source = Column(String(16), nullable=False, default="computed")
     manual_balance = Column(Numeric(18, 2), nullable=True)
+    bank_connection_id = Column(Integer, ForeignKey("bank_connection.id", ondelete="SET NULL"), nullable=True,
+                                index=True)
+    # Enable Banking account uid: opaque, tied to one consent; never shown or logged.
+    external_account_uid = Column(String(128), nullable=True)
 
 
 class Transaction(Base):
@@ -281,6 +292,10 @@ class JobRun(Base):
     finished_at = Column(DateTime(timezone=True), nullable=True)
     status = Column(String(16), nullable=False, default="running")
     detail = Column(JSON, nullable=False, default=dict)
+    execution_id = Column(Integer, ForeignKey("job_execution.id", ondelete="SET NULL"), nullable=True, index=True)
+    items_ok = Column(Integer, nullable=True)
+    items_failed = Column(Integer, nullable=True)
+    error_code = Column(String(48), nullable=True)
 
 
 class ImportBatch(Base):
@@ -347,3 +362,123 @@ class EmployeeSavingsPosition(Base):
     nav = Column(Numeric(18, 6), nullable=False)
     as_of = Column(Date, nullable=False)
     import_batch_id = Column(Integer, ForeignKey("import_batch.id", ondelete="CASCADE"), nullable=False, index=True)
+
+
+class BankConnection(Base):
+    """One Enable Banking consent (ADR 0020). The session id is encrypted with the data key."""
+
+    __tablename__ = "bank_connection"
+    __table_args__ = (CheckConstraint(_in("status", BANK_CONNECTION_STATUSES), name="ck_bank_connection_status"),)
+
+    id = Column(Integer, primary_key=True)
+    institution_id = Column(Integer, ForeignKey("institution.id"), nullable=False, index=True)
+    owner_user_id = Column(Integer, ForeignKey("app_user.id", ondelete="SET NULL"), nullable=True, index=True)
+    session_id = Column(EncryptedText("bank_connection.session_id"), nullable=True)
+    # SHA-256 of the one-time state sent to the bank while the consent is pending.
+    state_hash = Column(String(64), nullable=True, unique=True)
+    valid_until = Column(DateTime(timezone=True), nullable=True)
+    status = Column(String(16), nullable=False, default="pending")
+    last_success_at = Column(DateTime(timezone=True), nullable=True)
+    last_error_code = Column(String(48), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
+
+
+class Category(Base):
+    __tablename__ = "category"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(60), nullable=False)
+    parent_id = Column(Integer, ForeignKey("category.id"), nullable=True)
+    # Own-account transfers: left out of spending.
+    is_transfer = Column(Boolean, nullable=False, default=False)
+
+
+class CashMovement(Base):
+    """Bank and card movements that are not securities trades (ADR 0020)."""
+
+    __tablename__ = "cash_movement"
+    __table_args__ = (
+        CheckConstraint(_in("kind", CASH_MOVEMENT_KINDS), name="ck_cash_movement_kind"),
+        CheckConstraint(_in("source", CASH_MOVEMENT_SOURCES), name="ck_cash_movement_source"),
+        UniqueConstraint("account_id", "source", "external_id", name="uq_cash_movement_external_id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    account_id = Column(Integer, ForeignKey("account.id"), nullable=False, index=True)
+    booking_date = Column(Date, nullable=False, index=True)
+    value_date = Column(Date, nullable=True)
+    amount = Column(Numeric(18, 2), nullable=False)
+    currency = Column(String(3), nullable=False, default="EUR")
+    original_amount = Column(Numeric(18, 2), nullable=True)
+    original_currency = Column(String(3), nullable=True)
+    label = Column(EncryptedText("cash_movement.label"), nullable=False)
+    label_hash = Column(String(64), nullable=False, index=True)
+    counterparty = Column(EncryptedText("cash_movement.counterparty"), nullable=True)
+    counterparty_hash = Column(String(64), nullable=True, index=True)
+    reference = Column(EncryptedText("cash_movement.reference"), nullable=True)
+    mcc = Column(String(4), nullable=True)
+    category_id = Column(Integer, ForeignKey("category.id", ondelete="SET NULL"), nullable=True, index=True)
+    kind = Column(String(16), nullable=False, default="other")
+    status = Column(String(8), nullable=False, default="booked")
+    source = Column(String(32), nullable=False)
+    external_id = Column(String(128), nullable=False)
+    import_batch_id = Column(Integer, ForeignKey("import_batch.id", ondelete="SET NULL"), nullable=True, index=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
+
+
+class BalanceSnapshot(Base):
+    """A balance as the bank reports it, to check the computed one."""
+
+    __tablename__ = "balance_snapshot"
+    __table_args__ = (
+        CheckConstraint(_in("source", BALANCE_SNAPSHOT_SOURCES), name="ck_balance_snapshot_source"),
+        UniqueConstraint("account_id", "date", "source", name="uq_balance_snapshot_day"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    account_id = Column(Integer, ForeignKey("account.id"), nullable=False, index=True)
+    date = Column(Date, nullable=False)
+    amount = Column(Numeric(18, 2), nullable=False)
+    currency = Column(String(3), nullable=False, default="EUR")
+    source = Column(String(24), nullable=False)
+
+
+class JobExecution(Base):
+    """One run of a job, grouping its stage runs (ADR 0024). ``summary`` holds counts, no personal value."""
+
+    __tablename__ = "job_execution"
+    __table_args__ = (
+        CheckConstraint(_in("status", EXECUTION_STATUSES), name="ck_job_execution_status"),
+        CheckConstraint(_in("trigger", EXECUTION_TRIGGERS), name="ck_job_execution_trigger"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    job = Column(String(32), nullable=False)
+    trigger = Column(String(16), nullable=False, default="schedule")
+    user_id = Column(Integer, ForeignKey("app_user.id", ondelete="SET NULL"), nullable=True)
+    started_at = Column(DateTime(timezone=True), nullable=False, default=_now)
+    finished_at = Column(DateTime(timezone=True), nullable=True)
+    status = Column(String(16), nullable=False, default="running")
+    summary = Column(JSON, nullable=False, default=dict)
+
+
+class BankSyncRun(Base):
+    """One bank connection synced by one execution: counts and codes, never a response body."""
+
+    __tablename__ = "bank_sync_run"
+    __table_args__ = (CheckConstraint(_in("status", BANK_SYNC_STATUSES), name="ck_bank_sync_run_status"),)
+
+    id = Column(Integer, primary_key=True)
+    execution_id = Column(Integer, ForeignKey("job_execution.id", ondelete="CASCADE"), nullable=True, index=True)
+    bank_connection_id = Column(Integer, ForeignKey("bank_connection.id", ondelete="CASCADE"), nullable=False,
+                                index=True)
+    status = Column(String(16), nullable=False)
+    accounts_updated = Column(Integer, nullable=False, default=0)
+    movements_new = Column(Integer, nullable=False, default=0)
+    movements_duplicate = Column(Integer, nullable=False, default=0)
+    balance_date = Column(Date, nullable=True)
+    http_status = Column(Integer, nullable=True)
+    error_code = Column(String(48), nullable=True)
+    consent_days_left = Column(Integer, nullable=True)
+    started_at = Column(DateTime(timezone=True), nullable=False, default=_now)
+    finished_at = Column(DateTime(timezone=True), nullable=True)

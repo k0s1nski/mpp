@@ -16,7 +16,7 @@ from decimal import Decimal
 from sqlalchemy import insert, select
 from sqlalchemy.orm import Session
 
-from models.schema import Account, AssetGroup
+from models.schema import Account, AssetGroup, BalanceSnapshot
 from services.accounting import ZERO, account_summary
 
 SECURITIES_KINDS = ("cto", "pea", "employee_savings")
@@ -81,11 +81,19 @@ def account_balances(session: Session, as_of: date, account_ids: set[int] | None
         if account.kind in SECURITIES_KINDS:
             summary = summaries[account.id]
             balances[account.id] = None if summary["incomplete"] else summary["value"] + (summary["cash"] or ZERO)
+        elif account.balance_source == "reported":
+            # Linked through Enable Banking: the latest balance the bank reported up to that day.
+            reported = session.scalar(select(BalanceSnapshot.amount).where(
+                BalanceSnapshot.account_id == account.id, BalanceSnapshot.date <= as_of)
+                .order_by(BalanceSnapshot.date.desc(), BalanceSnapshot.id.desc()).limit(1))
+            balances[account.id] = None if reported is None else Decimal(reported)
         else:
-            # Bank accounts and pockets: the balance the owner entered; bank-reported ones arrive in Phase 3.
             balances[account.id] = None if account.manual_balance is None else Decimal(account.manual_balance)
     for account in accounts:
-        if account.kind == "pocket" and account.parent_account_id in balances and account.id in balances:
+        # Only a pocket the owner keeps by hand is carved out of its parent; a pocket the bank reports
+        # is already outside the parent's balance.
+        if (account.kind == "pocket" and account.balance_source == "manual"
+                and account.parent_account_id in balances and account.id in balances):
             parent_balance, pocket_balance = balances[account.parent_account_id], balances[account.id]
             if parent_balance is not None and pocket_balance is not None:
                 balances[account.parent_account_id] = parent_balance - pocket_balance

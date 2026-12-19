@@ -39,7 +39,7 @@ def _run(task_id: str, instrument_id: int | None, **options) -> None:
     with _lock:
         _tasks[task_id].update(status="running", updated_at=monotonic())
     try:
-        result = run_collection(instrument_id=instrument_id, **options)
+        result = run_collection(instrument_id=instrument_id, trigger="manual", **options)
         state = {"status": "succeeded" if result["success"] else "failed", "result": result,
                  "error": None if result["success"] else "Certaines étapes ont échoué. Consultez les journaux du serveur."}
     except Exception:

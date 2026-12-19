@@ -43,7 +43,7 @@ def serialize_instrument(instrument: Instrument) -> dict:
 
 def _collect(instrument_id: int) -> None:
     try:
-        run_collection(instrument_id=instrument_id)
+        run_collection(instrument_id=instrument_id, trigger="api")
     except Exception:
         logger.exception("Background collection failed for instrument %s", instrument_id)
 

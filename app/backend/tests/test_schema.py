@@ -23,7 +23,7 @@ EXPECTED_TABLES = {
     "job_run",
 }
 AUTH_TABLES = {"app_user", "invitation", "web_session", "device", "refresh_token", "auth_event", "account_access"}
-HEAD = "20261219_0006"
+HEAD = "20261219_0008"
 
 
 @pytest.fixture
@@ -213,3 +213,60 @@ def test_group_upgrade_seeds_and_maps_existing_accounts(tmp_path):
         command.downgrade(_alembic_config(connection), "20261219_0005")
         assert "asset_group" not in inspect(connection).get_table_names()
     engine.dispose()
+
+
+BANKING_TABLES = {"bank_connection", "cash_movement", "category", "balance_snapshot"}
+
+
+def test_banking_upgrade_from_previous_revision(tmp_path):
+    from alembic import command
+
+    from database.init_db import _alembic_config
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'banking.db'}")
+    with engine.begin() as connection:
+        command.upgrade(_alembic_config(connection), "20261219_0006")
+    with engine.begin() as connection:
+        command.upgrade(_alembic_config(connection), "head")
+    assert BANKING_TABLES <= set(inspect(engine).get_table_names())
+    columns = {column["name"] for column in inspect(engine).get_columns("account")}
+    assert {"bank_connection_id", "external_account_uid"} <= columns
+    with engine.begin() as connection:
+        command.downgrade(_alembic_config(connection), "20261219_0006")
+    assert not BANKING_TABLES & set(inspect(engine).get_table_names())
+    engine.dispose()
+
+
+def test_bank_data_is_ciphertext_and_unique(engine):
+    from sqlalchemy import text
+
+    from models.schema import Account, BalanceSnapshot, BankConnection, CashMovement, Institution
+
+    with Session(engine) as session:
+        bank = Institution(name="Banque Test", country="FR", access="enable_banking", aspsp_name="Banque Test")
+        session.add(bank)
+        session.flush()
+        connection = BankConnection(institution_id=bank.id, session_id="sess-secret-1", status="active")
+        session.add(connection)
+        session.flush()
+        account = Account(name="Courant", kind="current", broker="Banque Test", bank_connection_id=connection.id,
+                          external_account_uid="uid-1")
+        session.add(account)
+        session.flush()
+        common = {"account_id": account.id, "booking_date": date(2026, 11, 2), "amount": -12, "currency": "EUR",
+                  "kind": "card", "source": "enable_banking"}
+        session.add(CashMovement(**common, label="CARTE BOULANGERIE DUPONT", label_hash="a" * 64,
+                                 counterparty="Dupont", reference="ref-9", external_id="e-1"))
+        session.add(BalanceSnapshot(account_id=account.id, date=date(2026, 11, 30), amount=100, source="enable_banking"))
+        session.commit()
+        raw = session.execute(text("SELECT label || counterparty || reference FROM cash_movement")).scalar_one()
+        assert "DUPONT" not in raw.upper() and "ref-9" not in raw
+        assert "sess-secret-1" not in session.execute(text("SELECT session_id FROM bank_connection")).scalar_one()
+        assert session.query(CashMovement).one().label == "CARTE BOULANGERIE DUPONT"
+        session.add(CashMovement(**common, label="x", label_hash="b" * 64, external_id="e-1"))
+        with pytest.raises(IntegrityError):
+            session.flush()
+        session.rollback()
+        session.add(BalanceSnapshot(account_id=account.id, date=date(2026, 11, 30), amount=101, source="enable_banking"))
+        with pytest.raises(IntegrityError):
+            session.flush()

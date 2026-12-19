@@ -27,7 +27,7 @@ test.describe("Navigation", () => {
     test.skip(isMobile, "no hardware keyboard on mobile");
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    const order = ["Mon Pti’Pécule", "Portefeuille", "Opérations", "Importer", "Actualités", "Réglages", "Passer au thème sombre", "Ajouter une opération"];
+    const order = ["Mon Pti’Pécule", "Portefeuille", "Comptes", "Mouvements", "Opérations", "Importer", "Actualités", "Réglages", "Passer au thème sombre", "Ajouter une opération"];
     for (const name of order) {
       await page.keyboard.press("Tab");
       await expect(page.locator(":focus")).toHaveAccessibleName(name);

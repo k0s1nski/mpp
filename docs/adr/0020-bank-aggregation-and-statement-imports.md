@@ -1,7 +1,7 @@
 # ADR 0020: Aggregate bank accounts with Enable Banking and broker statement imports
 
 - Title: Aggregate bank accounts with Enable Banking and broker statement imports
-- Status: accepted (Phase 2, 2026-12-19; Enable Banking step still to build)
+- Status: accepted (2026-12-19; implemented in Phases 2 and 3)
 - Date: 2026-12-19
 - Revisits: ADR 0017 ("no broker import"), ADR 0007/0017 account model
 
@@ -177,7 +177,10 @@ URL from ADR 0021 (`https://<domain>/api/banking/callback`).
    rows of the Trade Republic export are counted as ignored until the cash
    tables of step 3 exist.
 3. Enable Banking connection, `banks` stage and cash views, after ADR 0021
-   authentication ships.
+   authentication ships. Done (Phase 3): consent with a one-time hashed state
+   on a public callback, accounts linked by IBAN blind index, a manual pocket
+   of a linked parent taken over by name, Comptes (net worth by grouping,
+   consent renewal banner) and Mouvements pages.
 
 ## Validation plan
 
@@ -195,4 +198,4 @@ and `services/banking/`, `app/frontend/src/pages/TransactionsPage.tsx`.
 
 ## Related issues or pull requests
 
-PR for Phase 2 (`feature/phase-2-imports`).
+PR #8 (Phase 2, imports); Phase 3 PR (`feature/phase-3-enable-banking`).

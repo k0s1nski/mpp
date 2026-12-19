@@ -41,6 +41,10 @@ def read_secret(key: str) -> str | None:
 
 
 def _hint(value: str) -> str | None:
+    if "-----BEGIN" in value:  # a PEM key: its fingerprint, since its last characters are the footer
+        from services.banking.keys import fingerprint
+
+        return fingerprint(value)
     return value[-_HINT_LENGTH:] if len(value) >= _HINT_MIN_LENGTH else None
 
 
@@ -61,6 +65,10 @@ def save_secret(key: str, value: str | None) -> None:
     if server_secret(key):
         raise SecretLocked(key)
     value = (value or "").strip()
+    if value and key == "ENABLE_BANKING_PRIVATE_KEY":
+        from services.banking.keys import normalise_pem
+
+        value = normalise_pem(value)  # raises ValueError for anything but an RSA private key
     if value:
         write_settings({key: value})
     else:

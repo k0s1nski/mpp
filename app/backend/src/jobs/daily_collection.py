@@ -11,13 +11,15 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from database.init_db import SessionLocal, init_database
-from models.schema import CorporateEvent, FundamentalSnapshot, Instrument, JobRun, PriceDaily, Transaction
+from models.schema import CorporateEvent, FundamentalSnapshot, Instrument, JobExecution, JobRun, PriceDaily, Transaction
 from services.market_data import MarketDataProvider, ProviderError, get_market_data_provider
 from utils.logger import get_logger
 
 logger = get_logger("daily_collection")
 
-STAGES = ("prices", "benchmark", "news", "signals", "explanations")
+STAGES = ("banks", "prices", "benchmark", "news", "signals", "explanations")
+# Stages about the whole household, skipped when a run targets one instrument.
+GLOBAL_STAGES = {"banks"}
 BENCHMARK_SYMBOL = "^FCHI"
 BENCHMARK_NAME = "CAC 40"
 HISTORY_BEFORE_FIRST_TRANSACTION = timedelta(days=365)
@@ -195,7 +197,14 @@ def _forced_explanations_stage(session, _provider, instrument_id, today):
     return explanations_stage(session, today, instrument_id=instrument_id, force=True)
 
 
+def _banks_stage(session, provider, instrument_id, today, execution_id=None):
+    from services.banking.sync import banks_stage
+
+    return banks_stage(session, provider, instrument_id, today, execution_id=execution_id)
+
+
 STAGE_HANDLERS: dict[str, StageHandler] = {
+    "banks": _banks_stage,
     "prices": _prices_stage,
     "benchmark": _benchmark_stage,
     "news": _news_stage,
@@ -204,34 +213,66 @@ STAGE_HANDLERS: dict[str, StageHandler] = {
 }
 
 
+def _execution_status(statuses: list[str]) -> str:
+    if not statuses or all(status == "succeeded" for status in statuses):
+        return "success"
+    return "failed" if all(status == "failed" for status in statuses) else "partial"
+
+
 def run_collection(instrument_id: int | None = None, *, provider: MarketDataProvider | None = None,
                    stages: tuple[str, ...] = STAGES, today: date | None = None,
-                   force_explanations: bool = False) -> dict:
-    """Run the stages in order. `force_explanations` rewrites the AI texts even when their inputs are unchanged."""
+                   force_explanations: bool = False, trigger: str = "schedule", user_id: int | None = None) -> dict:
+    """Run the stages in order. `force_explanations` rewrites the AI texts even when their inputs are unchanged.
+
+    One ``job_execution`` groups the stage runs (ADR 0024); its summary holds statuses and counts only.
+    """
     provider = provider or get_market_data_provider()
     today = today or date.today()
     outcome: dict = {"success": True, "stages": {}}
+    with SessionLocal() as session:
+        execution = JobExecution(job="daily_collection" if instrument_id is None else "instrument_collection",
+                                 trigger=trigger, user_id=user_id, started_at=_now(), status="running", summary={})
+        session.add(execution)
+        session.commit()
+        execution_id = execution.id
     for stage in stages:
+        if stage in GLOBAL_STAGES and instrument_id is not None:
+            continue
         handler = _forced_explanations_stage if stage == "explanations" and force_explanations else STAGE_HANDLERS.get(stage)
         if handler is None:
             continue
         with SessionLocal() as session:
-            run = JobRun(job="daily", stage=stage, started_at=_now(), status="running", detail={})
+            run = JobRun(job="daily", stage=stage, started_at=_now(), status="running", detail={},
+                         execution_id=execution_id)
             session.add(run)
             session.commit()
             try:
-                detail = handler(session, provider, instrument_id, today)
+                if stage == "banks":
+                    detail = handler(session, provider, instrument_id, today, execution_id=execution_id)
+                else:
+                    detail = handler(session, provider, instrument_id, today)
                 failed = bool(detail.get("errors"))
                 session.commit()
             except Exception as error:  # a failed stage is recorded; later stages still run
                 session.rollback()
                 logger.exception("Collection stage %s failed", stage)
                 detail, failed = {"error": f"{type(error).__name__}: {error}"}, True
+                run.error_code = type(error).__name__[:48]
             stage_status = "failed" if failed else "succeeded"
+            errors = detail.get("errors")
+            run.items_failed = len(errors) if isinstance(errors, dict) else None
             run.status, run.detail, run.finished_at = stage_status, detail, _now()
             session.commit()
         outcome["stages"][stage] = {"status": stage_status, "detail": detail}
         outcome["success"] = outcome["success"] and not failed
+    with SessionLocal() as session:
+        execution = session.get(JobExecution, execution_id)
+        statuses = {stage: result["status"] for stage, result in outcome["stages"].items()}
+        execution.status = _execution_status(list(statuses.values()))
+        execution.summary = {"stages": statuses}
+        execution.finished_at = _now()
+        session.commit()
+    outcome["execution_id"] = execution_id
     return outcome
 
 

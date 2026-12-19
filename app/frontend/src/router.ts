@@ -6,13 +6,16 @@ export type Route =
   | { page: "transactions" }
   | { page: "news" }
   | { page: "import" }
+  | { page: "accounts" }
+  | { page: "cashflow" }
   | { page: "settings" };
 
 export function parseRoute(hash: string): Route {
-  const path = hash.replace(/^#\/?/, "");
+  // "#/accounts?banque=liee": the query is for the page, not the route.
+  const path = hash.replace(/^#\/?/, "").split("?")[0];
   const holding = /^holding\/(\d+)$/.exec(path);
   if (holding) return { page: "holding", instrumentId: Number(holding[1]) };
-  if (path === "transactions" || path === "news" || path === "settings" || path === "import") return { page: path };
+  if (["transactions", "news", "settings", "import", "accounts", "cashflow"].includes(path)) return { page: path } as Route;
   return { page: "portfolio" };
 }
 

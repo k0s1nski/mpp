@@ -13,11 +13,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from config import (
+    ENABLE_BANKING_APP_ID,
     LLM_PROVIDER,
     MISTRAL_MODEL,
     OLLAMA_BASE_URL,
     OLLAMA_MODEL,
     OPENAI_MODEL,
+    PUBLIC_BASE_URL,
     TRUSTED_SETTINGS_ORIGINS,
 )
 from auth.dependency import client_ip, require_recent_totp, require_role
@@ -66,6 +68,11 @@ SETTING_DEFINITIONS: tuple[dict[str, Any], ...] = (
      "description": "Un serveur local ou du réseau privé, en http(s), sur le port 80, 443 ou 11434."},
     {"key": "OLLAMA_MODEL", "label": "Modèle Ollama", "group": "Intelligence artificielle", "kind": "string", "default": OLLAMA_MODEL, "restart": False,
      "shown_when": {"LLM_PROVIDER": "ollama"}},
+    {"key": "PUBLIC_BASE_URL", "label": "Adresse publique de l'application", "group": "Banques", "kind": "string", "default": PUBLIC_BASE_URL, "restart": False,
+     "description": "En https, par exemple https://pecule.example.fr : la banque y renvoie après votre accord."},
+    {"key": "ENABLE_BANKING_APP_ID", "label": "Identifiant d'application Enable Banking", "group": "Banques", "kind": "string", "default": ENABLE_BANKING_APP_ID, "restart": False},
+    {"key": "ENABLE_BANKING_PRIVATE_KEY", "label": "Clé privée Enable Banking (PEM)", "group": "Banques", "kind": "secret", "default": None, "restart": False,
+     "description": "Collez le contenu du fichier .pem. Seule son empreinte SHA-256 est affichée ensuite."},
 )
 DEFINITIONS_BY_KEY = {item["key"]: item for item in SETTING_DEFINITIONS}
 _SECRET_ONE_BY_ONE = "Les clés secrètes s'enregistrent une par une, avec une vérification du code de sécurité."
@@ -303,6 +310,8 @@ def update_secret(key: str, payload: SecretUpdate, request: Request,
         save_secret(key, payload.value)
     except SecretLocked:
         raise HTTPException(status_code=409, detail="Cette clé est fournie par le serveur et ne peut pas être modifiée ici.") from None
+    except ValueError:  # never echo the value
+        raise HTTPException(status_code=422, detail=f"Valeur invalide pour « {definition['label']} ».") from None
     except RuntimeError as error:
         raise HTTPException(status_code=503, detail=str(error)) from None
     record_event(db, "setting_secret_changed", user_id=user.id, actor_id=user.id, ip=client_ip(request), detail=key)
