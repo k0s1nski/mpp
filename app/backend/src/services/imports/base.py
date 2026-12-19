@@ -37,7 +37,7 @@ class ParsedRow:
 
     row_number: int
     target: Literal["transaction", "cash_movement"]
-    account_type: Literal["cto", "pea", "cash"]
+    account_type: Literal["cto", "pea", "cash", "employee_savings"]
     external_id: str
     kind: str
     date: date
@@ -55,6 +55,9 @@ class ParsedRow:
     counterparty: str | None = None
     reference: str | None = None
     mcc: str | None = None
+    origin: str | None = None
+    plan: Literal["pee", "peg", "pereco"] | None = None
+    unlock_date: date | None = None
 
 
 @dataclass
