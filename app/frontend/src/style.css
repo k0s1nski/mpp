@@ -378,7 +378,7 @@ a.article-title:hover { color: var(--accent); text-decoration: underline; }
 }
 
 /* Settings page */
-.settings-page { display: grid; gap: 16px; padding-bottom: 40px; }
+.settings-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding-bottom: 40px; }
 .settings-page .page-heading { padding-bottom: 6px; }
 .settings-group { padding: 20px; }
 .settings-group .panel-heading { margin-bottom: 0; }

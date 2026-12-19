@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { errorMessage, request } from "./api";
 import AppearanceSettings from "./theme/AppearanceSettings";
+import { useIsAdmin } from "./auth/currentUser";
+import SecuritySettings from "./pages/SecuritySettings";
+import UsersSettings from "./pages/UsersSettings";
 
 type SettingValue = string | number | boolean;
 
@@ -28,7 +31,6 @@ type Feedback = { success: boolean; message: string };
 type Parsed = { value: SettingValue; error?: undefined } | { value?: undefined; error: string };
 
 const AI_GROUP = "Intelligence artificielle";
-const SECURITY_GROUP = "Sécurité";
 const GROUP_ORDER = ["Signaux", "Fiscalité", AI_GROUP];
 const GROUP_NOTES: Record<string, string> = {
   Signaux: "Les seuils des règles qui composent chaque signal. Un signal reste une aide à la décision, pas un conseil.",
@@ -109,7 +111,20 @@ function draftsFrom(settings: Setting[]): Record<string, string> {
     .map((setting) => [setting.key, setting.kind === "boolean" ? String(setting.value ?? false) : toText(setting, setting.value)]));
 }
 
+/** Réglages: everyone gets Apparence and Sécurité; admins also the application settings and Utilisateurs. */
 export default function SettingsPage() {
+  const isAdmin = useIsAdmin();
+  if (isAdmin) return <AdminSettingsPage />;
+  return (
+    <section className="settings-page">
+      <div className="page-heading"><div><h1>Réglages</h1><p className="subtitle">Apparence et sécurité de votre compte.</p></div></div>
+      <AppearanceSettings />
+      <SecuritySettings />
+    </section>
+  );
+}
+
+function AdminSettingsPage() {
   const [settings, setSettings] = useState<Setting[] | null>(null);
   const [loadError, setLoadError] = useState("");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -416,25 +431,9 @@ export default function SettingsPage() {
         </section>
       ))}
 
-      <section className="panel settings-group" aria-labelledby="group-security">
-        <div className="panel-heading">
-          <div>
-            <h2 id="group-security">{SECURITY_GROUP}</h2>
-            <p className="panel-note">Connexion par mot de passe et double authentification obligatoire. Les clés de chiffrement restent des fichiers du serveur.</p>
-          </div>
-        </div>
-        <dl className="settings-status">
-          {statuses.map((setting) => (
-            <div key={setting.key}>
-              <dt>{setting.label}</dt>
-              <dd>
-                <span className={`status-pill ${setting.configured ? "fresh" : "missing"}`}>{setting.configured ? "Configurée" : "Absente"}</span>
-                <small>{setting.description}</small>
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </section>
+      <UsersSettings />
+
+      <SecuritySettings statuses={statuses} />
 
       {(changeCount > 0 || saveFeedback) && (
         <div className={`save-bar${saveFeedback ? (saveFeedback.success ? " success" : " error") : ""}`} role="region" aria-label="Enregistrement des réglages">

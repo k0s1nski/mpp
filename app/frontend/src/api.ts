@@ -129,15 +129,40 @@ export function isTaskRunning(task: BackgroundTask | null): boolean {
   return Boolean(task?.task_id) && !isTaskFinished(task);
 }
 
+export type Role = "admin" | "member" | "viewer";
+export type AuthUser = {
+  id: number; username: string; display_name: string; role: Role; theme: string;
+  totp_enrolled: boolean; disabled: boolean; created_at: string | null; last_login_at: string | null;
+};
+
+/** An API refusal; ``code`` is set for authentication errors ({detail: {code, message}}). */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number, readonly code: string | null) {
+    super(message);
+  }
+}
+
+/** Fired when the session ended (401 outside /api/auth/): the app shows the login screen. */
+export const UNAUTHENTICATED_EVENT = "mpp:unauthenticated";
+
 function errorDetail(body: unknown, status: number): string {
   const detail = (body as { detail?: unknown } | null)?.detail;
   if (typeof detail === "string" && detail) return detail;
+  if (detail && typeof detail === "object" && typeof (detail as { message?: unknown }).message === "string") {
+    return (detail as { message: string }).message;
+  }
   // FastAPI validation errors arrive as a list of {loc, msg}.
   if (Array.isArray(detail) && detail.length) {
     return detail.map((item) => (item as { msg?: string }).msg ?? "Valeur invalide").join("; ");
   }
   if (status === 403) return "Le serveur a refusé la requête depuis cette adresse. Vérifiez TRUSTED_SETTINGS_ORIGINS.";
   return `Le serveur a renvoyé une erreur (${status}).`;
+}
+
+function errorCode(body: unknown): string | null {
+  const detail = (body as { detail?: unknown } | null)?.detail;
+  const code = detail && typeof detail === "object" ? (detail as { code?: unknown }).code : null;
+  return typeof code === "string" ? code : null;
 }
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -152,7 +177,8 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    throw new Error(errorDetail(body, response.status));
+    if (response.status === 401 && !path.startsWith("/api/auth/")) window.dispatchEvent(new Event(UNAUTHENTICATED_EVENT));
+    throw new ApiError(errorDetail(body, response.status), response.status, errorCode(body));
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;

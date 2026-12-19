@@ -15,7 +15,7 @@ next action. Read it first when resuming work.
 
 ## Next action
 
-Task 5: login, invitation, TOTP enrolment and users screens, security headers.
+Task 6: edge nginx sample and docs, then push Phase 1 and open its PR.
 
 ## Phases and tasks
 
@@ -26,7 +26,7 @@ Task 5: login, invitation, TOTP enrolment and users screens, security headers.
 | 2 | Users, sessions, devices, audit tables | 0021 | 1 | done | see journal |
 | 3 | Admin setup, invitations, login service, TOTP | 0021 | 2 | done | see journal |
 | 4 | Web sessions, mobile tokens, global auth dependency | 0021 | 3 | done | see journal |
-| 5 | Login, invitation, TOTP enrolment, users screens, security headers | 0021 | 4, 17 | todo | |
+| 5 | Login, invitation, TOTP enrolment, users screens, security headers | 0021 | 4, 17 | done | see journal |
 | 6 | Edge nginx sample and docs | 0021 | 4 | todo | |
 | **Phase 2** | **File imports** | 0020, 0024 | 1–4 | | |
 | 7 | Accounts, institutions, import journal (`import_batch`, `import_issue`) | 0020, 0024 | 4 | todo | |
@@ -79,3 +79,5 @@ built once, directly in the Océan look.
   `require_user`, data filtered by `account_scope`. Revision `20261219_0003` (account owners, sharing).
 - 2026-12-19: Task 17 done: `theme/ocean.css`, `useTheme`, Réglages › Apparence,
   `PATCH /api/auth/me`; axe contrast check on Accueil in both themes.
+- 2026-12-19: Task 5 done: Connexion, invitation and TOTP enrolment (local QR code), Réglages ›
+  Utilisateurs and Sécurité, sensitive-action code prompt, viewer read-only UI, nginx security headers.

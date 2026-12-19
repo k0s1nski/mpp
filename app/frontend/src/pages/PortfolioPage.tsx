@@ -6,11 +6,13 @@ import { StatusPill } from "../components/SignalCard";
 import { longDay, money, num, quantity, ratio, signedMoney, today, trendClass, weight } from "../format";
 import { useBackgroundTask } from "../hooks/useBackgroundTask";
 import { routeHref } from "../router";
+import { useCanEdit } from "../auth/currentUser";
 
 /** Default concentration threshold of the signals (spec §5.4). */
 const CONCENTRATION_PCT = 15;
 
 export default function PortfolioPage({ portfolio, performance, accounts, instruments, signals, loading, version, reload, openDialog, openNavDialog }: AppState) {
+  const canEdit = useCanEdit();
   const [digest, setDigest] = useState<GeneratedText | null>(null);
   const regenerate = useBackgroundTask({
     startPath: "/api/collection/explanations",
@@ -41,7 +43,7 @@ export default function PortfolioPage({ portfolio, performance, accounts, instru
           <h1>Votre portefeuille</h1>
           <p className="subtitle">{longDay(today())}</p>
         </div>
-        {positions.length > 0 && (
+        {canEdit && positions.length > 0 && (
           <div className="heading-action">
             <button className="button button-quiet" disabled={regenerate.running} onClick={() => void regenerate.start({ instrument_id: null })}>
               {regenerate.running ? "Rédaction en cours…" : "Régénérer les analyses IA"}
@@ -186,7 +188,7 @@ export default function PortfolioPage({ portfolio, performance, accounts, instru
               <div className="empty-state">
                 <h3>Aucune position</h3>
                 <p>Saisissez vos opérations : les cours et la performance suivent après la prochaine collecte.</p>
-                <button className="button button-primary" onClick={() => openDialog({ mode: "create" })}>Saisir une première opération</button>
+                {canEdit && <button className="button button-primary" onClick={() => openDialog({ mode: "create" })}>Saisir une première opération</button>}
               </div>
             ) : (
               <div className="table-scroll">
@@ -222,6 +224,7 @@ function NextStep({
   collection: ReturnType<typeof useBackgroundTask>;
   openNavDialog: AppState["openNavDialog"];
 }) {
+  const canEdit = useCanEdit();
   const missingNav = positions.find((position) => position.missing === "no_nav");
   const missingPrice = positions.find((position) => position.missing === "no_price");
   const fund = missingNav && instruments.find((instrument) => instrument.id === missingNav.instrument_id && instrument.kind === "fund");
@@ -239,16 +242,18 @@ function NextStep({
           <h2 id="next-step-title">Saisir la valeur liquidative du {missingNav.symbol}</h2>
           <p className="next-step-copy">Aucune valeur n’est enregistrée pour cette position. Saisissez celle de votre dernier relevé pour compléter l’estimation.</p>
           {fund
-            ? <button className="next-step-action" onClick={() => openNavDialog(fund)}>Saisir une valeur <span aria-hidden="true">→</span></button>
+            ? canEdit && <button className="next-step-action" onClick={() => openNavDialog(fund)}>Saisir une valeur <span aria-hidden="true">→</span></button>
             : <a className="next-step-action" href={routeHref({ page: "transactions" })}>Ouvrir les opérations <span aria-hidden="true">→</span></a>}
         </>
       ) : missingPrice ? (
         <>
           <h2 id="next-step-title">Cours manquant pour {missingPrice.symbol}</h2>
           <p className="next-step-copy">Cette position ne peut pas être valorisée. Lancez une collecte pour tenter de récupérer son cours.</p>
-          <button className="next-step-action" disabled={collection.running} onClick={() => void collection.start({ instrument_id: null })}>
-            {collection.running ? "Actualisation…" : "Actualiser les données"} <span aria-hidden="true">→</span>
-          </button>
+          {canEdit && (
+            <button className="next-step-action" disabled={collection.running} onClick={() => void collection.start({ instrument_id: null })}>
+              {collection.running ? "Actualisation…" : "Actualiser les données"} <span aria-hidden="true">→</span>
+            </button>
+          )}
         </>
       ) : suggestedSignal ? (
         <>

@@ -8,6 +8,7 @@ import PortfolioPage from "./pages/PortfolioPage";
 import TransactionsPage from "./pages/TransactionsPage";
 import { routeHref, useRoute, type Route } from "./router";
 import SettingsPage from "./SettingsPage";
+import { useCanEdit, useCurrentUser } from "./auth/currentUser";
 import { useTheme } from "./theme/useTheme";
 
 const tabs: { route: Route; label: string; icon: string }[] = [
@@ -32,7 +33,7 @@ export type AppState = {
   setError: (message: string) => void;
 };
 
-export default function App() {
+export default function App({ onLogout }: { onLogout: () => Promise<void> }) {
   const route = useRoute();
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
   const [performance, setPerformance] = useState<Performance | null>(null);
@@ -45,6 +46,8 @@ export default function App() {
   const [dialog, setDialog] = useState<DialogTarget | null>(null);
   const [navFund, setNavFund] = useState<Instrument | null>(null);
   const theme = useTheme();
+  const canEdit = useCanEdit();
+  const user = useCurrentUser();
   const darkMode = theme.resolved === "dark";
 
   const reload = useCallback(async () => {
@@ -103,7 +106,8 @@ export default function App() {
             <button className="icon-button" onClick={() => theme.choose(darkMode ? "light" : "dark")} aria-label={darkMode ? "Passer au thème clair" : "Passer au thème sombre"}>
               {darkMode ? "☼" : "◐"}
             </button>
-            <button className="button button-primary" onClick={() => setDialog({ mode: "create" })}>Ajouter une opération</button>
+            {canEdit && <button className="button button-primary" onClick={() => setDialog({ mode: "create" })}>Ajouter une opération</button>}
+            <button className="icon-button" onClick={() => void onLogout()} aria-label="Se déconnecter" title={user ? `Se déconnecter (${user.display_name})` : "Se déconnecter"}>⏻</button>
           </div>
         </header>
 

@@ -4,12 +4,14 @@ import { errorMessage, request, transactionLabels, type Instrument, type JobRun,
 import NavDialog from "../components/NavDialog";
 import { dateTime, money, quantity } from "../format";
 import { useBackgroundTask } from "../hooks/useBackgroundTask";
+import { useCanEdit } from "../auth/currentUser";
 
 const stageLabels: Record<string, string> = {
   prices: "Cours", benchmark: "CAC 40", news: "Actualités", signals: "Signaux", explanations: "Explications",
 };
 
 export default function TransactionsPage({ accounts, instruments, version, reload, openDialog, setError }: AppState) {
+  const canEdit = useCanEdit();
   const [transactions, setTransactions] = useState<Transaction[] | null>(null);
   const [accountFilter, setAccountFilter] = useState("");
   const [runs, setRuns] = useState<JobRun[]>([]);
@@ -53,7 +55,7 @@ export default function TransactionsPage({ accounts, instruments, version, reloa
           <h1>Opérations</h1>
           <p className="subtitle">Achats, ventes, dividendes et frais, saisis à la main.</p>
         </div>
-        <button className="button button-primary" onClick={() => openDialog({ mode: "create" })}>Ajouter une opération</button>
+        {canEdit && <button className="button button-primary" onClick={() => openDialog({ mode: "create" })}>Ajouter une opération</button>}
       </section>
 
       <section className="panel holdings-panel" aria-labelledby="history-title">
@@ -89,8 +91,10 @@ export default function TransactionsPage({ accounts, instruments, version, reloa
                     <td>{tx.unit_price ? money(tx.unit_price) : "—"}</td>
                     <td>{tx.amount ? money(tx.amount) : "—"}{tx.fees && Number(tx.fees) > 0 && <small className="cell-sub">frais {money(tx.fees)}</small>}</td>
                     <td className="row-actions">
+                      {canEdit && <>
                       <button className="button button-quiet button-small" aria-label={`Modifier l'opération du ${tx.date}`} onClick={() => openDialog({ mode: "edit", transaction: tx })}>Modifier</button>
                       <button className="button button-quiet button-small" aria-label={`Supprimer l'opération du ${tx.date}`} onClick={() => void remove(tx)}>Supprimer</button>
+                      </>}
                     </td>
                   </tr>
                 ))}
@@ -108,7 +112,7 @@ export default function TransactionsPage({ accounts, instruments, version, reloa
               {funds.map((fund) => (
                 <li key={fund.id}>
                   <span><strong>{fund.symbol}</strong> {fund.name}</span>
-                  <button className="button button-quiet button-small" aria-label={`Valeur liquidative ${fund.symbol}`} onClick={() => setNavFund(fund)}>Valeur liquidative</button>
+                  {canEdit && <button className="button button-quiet button-small" aria-label={`Valeur liquidative ${fund.symbol}`} onClick={() => setNavFund(fund)}>Valeur liquidative</button>}
                 </li>
               ))}
             </ul>
@@ -118,9 +122,11 @@ export default function TransactionsPage({ accounts, instruments, version, reloa
         <section className="panel" aria-labelledby="data-title">
           <div className="panel-heading">
             <h2 id="data-title">Données</h2>
-            <button className="button button-primary button-small" disabled={refresh.running} onClick={() => void refresh.start({ instrument_id: null })}>
-              {refresh.running ? "Actualisation…" : "Actualiser les données"}
-            </button>
+            {canEdit && (
+              <button className="button button-primary button-small" disabled={refresh.running} onClick={() => void refresh.start({ instrument_id: null })}>
+                {refresh.running ? "Actualisation…" : "Actualiser les données"}
+              </button>
+            )}
           </div>
           {refresh.outcome && <div className={refresh.outcome.kind === "success" ? "notice" : "alert"} role="status">{refresh.outcome.message}</div>}
           <p className="muted-line">Collecte automatique chaque soir après la clôture de Paris.</p>
