@@ -15,7 +15,7 @@ from decimal import Decimal
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from models.schema import Account, EmployeeSavingsPosition, Instrument, Transaction
+from models.schema import Account, EmployeeSavingsPosition, FundNav, Instrument, Transaction
 from services.imports.amundi import PositionLine, parse_amundi_operations, parse_amundi_positions, reconcile
 from services.imports.base import ImportFormatError, ImportPreview, ParsedRow
 from services.imports.trade_republic import parse_trade_republic
@@ -23,6 +23,7 @@ from services.ledger import holdings_never_negative
 
 SOURCES = ("trade_republic_csv", "amundi_operations", "amundi_positions")
 OPENING_SOURCE = "amundi_opening"
+NAV_SOURCE = "import"
 PLANS = ("pee", "peg", "pereco")
 
 
@@ -250,4 +251,26 @@ def apply(db: Session, source: str, parsed: Parsed, mapping: dict[str, int], ope
     for (account_id, instrument_id), row_number in touched.items():
         if not holdings_never_negative(db, account_id, instrument_id):
             raise ImportRefused("negative_holdings", row_number or None)
+    if fund:
+        _record_navs(db, parsed)
     return result
+
+
+def _record_navs(db: Session, parsed: Parsed) -> None:
+    """Keep the NAVs the file gives, so the funds can be valued; a NAV already known for that day wins.
+
+    Rows already imported count too: importing a file again fills NAVs an older version did not keep.
+    """
+    navs: dict[tuple[int, date], Decimal] = {}
+    for row in parsed.preview.rows:
+        if row.target == "transaction" and row.unit_price and row.unit_price > 0:
+            navs[(_instrument(db, row.name, row.isin, True).id, row.date)] = row.unit_price
+    for line in parsed.snapshot:
+        if line.nav and line.nav > 0:
+            navs[(_instrument(db, line.name, None, True).id, line.as_of)] = line.nav
+    for (instrument_id, day), nav in navs.items():
+        if day > date.today():
+            continue
+        known = db.scalar(select(FundNav.id).where(FundNav.instrument_id == instrument_id, FundNav.date == day))
+        if known is None:
+            db.add(FundNav(instrument_id=instrument_id, date=day, nav=nav, source=NAV_SOURCE))
