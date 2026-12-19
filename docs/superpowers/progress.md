@@ -4,7 +4,9 @@ Working journal for `docs/superpowers/plans/2026-12-19-aggregation-security-mobi
 Update it at the end of every task: tick the task, add the commit, write the
 next action. Read it first when resuming work.
 
-- Branch: `feature/aggregation-security-mobile` (local, not pushed)
+- Branches: one per phase, each with its own PR (owner reviews and merges).
+  Design PR #5 merged. Phase 1: `feature/phase-1-auth-encryption`, which also
+  carries Task 17 (Océan theme) because Task 5 builds its screens on it.
 - Execution: native, task by task with TDD (superpowers:executing-plans),
   then one whole-branch review (superpowers:requesting-code-review)
 - Never commit `samples/`, `secrets/`, `.gitignore` or
@@ -13,15 +15,15 @@ next action. Read it first when resuming work.
 
 ## Next action
 
-Owner review of the plan, then start Task 1 (data encryption and blind index).
+Task 3: admin setup, invitations, login service, TOTP.
 
 ## Phases and tasks
 
 | # | Task | ADR | Depends on | Status | Commit |
 |---|---|---|---|---|---|
 | **Phase 1** | **Authentication and column encryption** | 0021 | | | |
-| 1 | Data encryption (`EncryptedText`) and blind index | 0021 | | todo | |
-| 2 | Users, sessions, devices, audit tables | 0021 | 1 | todo | |
+| 1 | Data encryption (`EncryptedText`) and blind index | 0021 | | done | 2e4b560 |
+| 2 | Users, sessions, devices, audit tables | 0021 | 1 | done | see journal |
 | 3 | Admin setup, invitations, login service, TOTP | 0021 | 2 | todo | |
 | 4 | Web sessions, mobile tokens, global auth dependency | 0021 | 3 | todo | |
 | 5 | Login, invitation, TOTP enrolment, users screens, security headers | 0021 | 4, 17 | todo | |
@@ -67,3 +69,7 @@ built once, directly in the Océan look.
 
 - 2026-12-19: ADRs 0020–0024, database design, plan and Océan mock-ups done.
   Commits on the branch: 132ea0f, 6108268, 892655f, a28aed3, 2249fae.
+- 2026-12-19: PR #5 merged. Task 1 done (2e4b560): `security.crypto`, `EncryptedText`,
+  `rotate_rows`, key files in Compose, Helm and README. Key paths read from env lazily.
+- 2026-12-19: Task 2 done: `models/auth.py` (six tables), revision `20261219_0002`,
+  `transaction.note` encrypted (upgrade encrypts, downgrade decrypts).

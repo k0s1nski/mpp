@@ -367,7 +367,7 @@ appearance choice.
 
 | Revision | Phase | Content |
 |---|---|---|
-| `20270101_0002_auth` | 1 | `app_user`, `invitation`, `web_session`, `device`, `refresh_token`, `auth_event` |
+| `20261219_0002_auth` | 1 | `app_user`, `invitation`, `web_session`, `device`, `refresh_token`, `auth_event` |
 | `20270101_0003_accounts` | 2 | `account_access`, `account.owner_user_id` (existing accounts go to the first admin), `institution`, `asset_group` (seeded), new `account` columns and kinds, `transaction` changes, `import_batch`, `employee_savings_position` |
 | `20270101_0004_banking` | 3 | `bank_connection`, `cash_movement`, `category`, `balance_snapshot` |
 | `20270101_0006_history` | 2–3 | `import_batch` journal columns, `import_issue`, `job_execution`, `job_run` columns, `bank_sync_run` |
