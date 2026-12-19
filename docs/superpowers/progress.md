@@ -7,6 +7,7 @@ next action. Read it first when resuming work.
 - Branches: one per phase, each with its own PR (owner reviews and merges).
   Design PR #5 merged. Phase 1: `feature/phase-1-auth-encryption`, which also
   carries Task 17 (Océan theme) because Task 5 builds its screens on it.
+  Task 18: `feature/phase-6-admin-settings`, stacked on Phase 1.
 - Execution: native, task by task with TDD (superpowers:executing-plans),
   then one whole-branch review (superpowers:requesting-code-review)
 - Never commit `samples/`, `secrets/`, `.gitignore` or
@@ -15,7 +16,7 @@ next action. Read it first when resuming work.
 
 ## Next action
 
-Phase 1 PR #6 open (feature/phase-1-auth-encryption), awaiting owner review. Next: Task 18 on a branch stacked on Phase 1.
+Phase 1 PR #6 open, awaiting owner review. Task 18 done on `feature/phase-6-admin-settings` (stacked on Phase 1), its PR open. Next: Phase 2, Task 7, on `feature/phase-2-imports` stacked on Task 18.
 
 ## Phases and tasks
 
@@ -45,7 +46,7 @@ Phase 1 PR #6 open (feature/phase-1-auth-encryption), awaiting owner review. Nex
 | 16 | Backup job and restore drill | 0021 | 1 | todo | |
 | **Phase 6** | **Océan design and admin settings** | 0023 | | | |
 | 17 | Océan theme layer, light and dark | 0023 | | done | see journal (Phase 1 branch) |
-| 18 | Admin settings screen, write-only secrets | 0023 | 4 | todo | |
+| 18 | Admin settings screen, write-only secrets | 0023 | 4 | done | fb9c856 |
 | **Phase 7** | **History** | 0024 | | | |
 | 19 | Import journal screens, revert, run history | 0024 | 10, 12 | todo | |
 
