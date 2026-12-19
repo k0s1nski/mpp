@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { errorMessage, request, sortSignals, type Account, type Instrument, type Performance, type Portfolio, type SignalItem } from "./api";
+import NavDialog from "./components/NavDialog";
 import TransactionDialog, { type DialogTarget } from "./components/TransactionDialog";
+import { money } from "./format";
 import HoldingPage from "./pages/HoldingPage";
 import NewsPage from "./pages/NewsPage";
 import PortfolioPage from "./pages/PortfolioPage";
@@ -8,11 +10,11 @@ import TransactionsPage from "./pages/TransactionsPage";
 import { routeHref, useRoute, type Route } from "./router";
 import SettingsPage from "./SettingsPage";
 
-const tabs: { route: Route; label: string }[] = [
-  { route: { page: "portfolio" }, label: "Portefeuille" },
-  { route: { page: "transactions" }, label: "Opérations" },
-  { route: { page: "news" }, label: "Actualités" },
-  { route: { page: "settings" }, label: "Réglages" },
+const tabs: { route: Route; label: string; icon: string }[] = [
+  { route: { page: "portfolio" }, label: "Portefeuille", icon: "▦" },
+  { route: { page: "transactions" }, label: "Opérations", icon: "⇄" },
+  { route: { page: "news" }, label: "Actualités", icon: "▤" },
+  { route: { page: "settings" }, label: "Réglages", icon: "⚙" },
 ];
 
 export type AppState = {
@@ -26,6 +28,7 @@ export type AppState = {
   version: number;
   reload: () => Promise<void>;
   openDialog: (target: DialogTarget) => void;
+  openNavDialog: (fund: Instrument) => void;
   setError: (message: string) => void;
 };
 
@@ -48,6 +51,7 @@ export default function App() {
   const [version, setVersion] = useState(0);
   const [error, setError] = useState("");
   const [dialog, setDialog] = useState<DialogTarget | null>(null);
+  const [navFund, setNavFund] = useState<Instrument | null>(null);
   const [darkMode, setDarkMode] = useState(readTheme);
 
   const reload = useCallback(async () => {
@@ -86,46 +90,74 @@ export default function App() {
     }
   }, [darkMode]);
 
-  const state: AppState = { portfolio, performance, accounts, instruments, signals, loading, version, reload, openDialog: setDialog, setError };
+  const state: AppState = { portfolio, performance, accounts, instruments, signals, loading, version, reload, openDialog: setDialog, openNavDialog: setNavFund, setError };
   const activeTab = route.page === "holding" ? "portfolio" : route.page;
+  const watchedPositions = [...new Map((portfolio?.positions ?? []).map((position) => [position.instrument_id, position])).values()].slice(0, 5);
 
   return (
     <div className="app-shell">
-      <header className="topbar">
+      <aside className="sidebar">
         <a className="brand" href={routeHref({ page: "portfolio" })}>
           <img className="brand-mark" src="/favicon.svg" alt="" />
           <span>Mon Pti’Pécule</span>
         </a>
-        <nav className="main-nav" aria-label="Principale">
+        <nav className="sidebar-nav" aria-label="Principale">
+          <span className="sidebar-section-label">Espace</span>
           {tabs.map((tab) => (
-            <a key={tab.route.page} href={routeHref(tab.route)} className="nav-link" aria-current={activeTab === tab.route.page ? "page" : undefined}>
+            <a key={tab.route.page} href={routeHref(tab.route)} className="sidebar-link" aria-current={activeTab === tab.route.page ? "page" : undefined}>
+              <span className="sidebar-icon" aria-hidden="true">{tab.icon}</span>
               {tab.label}
             </a>
           ))}
         </nav>
-        <div className="top-actions">
-          <button className="icon-button" onClick={() => setDarkMode((mode) => !mode)} aria-label={darkMode ? "Passer au thème clair" : "Passer au thème sombre"}>
-            {darkMode ? "☼" : "◐"}
-          </button>
-          <button className="button button-primary" onClick={() => setDialog({ mode: "create" })}>Ajouter une opération</button>
-        </div>
-      </header>
-
-      <main id="main">
-        {error && route.page !== "settings" && (
-          <div className="alert" role="alert"><span>{error}</span><button onClick={() => setError("")} aria-label="Fermer le message">×</button></div>
+        {watchedPositions.length > 0 && (
+          <section className="sidebar-watchlist" aria-label="Positions détenues">
+            <span className="sidebar-section-label">Vos positions</span>
+            {watchedPositions.map((position) => (
+              <a
+                className="sidebar-position"
+                key={`${position.account_id}-${position.instrument_id}`}
+                href={routeHref({ page: "holding", instrumentId: position.instrument_id })}
+                aria-label={`Ouvrir ${position.symbol} ${position.name}`}
+              >
+                <span><strong>{position.symbol}</strong><small>{position.name}</small></span>
+                <small className={position.missing ? "sidebar-missing" : ""}>
+                  {position.missing === "no_price" ? "Cours manquant" : position.missing === "no_nav" ? "Valeur à saisir" : money(position.value)}
+                </small>
+              </a>
+            ))}
+          </section>
         )}
-        {route.page === "portfolio" && <PortfolioPage {...state} />}
-        {route.page === "holding" && <HoldingPage {...state} instrumentId={route.instrumentId} />}
-        {route.page === "transactions" && <TransactionsPage {...state} />}
-        {route.page === "news" && <NewsPage {...state} />}
-        {route.page === "settings" && <SettingsPage />}
-      </main>
+        <div className="sidebar-foot"><span className="connection-dot" aria-hidden="true" /> Espace personnel · EUR</div>
+      </aside>
 
-      <footer className="disclaimer">
-        <span className="disclaimer-mark" aria-hidden="true">i</span>
-        <p>Les cours Yahoo Finance peuvent être retardés ou incomplets. Les signaux et les textes générés sont des aides à la décision, pas des conseils en investissement.</p>
-      </footer>
+      <div className="workspace-main">
+        <header className="topbar">
+          <div className="topbar-context"><span className="topbar-label">TERMINAL</span><span>Portefeuille personnel</span></div>
+          <div className="top-actions">
+            <button className="icon-button" onClick={() => setDarkMode((mode) => !mode)} aria-label={darkMode ? "Passer au thème clair" : "Passer au thème sombre"}>
+              {darkMode ? "☼" : "◐"}
+            </button>
+            <button className="button button-primary" onClick={() => setDialog({ mode: "create" })}>Ajouter une opération</button>
+          </div>
+        </header>
+
+        <main id="main" className="main-content">
+          {error && route.page !== "settings" && (
+            <div className="alert" role="alert"><span>{error}</span><button onClick={() => setError("")} aria-label="Fermer le message">×</button></div>
+          )}
+          {route.page === "portfolio" && <PortfolioPage {...state} />}
+          {route.page === "holding" && <HoldingPage {...state} instrumentId={route.instrumentId} />}
+          {route.page === "transactions" && <TransactionsPage {...state} />}
+          {route.page === "news" && <NewsPage {...state} />}
+          {route.page === "settings" && <SettingsPage />}
+        </main>
+
+        <footer className="disclaimer">
+          <span className="disclaimer-mark" aria-hidden="true">i</span>
+          <p>Les cours Yahoo Finance peuvent être retardés ou incomplets. Les signaux et les textes générés sont des aides à la décision, pas des conseils en investissement.</p>
+        </footer>
+      </div>
 
       {dialog && (
         <TransactionDialog
@@ -136,6 +168,7 @@ export default function App() {
           onSaved={reload}
         />
       )}
+      {navFund && <NavDialog fund={navFund} onClose={() => setNavFund(null)} onSaved={reload} />}
     </div>
   );
 }

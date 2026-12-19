@@ -10,7 +10,7 @@ Design spec: `docs/superpowers/specs/2026-11-29-portfolio-decision-support-desig
 | API | `app/backend/src/main.py` (`main:app`, `make run`) | FastAPI; applies Alembic migrations at startup (ADR 0015); every route reads or writes the database only, never Yahoo or the LLM, except symbol search and the background fetch after a new instrument. |
 | Collector | `python -m jobs.daily_collection` (Compose profile `collector`, Kubernetes CronJob, Helm chart) | Staged daily job; verifies the schema, never migrates. |
 | MCP server | `python -m mcp_server.server` (`make mcp`) | Read-only stdio server for Claude Desktop; verifies the schema, never migrates. |
-| Dashboard | `app/frontend/src/App.tsx` (React/Vite, served by Nginx) | Hash routes `#/`, `#/holding/{instrument_id}`, `#/transactions`, `#/news`, `#/settings`; French UI. |
+| Dashboard | `app/frontend/src/App.tsx` (React/Vite, served by Nginx) | Hash routes `#/`, `#/holding/{instrument_id}`, `#/transactions`, `#/news`, `#/settings`; French terminal-style UI with a responsive sidebar. The portfolio prioritizes missing fund NAV entry, missing-price collection, then a rule signal to inspect; all actions reuse existing APIs and flows. |
 
 ## HTTP API
 
