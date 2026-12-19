@@ -93,3 +93,9 @@ built once, directly in the Océan look.
   httpx URL logging silenced), banking tables (0007), job executions and bank sync runs plus seeded
   institutions (0008), consent flow with a public one-time-state callback, `banks` stage first in the
   daily run, Réglages › Banques (public address, app id, write-only PEM), Comptes and Mouvements pages.
+- 2026-12-19: Fix PR #10: Enable Banking 403 reported as a configuration problem (`access_refused`),
+  bank list read from Enable Banking `/aspsps` per country.
+- 2026-12-19: Phase 4 Tasks 14–15 done: every route also under `/api/v1` (path-rewriting middleware),
+  contract `docs/api/openapi-v1.json` (`make openapi`, `make openapi-check` in CI); installable PWA
+  (manifest, Océan icons, `/sw.js` caching the app shell only, never `/api`). ADR 0022 accepted.
+  Next: Phase 5 (Task 16, encrypted backups), then Task 19 (import and run history).

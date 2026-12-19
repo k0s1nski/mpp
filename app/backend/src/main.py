@@ -24,6 +24,7 @@ from api.settings import router as settings_router
 from api.signals import router as signals_router
 from api.transactions import router as transactions_router
 from api.users import router as users_router
+from api_version import ApiVersionMiddleware
 from auth.dependency import require_user
 from config import TRUSTED_PROXIES, WEBSOCKET_HOST, WEBSOCKET_PORT
 from database.init_db import init_database
@@ -61,6 +62,10 @@ for _router in (users_router, settings_router, collection_router, accounts_route
                 transactions_router, portfolio_router, holdings_router, signals_router, news_router, imports_router,
                 banking_router, cash_router):
     app.include_router(_router, dependencies=_signed_in)
+
+
+# /api/v1/... is served by the same routes (ADR 0022); /api stays as its alias.
+app.add_middleware(ApiVersionMiddleware)
 
 
 @app.get("/", dependencies=_signed_in)

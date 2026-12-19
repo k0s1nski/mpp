@@ -175,6 +175,12 @@ Let's Encrypt, HSTS, rate limit on login); inside, the app stays plain HTTP.
 
 Valuation rules stay neutral until a year of daily fundamentals has been collected, because Yahoo's free data has no history of its own.
 
+## Android and other phones
+
+Open the public HTTPS address in Chrome on Android and choose **Installer l'application** (or **Ajouter à l'écran d'accueil**): the dashboard then opens full screen from its own icon. It uses the same login and TOTP as the web. Only the app shell (pages, scripts, icons) is kept on the phone; balances, positions and movements are always fetched from your server and never cached. Installation needs HTTPS (the edge nginx of ADR 0021) or `http://localhost`.
+
+Other clients can use the versioned API under `/api/v1/`, described by `docs/api/openapi-v1.json`.
+
 ## MCP server for Claude Desktop
 
 `make mcp` starts a read-only stdio MCP server with four tools: `list_positions`, `get_holding(symbol)`, `get_signals`, `get_performance`. It never migrates or writes. Add it to Claude Desktop's `claude_desktop_config.json`:
@@ -204,7 +210,7 @@ make build
 make docker-build
 ```
 
-`make lint` runs ruff over the backend sources, tests, and migrations. `make frontend-e2e` runs the dashboard's Playwright browser tests (desktop and mobile, API mocked) in the pinned `mcr.microsoft.com/playwright` image, so it needs only Docker; pass `E2E_ARGS` to filter, or `SCREENSHOTS=1` to save review screenshots under `app/frontend/screenshots/`. `make build` builds the Vite dashboard and the Python distribution (it needs Node.js/npm). `make docker-build` builds the backend image from `app/backend/Dockerfile` using the repository root as context, tagged `trading-back:local`; the image installs exactly the dependencies locked in `app/backend/uv.lock` (`uv sync --frozen --no-dev`), and `.dockerignore` keeps `.env`, `secrets/`, virtual environments, and local databases out of the build context. GitHub Actions runs lint, the build, backend tests, and the browser tests on pull requests and pushes to `main` or `master`; it does not publish images or deploy the application.
+`make openapi` regenerates the versioned API contract `docs/api/openapi-v1.json` (every route is served under both `/api/` and `/api/v1/`), and `make openapi-check` fails when the code and the contract differ; commit the regenerated file with any API change. `make lint` runs ruff over the backend sources, tests, and migrations. `make frontend-e2e` runs the dashboard's Playwright browser tests (desktop and mobile, API mocked) in the pinned `mcr.microsoft.com/playwright` image, so it needs only Docker; pass `E2E_ARGS` to filter, or `SCREENSHOTS=1` to save review screenshots under `app/frontend/screenshots/`. `make build` builds the Vite dashboard and the Python distribution (it needs Node.js/npm). `make docker-build` builds the backend image from `app/backend/Dockerfile` using the repository root as context, tagged `trading-back:local`; the image installs exactly the dependencies locked in `app/backend/uv.lock` (`uv sync --frozen --no-dev`), and `.dockerignore` keeps `.env`, `secrets/`, virtual environments, and local databases out of the build context. GitHub Actions runs lint, the build, backend tests, the API contract check, and the browser tests on pull requests and pushes to `main` or `master`; it does not publish images or deploy the application.
 
 For the local Compose stack, `make compose-up` builds and starts the services,
 `make compose-logs` follows their logs, and `make compose-down` stops them while
