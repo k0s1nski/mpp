@@ -180,3 +180,14 @@ def test_revert_needs_a_fresh_code(client):
     assert response.status_code == 403 and response.json()["detail"]["code"] == "totp_required"
     assert _rows(client, Transaction, tr) == 4
     assert client.post(f"/api/imports/{tr}/revert", headers={"Origin": "http://evil"}).status_code == 403
+
+
+def test_revert_refused_when_it_would_lose_an_earlier_opening(client):
+    pee = _account(client, "employee_savings", plan="pee")
+    _import_positions(client, pee)  # opening position, cost 480
+    ops = _preview(client, OPERATIONS, source="amundi_operations", name="ops.xlsx").json()["batch_id"]
+    assert _confirm(client, ops, OPERATIONS, {"pee": pee}, name="ops.xlsx",
+                    opening_costs={"0": "800"}).status_code == 200  # replaces the opening
+    response = client.post(f"/api/imports/{ops}/revert")
+    assert response.status_code == 409 and response.json()["detail"]["code"] == "opening_replaced"
+    assert _rows(client, Transaction, ops) == 3

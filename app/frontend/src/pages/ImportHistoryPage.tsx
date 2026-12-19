@@ -40,6 +40,7 @@ function blockingMessage(rows: Blocking[]): string {
 
 const REVERT_CODES: Record<string, string> = {
   import_not_revertable: "Seul un import confirmé peut être annulé.",
+  opening_replaced: "Impossible d'annuler cet import : il a recalculé des positions d'ouverture Amundi posées par un import précédent, qui seraient perdues. Rien n'a été modifié.",
   import_not_found: "Cet import n'existe plus ou ne vous est pas visible.",
 };
 
