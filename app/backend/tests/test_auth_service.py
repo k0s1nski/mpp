@@ -235,3 +235,27 @@ def test_setup_admin_creates_once_and_resets(tmp_path):
     with factory() as db:
         assert [user.username for user in db.query(AppUser)] == ["owner"]
     engine.dispose()
+
+
+def test_setup_admin_on_an_empty_database_explains_what_to_do(tmp_path, monkeypatch):
+    from auth import setup_admin
+    import database.init_db as init_db
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'empty.db'}")
+    monkeypatch.setattr(init_db, "engine", engine)
+    lines: list[str] = []
+    assert setup_admin.main([], ask=lambda _p: PASSWORD, read=lambda _p: "", out=lines.append) == 1
+    text = "\n".join(lines)
+    assert "empty.db" in text and "make run" in text and "make compose-setup-admin" in text
+    assert "collector" not in text
+
+
+def test_schema_check_names_the_command_and_never_the_password():
+    from database.init_db import SchemaNotCurrentError, describe_database, verify_schema_is_current
+
+    engine = create_engine("sqlite://")
+    with pytest.raises(SchemaNotCurrentError, match="before running the collector"):
+        verify_schema_is_current(engine)
+    with pytest.raises(SchemaNotCurrentError, match="before running make setup-admin"):
+        verify_schema_is_current(engine, command="make setup-admin")
+    assert describe_database("postgresql+psycopg://trading:s3cret@db:5432/trading") == "PostgreSQL trading on db:5432"
