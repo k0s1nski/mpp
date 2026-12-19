@@ -15,7 +15,7 @@ next action. Read it first when resuming work.
 
 ## Next action
 
-Whole-branch review of Phase 1, push `feature/phase-1-auth-encryption`, open its PR. Then Task 18.
+Phase 1 PR #6 open (feature/phase-1-auth-encryption), awaiting owner review. Next: Task 18 on a branch stacked on Phase 1.
 
 ## Phases and tasks
 
