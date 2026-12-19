@@ -13,7 +13,8 @@ import secrets
 
 from sqlalchemy import select, update
 
-from auth import passwords, totp
+from auth import clock, passwords, totp
+from models.schema import Account
 from models.auth import USER_ROLES, AppUser, AuthEvent, Device, Invitation, RefreshToken, WebSession
 
 INVITATION_LIFETIME = datetime.timedelta(hours=48)
@@ -33,7 +34,7 @@ class AuthError(Exception):
 
 
 def _utcnow() -> datetime.datetime:
-    return datetime.datetime.now(datetime.timezone.utc)
+    return clock.now()
 
 
 def _aware(value: datetime.datetime | None) -> datetime.datetime | None:
@@ -108,6 +109,8 @@ def create_admin(session, username: str, password: str, *, now=None) -> tuple[st
     codes = _enrol_now(user, now)
     session.add(user)
     session.flush()
+    # Accounts created before authentication existed belong to the first admin.
+    session.execute(update(Account).where(Account.owner_user_id.is_(None)).values(owner_user_id=user.id))
     record_event(session, "user_created", user_id=user.id, now=now)
     session.commit()
     return totp.provisioning_uri(secret, username), codes

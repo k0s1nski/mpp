@@ -136,6 +136,8 @@ app.kubernetes.io/component: {{ .component }}
   value: {{ .Values.config.summaryNewsArticlesPerScope | quote }}
 - name: TRUSTED_SETTINGS_ORIGINS
   value: {{ include "trading-back.trustedOrigins" . | quote }}
+- name: TRUSTED_PROXIES
+  value: {{ .Values.config.trustedProxies | default "*" | quote }}
 - name: LOG_DIR
   value: /tmp/trading-back-logs
 # The root filesystem is read-only: keep library caches (yfinance) in /tmp.

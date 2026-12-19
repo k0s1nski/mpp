@@ -11,6 +11,7 @@ import api.settings as settings_api
 import database.configuration as configuration
 import database.init_db as application_database
 from runtime_settings import get_setting
+from auth_helpers import as_owner
 
 
 @pytest.fixture
@@ -29,7 +30,7 @@ def settings_client(monkeypatch):
     monkeypatch.setattr(application_database, "engine", test_engine)
     monkeypatch.setattr(settings_api, "TRUSTED_SETTINGS_ORIGINS", ("http://testserver",))
 
-    app = FastAPI()
+    app = as_owner(FastAPI())
     app.include_router(settings_api.router)
     with TestClient(app, headers={"Origin": "http://testserver"}) as client:
         yield client, test_engine

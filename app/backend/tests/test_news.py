@@ -9,6 +9,7 @@ from api.news import router as news_router
 from models.schema import Account, Instrument, NewsArticle, NewsArticleInstrument, Transaction
 from services.market_data import NewsItem, ProviderError
 from services.news import classify_relevance, collect_news, fetch_google_rss, short_name
+from auth_helpers import as_owner
 
 TODAY = date(2026, 11, 27)
 NOW = datetime(2026, 11, 27, 9, tzinfo=timezone.utc)
@@ -161,7 +162,7 @@ def test_news_api_returns_relevant_only(held, monkeypatch):
         session.add(NewsArticle(url="https://c", title="Hors sujet", provider="yahoo", relevant=False,
                                 published_at=NOW))
         session.commit()
-    app = FastAPI()
+    app = as_owner(FastAPI())
     app.include_router(news_router)
     client = TestClient(app)
     body = client.get(f"/api/news?instrument_id={ids['fund']}").json()  # a fund reads its tracked share's news

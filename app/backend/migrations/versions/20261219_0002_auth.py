@@ -103,6 +103,8 @@ def upgrade() -> None:
         sa.Column("id", sa.Integer(), primary_key=True),
         sa.Column("device_id", sa.Integer(), sa.ForeignKey("device.id", ondelete="CASCADE"), nullable=False, index=True),
         sa.Column("token_hash", sa.String(64), nullable=False, unique=True),
+        sa.Column("access_token_hash", sa.String(64), nullable=True, unique=True),
+        _ts("access_expires_at"),
         sa.Column("family_id", sa.String(36), nullable=False, index=True),
         _ts("issued_at", nullable=False),
         _ts("expires_at", nullable=False),

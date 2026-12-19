@@ -222,10 +222,11 @@ def _context(session: Session, instrument: Instrument, held: list[Position], wei
 
 
 def evaluate_holdings(session: Session, as_of: date, instrument_id: int | None = None,
-                      thresholds: Thresholds | None = None) -> list[tuple[Instrument, SignalResult]]:
+                      thresholds: Thresholds | None = None,
+                      account_ids: set[int] | None = None) -> list[tuple[Instrument, SignalResult]]:
     """Signals for every held instrument (one per instrument, across accounts); reads the database only."""
     thresholds = thresholds or Thresholds.from_settings()
-    held = [p for p in positions(session, as_of) if p.quantity > 0]
+    held = [p for p in positions(session, as_of, account_ids=account_ids) if p.quantity > 0]
     exposure = exposure_by_group(held)
     results = []
     for held_id in sorted({p.instrument_id for p in held}):

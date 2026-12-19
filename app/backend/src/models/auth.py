@@ -113,12 +113,26 @@ class Device(Base):
     revoked_at = Column(DateTime(timezone=True), nullable=True)
 
 
+class AccountAccess(Base):
+    __tablename__ = "account_access"
+    __table_args__ = (CheckConstraint("permission IN ('read', 'write')", name="ck_account_access_permission"),)
+
+    account_id = Column(Integer, ForeignKey("account.id", ondelete="CASCADE"), primary_key=True)
+    user_id = Column(Integer, ForeignKey("app_user.id", ondelete="CASCADE"), primary_key=True)
+    permission = Column(String(8), nullable=False)
+    granted_by = Column(Integer, ForeignKey("app_user.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
+
+
 class RefreshToken(Base):
     __tablename__ = "refresh_token"
 
     id = Column(Integer, primary_key=True)
     device_id = Column(Integer, ForeignKey("device.id", ondelete="CASCADE"), nullable=False, index=True)
     token_hash = Column(String(64), nullable=False, unique=True)
+    # The 15-minute opaque access token issued with this refresh token (hash only).
+    access_token_hash = Column(String(64), nullable=True, unique=True)
+    access_expires_at = Column(DateTime(timezone=True), nullable=True)
     family_id = Column(String(36), nullable=False, index=True)
     issued_at = Column(DateTime(timezone=True), nullable=False, default=_now)
     expires_at = Column(DateTime(timezone=True), nullable=False)

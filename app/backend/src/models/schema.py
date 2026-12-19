@@ -66,6 +66,7 @@ class Account(Base):
     name = Column(String, nullable=False, unique=True)
     kind = Column(String(24), nullable=False)
     broker = Column(String, nullable=False)
+    owner_user_id = Column(Integer, ForeignKey("app_user.id", ondelete="SET NULL"), nullable=True, index=True)
 
 
 class Transaction(Base):

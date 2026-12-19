@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from api.portfolio import router as portfolio_router
 from models.schema import Account, FundNav, Instrument, PriceDaily, Transaction
 from services.accounting import account_summary, exposure_by_group, positions
+from auth_helpers import as_owner
 
 TODAY = date(2026, 11, 27)
 D = Decimal
@@ -238,7 +239,7 @@ def test_portfolio_endpoint_shape(app_db):
         account, share = _account(session), _share(session)
         _tx(session, account, share, "buy", date(2026, 1, 5), 10, 100)
         _close(session, share, TODAY, 110)
-    app = FastAPI()
+    app = as_owner(FastAPI())
     app.include_router(portfolio_router)
     body = TestClient(app).get(f"/api/portfolio?as_of={TODAY.isoformat()}").json()
     assert body["totals"] == {"value": "1100.00", "invested": "1000.00", "unrealised": "100.00",

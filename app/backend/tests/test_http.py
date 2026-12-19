@@ -7,8 +7,7 @@ def test_root_is_api_only_and_frontend_http_route_remains_available():
     client = TestClient(app)
 
     root_response = client.get("/")
-    assert root_response.status_code == 200
-    assert root_response.json() == {"service": "Trading Back API"}
+    assert root_response.status_code == 401  # needs a login since ADR 0021
     assert "text/html" not in root_response.headers["content-type"]
 
     health_response = client.get("/api/health")

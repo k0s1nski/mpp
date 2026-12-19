@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from api.settings import require_same_origin
+from auth.dependency import AccountScope, account_scope
 from database.init_db import get_session
 from models.schema import Account, Instrument, Transaction
 from services.ledger import SELL_EXCEEDS_HOLDINGS, holdings_never_negative
@@ -108,17 +109,19 @@ def _check_holdings(db: Session, pairs: set[tuple[int, int | None]]) -> None:
             _reject(SELL_EXCEEDS_HOLDINGS)
 
 
-def _get(db: Session, transaction_id: int) -> Transaction:
+def _get(db: Session, transaction_id: int, scope: AccountScope) -> Transaction:
     tx = db.get(Transaction, transaction_id)
-    if tx is None:
+    if tx is None or not scope.can_read(tx.account_id):
         raise HTTPException(status_code=404, detail="Opération introuvable.")
     return tx
 
 
 @router.get("")
 def list_transactions(account_id: int | None = Query(None), instrument_id: int | None = Query(None),
-                      db: Session = Depends(get_session)) -> list[dict]:
+                      db: Session = Depends(get_session), scope: AccountScope = Depends(account_scope)) -> list[dict]:
     statement = select(Transaction).order_by(Transaction.date.desc(), Transaction.id.desc())
+    if scope.readable is not None:
+        statement = statement.where(Transaction.account_id.in_(scope.readable))
     if account_id is not None:
         statement = statement.where(Transaction.account_id == account_id)
     if instrument_id is not None:
@@ -127,7 +130,9 @@ def list_transactions(account_id: int | None = Query(None), instrument_id: int |
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_same_origin)])
-def create_transaction(payload: TransactionIn, db: Session = Depends(get_session)) -> dict:
+def create_transaction(payload: TransactionIn, db: Session = Depends(get_session),
+                       scope: AccountScope = Depends(account_scope)) -> dict:
+    scope.check_write(payload.account_id)
     values = _normalise(db, payload.model_dump())
     tx = Transaction(**values, source="manual")
     db.add(tx)
@@ -137,14 +142,17 @@ def create_transaction(payload: TransactionIn, db: Session = Depends(get_session
 
 
 @router.patch("/{transaction_id}", dependencies=[Depends(require_same_origin)])
-def update_transaction(transaction_id: int, payload: TransactionPatch, db: Session = Depends(get_session)) -> dict:
-    tx = _get(db, transaction_id)
+def update_transaction(transaction_id: int, payload: TransactionPatch, db: Session = Depends(get_session),
+                       scope: AccountScope = Depends(account_scope)) -> dict:
+    tx = _get(db, transaction_id, scope)
+    scope.check_write(tx.account_id)
     before = (tx.account_id, tx.instrument_id)
     values = {field: getattr(tx, field) for field in _FIELDS}
     changes = payload.model_dump(exclude_unset=True)
     if "quantity" in changes and "amount" not in changes and values["kind"] == "buy":
         values["amount"] = None  # an explicit quantity replaces a previously entered amount
     values.update(changes)
+    scope.check_write(values["account_id"])
     values = _normalise(db, values)
     for field in _FIELDS:
         setattr(tx, field, values[field])
@@ -155,8 +163,10 @@ def update_transaction(transaction_id: int, payload: TransactionPatch, db: Sessi
 
 @router.delete("/{transaction_id}", status_code=status.HTTP_204_NO_CONTENT,
                dependencies=[Depends(require_same_origin)])
-def delete_transaction(transaction_id: int, db: Session = Depends(get_session)) -> None:
-    tx = _get(db, transaction_id)
+def delete_transaction(transaction_id: int, db: Session = Depends(get_session),
+                       scope: AccountScope = Depends(account_scope)) -> None:
+    tx = _get(db, transaction_id, scope)
+    scope.check_write(tx.account_id)
     pair = (tx.account_id, tx.instrument_id)
     db.delete(tx)
     _check_holdings(db, {pair})

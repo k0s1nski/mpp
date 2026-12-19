@@ -24,6 +24,8 @@ image:
 # Application configuration (non-secret)
 # ---------------------------------------------------------------------------
 config:
+  # Addresses whose X-Forwarded-* headers the API believes; the backend Service is ClusterIP only.
+  trustedProxies: "*"
   # openai, mistral or ollama
   llmProvider: openai
   openaiModel: gpt-4o-mini

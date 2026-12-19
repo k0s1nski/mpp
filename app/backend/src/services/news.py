@@ -83,9 +83,10 @@ def classify_relevance(items: list[NewsItem], company_name: str, llm=None) -> li
     return _name_match(items, company_name)
 
 
-def _priced_instruments(session: Session, as_of: date, instrument_id: int | None) -> list[Instrument]:
+def _priced_instruments(session: Session, as_of: date, instrument_id: int | None,
+                        account_ids: set[int] | None = None) -> list[Instrument]:
     ids = set()
-    for position in positions(session, as_of):
+    for position in positions(session, as_of, account_ids=account_ids):
         if position.quantity > 0 and (instrument_id is None or position.instrument_id == instrument_id):
             instrument = session.get(Instrument, position.instrument_id)
             ids.add(instrument.tracks_instrument_id or instrument.id)
@@ -130,8 +131,11 @@ def collect_news(session: Session, provider: MarketDataProvider, instrument_id: 
 
 
 def relevant_news(session: Session, instrument_id: int | None = None, days: int = 7,
-                  as_of: date | None = None) -> list[dict]:
-    """Relevant articles of the `days` before `as_of` (end of that day, UTC), or before now when not given."""
+                  as_of: date | None = None, account_ids: set[int] | None = None) -> list[dict]:
+    """Relevant articles of the `days` before `as_of` (end of that day, UTC), or before now when not given.
+
+    With ``account_ids``, only articles about instruments held in those accounts.
+    """
     reference = (datetime.combine(as_of + timedelta(days=1), datetime.min.time(), timezone.utc)
                  if as_of is not None else _now())
     cutoff = reference - timedelta(days=days)
@@ -144,6 +148,10 @@ def relevant_news(session: Session, instrument_id: int | None = None, days: int 
         instrument = session.get(Instrument, instrument_id)
         priced_id = instrument.tracks_instrument_id or instrument.id if instrument else instrument_id
         statement = statement.where(NewsArticleInstrument.instrument_id == priced_id)
+    if account_ids is not None:
+        allowed = {instrument.id for instrument in _priced_instruments(
+            session, as_of or date.today(), None, account_ids)}
+        statement = statement.where(NewsArticleInstrument.instrument_id.in_(allowed))
     rows = session.execute(statement).all()
     seen, result = set(), []
     def newest_first(row) -> datetime:  # SQLite returns naive datetimes; never compare naive with aware

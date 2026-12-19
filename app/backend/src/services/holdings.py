@@ -29,9 +29,10 @@ def serialize_rule(rule: HoldingRule | None) -> dict | None:
             "sell_above": rule.sell_above, "stop": rule.stop, "note": rule.note}
 
 
-def signals(session: Session, as_of: date | None = None) -> list[dict]:
+def signals(session: Session, as_of: date | None = None, account_ids: set[int] | None = None) -> list[dict]:
     as_of = as_of or _today()
-    items = [serialize_signal(instrument, result, as_of) for instrument, result in evaluate_holdings(session, as_of)]
+    items = [serialize_signal(instrument, result, as_of)
+             for instrument, result in evaluate_holdings(session, as_of, account_ids=account_ids)]
     return sorted(items, key=lambda item: (STATUS_ORDER[item["status"]], -abs(item["score"]), item["symbol"]))
 
 
@@ -46,14 +47,20 @@ def _prices(session: Session, instrument_id: int, as_of: date, t: Thresholds) ->
             for index, row in enumerate(rows) if index >= start]
 
 
-def holding_detail(session: Session, instrument_id: int, as_of: date | None = None) -> dict | None:
+def holding_detail(session: Session, instrument_id: int, as_of: date | None = None,
+                   account_ids: set[int] | None = None) -> dict | None:
+    """None when unknown, an index, or (with ``account_ids``) not held in any of those accounts."""
     as_of = as_of or _today()
     instrument = session.get(Instrument, instrument_id)
     if instrument is None or instrument.kind == "index":
         return None
+    mine = [p for p in positions(session, as_of, include_closed=True, account_ids=account_ids)
+            if p.instrument_id == instrument_id]
+    if account_ids is not None and not mine:
+        return None
     priced = session.get(Instrument, instrument.tracks_instrument_id) if instrument.tracks_instrument_id else instrument
     thresholds = Thresholds.from_settings()
-    evaluated = evaluate_holdings(session, as_of, instrument_id, thresholds)
+    evaluated = evaluate_holdings(session, as_of, instrument_id, thresholds, account_ids=account_ids)
     snapshot = session.scalar(select(FundamentalSnapshot).where(FundamentalSnapshot.instrument_id == priced.id)
                               .order_by(FundamentalSnapshot.date.desc()).limit(1))
     events = session.scalars(select(CorporateEvent).where(CorporateEvent.instrument_id == priced.id,
@@ -63,7 +70,7 @@ def holding_detail(session: Session, instrument_id: int, as_of: date | None = No
         "instrument": {"id": instrument.id, "symbol": instrument.symbol, "name": instrument.name, "kind": instrument.kind,
                        "isin": instrument.isin, "sector": priced.sector, "industry": priced.industry},
         "price_symbol": priced.symbol,
-        "positions": [serialize_position(p) for p in positions(session, as_of) if p.instrument_id == instrument_id],
+        "positions": [serialize_position(p) for p in mine if p.quantity > 0],
         "signal": serialize_signal(*evaluated[0], as_of) if evaluated else None,
         "explanation": latest_holding_explanation(session, instrument_id, as_of),
         "rule": serialize_rule(session.scalar(select(HoldingRule).where(HoldingRule.instrument_id == instrument_id))),

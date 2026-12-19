@@ -149,9 +149,13 @@ def _value(session: Session, position: Position, instrument: Instrument, account
         position.tax_note = EMPLOYEE_SAVINGS_TAX_NOTE
 
 
-def positions(session: Session, as_of: date, include_closed: bool = False) -> list[Position]:
-    transactions = session.scalars(select(Transaction).where(
-        Transaction.date <= as_of, Transaction.instrument_id.is_not(None)))
+def positions(session: Session, as_of: date, include_closed: bool = False,
+              account_ids: set[int] | None = None) -> list[Position]:
+    """Positions per (account, instrument); ``account_ids`` limits them to the caller's accounts."""
+    statement = select(Transaction).where(Transaction.date <= as_of, Transaction.instrument_id.is_not(None))
+    if account_ids is not None:
+        statement = statement.where(Transaction.account_id.in_(account_ids))
+    transactions = session.scalars(statement)
     grouped: dict[tuple[int, int], list[Transaction]] = defaultdict(list)
     for tx in transactions:
         grouped[(tx.account_id, tx.instrument_id)].append(tx)
@@ -209,10 +213,14 @@ def summarise(items: list[Position]) -> dict:
     }
 
 
-def account_summary(session: Session, as_of: date, items: list[Position] | None = None) -> list[dict]:
-    items = positions(session, as_of, include_closed=True) if items is None else items
+def account_summary(session: Session, as_of: date, items: list[Position] | None = None,
+                    account_ids: set[int] | None = None) -> list[dict]:
+    items = positions(session, as_of, include_closed=True, account_ids=account_ids) if items is None else items
     summaries = []
-    for account in session.scalars(select(Account).order_by(Account.id)):
+    statement = select(Account).order_by(Account.id)
+    if account_ids is not None:
+        statement = statement.where(Account.id.in_(account_ids))
+    for account in session.scalars(statement):
         mine = [p for p in items if p.account_id == account.id]
         summaries.append({"id": account.id, "name": account.name, "kind": account.kind, "broker": account.broker,
                           **summarise(mine), "cash": _cash(session, account.id, as_of)})

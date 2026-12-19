@@ -30,6 +30,8 @@ services:
       DATA_ENCRYPTION_KEY_FILE: /run/secrets/data_encryption_key
       DATA_INDEX_KEY_FILE: /run/secrets/data_index_key
       TRUSTED_SETTINGS_ORIGINS: ${TRUSTED_SETTINGS_ORIGINS:-http://127.0.0.1:8080,http://localhost:8080}
+      # The API port is published on loopback only; the frontend nginx forwards the rest.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-*}
       WEBSOCKET_HOST: 0.0.0.0
       WEBSOCKET_PORT: 8000
       LOG_DIR: /tmp/trading-back-logs

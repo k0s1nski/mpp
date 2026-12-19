@@ -5,9 +5,10 @@ from contextlib import asynccontextmanager
 import os
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 
 from api.accounts import router as accounts_router
+from api.auth import router as auth_router
 from api.collection import router as collection_router
 from api.health import router as health_router
 from api.holdings import router as holdings_router
@@ -17,7 +18,9 @@ from api.portfolio import router as portfolio_router
 from api.settings import router as settings_router
 from api.signals import router as signals_router
 from api.transactions import router as transactions_router
-from config import WEBSOCKET_HOST, WEBSOCKET_PORT
+from api.users import router as users_router
+from auth.dependency import require_user
+from config import TRUSTED_PROXIES, WEBSOCKET_HOST, WEBSOCKET_PORT
 from database.init_db import init_database
 from utils.logger import get_logger
 
@@ -43,18 +46,16 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(health_router)
-app.include_router(settings_router)
-app.include_router(collection_router)
-app.include_router(accounts_router)
-app.include_router(instruments_router)
-app.include_router(transactions_router)
-app.include_router(portfolio_router)
-app.include_router(holdings_router)
-app.include_router(signals_router)
-app.include_router(news_router)
+# Login, tokens and enrolment decide per route which of them need a user.
+app.include_router(auth_router)
+# Everything else needs a signed-in user (ADR 0021); tests/test_routes_protected.py walks app.routes.
+_signed_in = [Depends(require_user)]
+for _router in (users_router, settings_router, collection_router, accounts_router, instruments_router,
+                transactions_router, portfolio_router, holdings_router, signals_router, news_router):
+    app.include_router(_router, dependencies=_signed_in)
 
 
-@app.get("/")
+@app.get("/", dependencies=_signed_in)
 def root():
     """Return API service metadata; the React UI is served by the frontend."""
     return {"service": "Trading Back API"}
@@ -66,4 +67,7 @@ if __name__ == "__main__":
         host=WEBSOCKET_HOST,
         port=WEBSOCKET_PORT,
         reload=os.getenv("UVICORN_RELOAD", "false").lower() == "true",
+        # Believe X-Forwarded-For/Proto only from the frontend and edge nginx.
+        proxy_headers=True,
+        forwarded_allow_ips=",".join(TRUSTED_PROXIES),
     )

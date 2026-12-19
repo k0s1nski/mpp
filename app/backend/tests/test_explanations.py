@@ -9,6 +9,7 @@ from api.holdings import router as holdings_router
 from api.portfolio import router as portfolio_router
 from models.schema import Account, Explanation, Instrument, NewsArticle, NewsArticleInstrument, PriceDaily, Transaction
 from services.explanations import allowed_numbers, explain_holding, numbers_in, weekly_digest
+from auth_helpers import as_owner
 
 TODAY = date(2026, 11, 27)
 
@@ -120,7 +121,7 @@ def test_holdings_endpoint_includes_latest_explanation(held, monkeypatch):
         explain_holding(session, share_id, TODAY, llm=FakeLLM("Alpha vaut 1100 €."))
         weekly_digest(session, TODAY, llm=FakeLLM("Alpha gagne 10 %."))
         session.commit()
-    app = FastAPI()
+    app = as_owner(FastAPI())
     app.include_router(holdings_router)
     app.include_router(portfolio_router)
     client = TestClient(app)
@@ -152,7 +153,7 @@ def test_stale_explanation_is_not_shown(held, monkeypatch):
         session.add(Transaction(account_id=account.id, instrument_id=share_id, kind="buy", date=TODAY,
                                 quantity=5, unit_price=110, fees=0))  # inputs changed, no new text yet
         session.commit()
-    app = FastAPI()
+    app = as_owner(FastAPI())
     app.include_router(holdings_router)
     assert TestClient(app).get(f"/api/holdings/{share_id}").json()["explanation"] is None
 

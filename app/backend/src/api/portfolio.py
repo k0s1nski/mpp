@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from auth.dependency import AccountScope, account_scope
 from database.init_db import get_session
 from models.schema import Instrument
 from services.accounting import account_summary, exposure_by_group, positions, summarise
@@ -16,15 +17,16 @@ from services.serialize import money, serialize_position, serialize_totals
 router = APIRouter(prefix="/api/portfolio", tags=["portfolio"])
 
 @router.get("")
-def read_portfolio(as_of: date | None = Query(None), db: Session = Depends(get_session)) -> dict:
+def read_portfolio(as_of: date | None = Query(None), db: Session = Depends(get_session),
+                   scope: AccountScope = Depends(account_scope)) -> dict:
     as_of = as_of or date.today()
-    items = positions(db, as_of, include_closed=True)
+    items = positions(db, as_of, include_closed=True, account_ids=scope.readable)
     held = [p for p in items if p.quantity > 0]
     names = {row.symbol: row.name for row in db.scalars(select(Instrument))}
     return {
         "as_of": as_of.isoformat(),
         "positions": [serialize_position(p) for p in held],
-        "accounts": [serialize_totals(summary) for summary in account_summary(db, as_of, items)],
+        "accounts": [serialize_totals(summary) for summary in account_summary(db, as_of, items, scope.readable)],
         "exposure": [{"group": group, "name": names.get(group, group), "weight_pct": money(weight)}
                      for group, weight in exposure_by_group(held).items()],
         "totals": serialize_totals(summarise(items)),
@@ -33,10 +35,15 @@ def read_portfolio(as_of: date | None = Query(None), db: Session = Depends(get_s
 
 @router.get("/performance")
 def read_performance(account_id: int | None = Query(None), as_of: date | None = Query(None),
-                     db: Session = Depends(get_session)) -> dict:
-    return performance(db, as_of or date.today(), account_id)
+                     db: Session = Depends(get_session), scope: AccountScope = Depends(account_scope)) -> dict:
+    if account_id is not None:
+        scope.check_read(account_id)
+    return performance(db, as_of or date.today(), account_id, scope.readable)
 
 
 @router.get("/digest")
-def read_digest(db: Session = Depends(get_session)) -> dict | None:
+def read_digest(db: Session = Depends(get_session), scope: AccountScope = Depends(account_scope)) -> dict | None:
+    """The daily AI digest covers every account, so only admins read it."""
+    if scope.readable is not None:
+        return None
     return latest_digest(db)

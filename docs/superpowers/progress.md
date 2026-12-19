@@ -15,7 +15,7 @@ next action. Read it first when resuming work.
 
 ## Next action
 
-Task 4: web sessions, mobile tokens, global auth dependency.
+Task 17: Océan theme layer, light and dark (then Task 5).
 
 ## Phases and tasks
 
@@ -25,7 +25,7 @@ Task 4: web sessions, mobile tokens, global auth dependency.
 | 1 | Data encryption (`EncryptedText`) and blind index | 0021 | | done | 2e4b560 |
 | 2 | Users, sessions, devices, audit tables | 0021 | 1 | done | see journal |
 | 3 | Admin setup, invitations, login service, TOTP | 0021 | 2 | done | see journal |
-| 4 | Web sessions, mobile tokens, global auth dependency | 0021 | 3 | todo | |
+| 4 | Web sessions, mobile tokens, global auth dependency | 0021 | 3 | done | see journal |
 | 5 | Login, invitation, TOTP enrolment, users screens, security headers | 0021 | 4, 17 | todo | |
 | 6 | Edge nginx sample and docs | 0021 | 4 | todo | |
 | **Phase 2** | **File imports** | 0020, 0024 | 1–4 | | |
@@ -75,3 +75,5 @@ built once, directly in the Océan look.
   `transaction.note` encrypted (upgrade encrypts, downgrade decrypts).
 - 2026-12-19: Task 3 done: `auth` package (Argon2id, TOTP, recovery codes, lockout,
   invitations, roles), `make setup-admin`. Added `app_user.totp_enrolled_at`.
+- 2026-12-19: Task 4 done: `/api/auth/*`, `/api/users`, account sharing, every route behind
+  `require_user`, data filtered by `account_scope`. Revision `20261219_0003` (account owners, sharing).
