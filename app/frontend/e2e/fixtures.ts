@@ -189,7 +189,7 @@ export async function mockApi(page: Page): Promise<ApiMock> {
     ...bankAccounts.map((account) => ({ ...account })),
   ];
   // Group totals the way the API computes them: pockets are taken off their parent.
-  const groupTotals = () => {
+  const accountAmounts = () => {
     const amounts = new Map<number, number>();
     for (const account of allAccounts) {
       const id = account.id as number;
@@ -201,6 +201,10 @@ export async function mockApi(page: Page): Promise<ApiMock> {
         amounts.set(parent, (amounts.get(parent) ?? 0) - (amounts.get(account.id as number) ?? 0));
       }
     }
+    return amounts;
+  };
+  const groupTotals = () => {
+    const amounts = accountAmounts();
     const totals = groups.map((group) => {
       const members = allAccounts.filter((account) => account.asset_group_id === group.id).map((account) => account.id as number);
       const amount = members.reduce((sum, id) => sum + (amounts.get(id) ?? 0), 0);
@@ -252,6 +256,16 @@ export async function mockApi(page: Page): Promise<ApiMock> {
     }
     if (method === "GET" && path === "/api/portfolio/performance") return json(route, performance);
     if (method === "GET" && path === "/api/accounts") return json(route, allAccounts);
+    if (method === "GET" && path === "/api/accounts/balances") {
+      const amounts = accountAmounts();
+      return json(route, allAccounts.map((account) => ({
+        account_id: account.id, amount: (amounts.get(account.id as number) ?? 0).toFixed(2),
+        source: account.balance_source ?? "computed", reported_on: account.balance_source === "reported" ? "2026-11-26" : null,
+      })));
+    }
+    if (method === "GET" && path === "/api/banking/connections") return json(route, []);
+    if (method === "GET" && path === "/api/banking/institutions") return json(route, [{ id: 1, name: "BNP Paribas", country: "FR" }, { id: 2, name: "Revolut", country: "FR" }]);
+    if (method === "GET" && path === "/api/cash-movements") return json(route, []);
     if (method === "GET" && path === "/api/signals") return json(route, signals);
     if (method === "GET" && path === "/api/portfolio/digest") return json(route, digest);
     if (method === "GET" && path === "/api/news") {

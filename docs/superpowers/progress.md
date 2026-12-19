@@ -16,7 +16,7 @@ next action. Read it first when resuming work.
 
 ## Next action
 
-Phases 1 and 6 merged (PRs #6, #7). Phase 2 done on `feature/phase-2-imports`, PR open for review. Next: Phase 3 (Task 11). Still to get from the owner: the Trade Republic "comptes" file header.
+Phase 2 merged (PR #8). Phase 3 (Tasks 11–13) done on `feature/phase-3-enable-banking`, PR open for review. Next: Phase 4 (Task 14, `/api/v1`).
 
 ## Phases and tasks
 
@@ -36,9 +36,9 @@ Phases 1 and 6 merged (PRs #6, #7). Phase 2 done on `feature/phase-2-imports`, P
 | 9 | Amundi operations and positions parsers, opening positions | 0020 | 7 | done | e0e7a58 |
 | 10 | Import API and Importer screen | 0020 | 8, 9, 17 | done | see journal |
 | **Phase 3** | **Enable Banking** | 0020, 0024 | 7 | | |
-| 11 | Banking tables and Enable Banking client | 0020 | 7, 18 | todo | |
-| 12 | Consent flow, `banks` stage, `job_execution`, `bank_sync_run` | 0020, 0024 | 11 | todo | |
-| 13 | Comptes and Opérations screens | 0020 | 12, 17 | todo | |
+| 11 | Banking tables and Enable Banking client | 0020 | 7, 18 | done | e94aa00 |
+| 12 | Consent flow, `banks` stage, `job_execution`, `bank_sync_run` | 0020, 0024 | 11 | done | f43d40a |
+| 13 | Comptes and Opérations screens | 0020 | 12, 17 | done | see journal |
 | **Phase 4** | **Versioned API and PWA** | 0022 | 4 | | |
 | 14 | `/api/v1` and OpenAPI contract | 0022 | 4 | todo | |
 | 15 | PWA | 0022 | 14, 17 | todo | |
@@ -89,3 +89,7 @@ built once, directly in the Océan look.
   and the Importer screen. The file is read in memory only; confirm re-sends it and the hash must
   match. Amundi opening positions are one `amundi_opening` row per fund and unlock date, re-sized
   on each import and dated the day before the first operation.
+- 2026-12-19: Phase 3 Tasks 11–13 done: Enable Banking client (RS256 JWT, pagination, codes only,
+  httpx URL logging silenced), banking tables (0007), job executions and bank sync runs plus seeded
+  institutions (0008), consent flow with a public one-time-state callback, `banks` stage first in the
+  daily run, Réglages › Banques (public address, app id, write-only PEM), Comptes and Mouvements pages.

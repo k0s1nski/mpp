@@ -12,6 +12,7 @@ from api.groups import router as groups_router
 from api.auth import router as auth_router
 from api.banking import public_router as banking_callback_router
 from api.banking import router as banking_router
+from api.cash import router as cash_router
 from api.collection import router as collection_router
 from api.health import router as health_router
 from api.imports import router as imports_router
@@ -58,7 +59,7 @@ app.include_router(banking_callback_router)
 _signed_in = [Depends(require_user)]
 for _router in (users_router, settings_router, collection_router, accounts_router, groups_router, instruments_router,
                 transactions_router, portfolio_router, holdings_router, signals_router, news_router, imports_router,
-                banking_router):
+                banking_router, cash_router):
     app.include_router(_router, dependencies=_signed_in)
 
 

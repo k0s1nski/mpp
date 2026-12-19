@@ -104,7 +104,8 @@ def list_connections(db: Session = Depends(get_session), user: AppUser = Depends
         institution = db.get(Institution, connection.institution_id)
         accounts = db.scalars(select(Account).where(Account.bank_connection_id == connection.id).order_by(Account.name))
         result.append({
-            "id": connection.id, "institution": institution.name, "status": connection.status,
+            "id": connection.id, "institution_id": institution.id, "institution": institution.name,
+            "status": connection.status,
             "valid_until": connection.valid_until.isoformat() if connection.valid_until else None,
             "days_left": sync.consent_days_left(connection, now),
             "last_success_at": connection.last_success_at.isoformat() if connection.last_success_at else None,

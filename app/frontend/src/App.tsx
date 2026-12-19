@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { errorMessage, request, sortSignals, type Account, type Instrument, type Performance, type Portfolio, type SignalItem, SECURITIES_ACCOUNT_KINDS } from "./api";
 import NavDialog from "./components/NavDialog";
 import TransactionDialog, { type DialogTarget } from "./components/TransactionDialog";
+import AccountsPage from "./pages/AccountsPage";
+import CashflowPage from "./pages/CashflowPage";
 import HoldingPage from "./pages/HoldingPage";
 import ImportPage from "./pages/ImportPage";
 import NewsPage from "./pages/NewsPage";
@@ -14,6 +16,8 @@ import { useTheme } from "./theme/useTheme";
 
 const tabs: { route: Route; label: string; icon: string }[] = [
   { route: { page: "portfolio" }, label: "Portefeuille", icon: "▦" },
+  { route: { page: "accounts" }, label: "Comptes", icon: "◫" },
+  { route: { page: "cashflow" }, label: "Mouvements", icon: "≋" },
   { route: { page: "transactions" }, label: "Opérations", icon: "⇄" },
   { route: { page: "import" }, label: "Importer", icon: "⇪" },
   { route: { page: "news" }, label: "Actualités", icon: "▤" },
@@ -123,6 +127,8 @@ export default function App({ onLogout }: { onLogout: () => Promise<void> }) {
           {route.page === "transactions" && <TransactionsPage {...state} />}
           {route.page === "news" && <NewsPage {...state} />}
           {route.page === "import" && <ImportPage {...state} />}
+          {route.page === "accounts" && <AccountsPage />}
+          {route.page === "cashflow" && <CashflowPage />}
           {route.page === "settings" && <SettingsPage />}
         </main>
 

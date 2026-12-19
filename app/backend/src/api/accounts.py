@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from api.settings import require_same_origin
@@ -13,8 +14,8 @@ from auth.dependency import AccountScope, account_scope, client_ip, raise_auth, 
 from auth.service import AuthError, record_event
 from database.init_db import get_session
 from models.auth import AccountAccess, AppUser
-from models.schema import Account, AssetGroup
-from services.groups import SECURITIES_KINDS, default_group_id
+from models.schema import Account, AssetGroup, BalanceSnapshot
+from services.groups import SECURITIES_KINDS, account_balances, default_group_id
 from services.serialize import money
 
 router = APIRouter(prefix="/api/accounts", tags=["accounts"])
@@ -89,6 +90,22 @@ def list_accounts(db: Session = Depends(get_session), scope: AccountScope = Depe
     if scope.readable is not None:
         statement = statement.where(Account.id.in_(scope.readable))
     return [serialize_account(account) for account in db.scalars(statement)]
+
+
+@router.get("/balances")
+def list_balances(as_of: date | None = None, db: Session = Depends(get_session),
+                  scope: AccountScope = Depends(account_scope)) -> list[dict]:
+    """Each readable account's amount on ``as_of`` (pockets already taken off their parent), and where it comes from."""
+    as_of = as_of or date.today()
+    balances = account_balances(db, as_of, scope.readable)
+    latest = {}
+    for account_id, day in db.execute(select(BalanceSnapshot.account_id, func.max(BalanceSnapshot.date))
+                                      .where(BalanceSnapshot.date <= as_of).group_by(BalanceSnapshot.account_id)):
+        latest[account_id] = day
+    accounts = {a.id: a for a in db.scalars(select(Account).where(Account.id.in_(balances)))}
+    return [{"account_id": account_id, "amount": money(amount), "source": accounts[account_id].balance_source,
+             "reported_on": latest[account_id].isoformat() if account_id in latest else None}
+            for account_id, amount in sorted(balances.items())]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_same_origin)])
