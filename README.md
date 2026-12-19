@@ -52,7 +52,7 @@ Relative `*_FILE` paths (such as `./secrets/...` in `.env`) resolve against the 
 
 The column-encryption keys (`DATA_ENCRYPTION_KEY_FILE`, `DATA_INDEX_KEY_FILE`, ADR 0021) hold one `key_id:base64` line per key; the last line is the current key. To rotate the data key, append a new line (for example `k2:...`), restart, and re-encrypt old rows with `security.columns.rotate_rows`; remove the old line only once no row uses it. Back these files up apart from the database, like the settings key.
 
-The app has no login and must stay on a private, trusted network. Mutating routes require an exact `Origin` from `TRUSTED_SETTINGS_ORIGINS` (defense in depth, not authentication).
+Every route needs a login (see [First login](#first-login)). Cookie requests that change data must also carry an exact `Origin` from `TRUSTED_SETTINGS_ORIGINS`; the mobile app's bearer tokens are exempt.
 
 ## Local development
 

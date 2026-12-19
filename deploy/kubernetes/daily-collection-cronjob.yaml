@@ -31,6 +31,14 @@ spec:
               envFrom:
                 - secretRef:
                     name: trading-back-collector-secrets
+              env:
+                # Column-encryption keys (ADR 0021), mounted as files from their own Secret:
+                # kubectl create secret generic trading-back-data-keys \
+                #   --from-file=data_encryption_key --from-file=data_index_key
+                - name: DATA_ENCRYPTION_KEY_FILE
+                  value: /run/secrets/mpp/data_encryption_key
+                - name: DATA_INDEX_KEY_FILE
+                  value: /run/secrets/mpp/data_index_key
               resources:
                 requests:
                   cpu: 100m
@@ -41,6 +49,9 @@ spec:
               volumeMounts:
                 - name: temporary-files
                   mountPath: /tmp
+                - name: data-keys
+                  mountPath: /run/secrets/mpp
+                  readOnly: true
               securityContext:
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true
@@ -49,3 +60,7 @@ spec:
           volumes:
             - name: temporary-files
               emptyDir: {}
+            - name: data-keys
+              secret:
+                secretName: trading-back-data-keys
+                defaultMode: 0400
