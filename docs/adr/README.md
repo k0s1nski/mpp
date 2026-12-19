@@ -28,11 +28,19 @@ operational prerequisite is in place.
 | [0017](0017-direct-yahoo-data-and-deterministic-signals.md) | Direct Yahoo data, deterministic signals, AI only to explain | Current design: Yahoo/RSS daily collection, accounts and transactions with PMP, FCPE estimate, rule-based signals with reasons, LLM explanations behind a number guard, read-only MCP server. |
 | [0018](0018-helm-chart-kubernetes-deployment.md) | Deploy the full stack with a self-contained Helm chart | `deploy/helm/trading-back` deploys PostgreSQL, API, dashboard, collector CronJob, optional Ollama and ingress with optional cert-manager TLS; generated secrets are kept across upgrades and uninstall; images are published to GHCR. |
 | [0019](0019-terminal-dashboard-and-prioritized-next-step.md) | Use a terminal-style portfolio dashboard with a data-driven next step | Responsive sidebar navigation and prioritized portfolio follow-up reuse existing API routes and forms; no persistence or backend contract changes. |
+| [0020](0020-bank-aggregation-and-statement-imports.md) | Aggregate bank accounts with Enable Banking and broker statement imports | Proposed. BNP Paribas and Revolut through Enable Banking (PSD2); Trade Republic through its CSV export; Amundi through its positions export. Revisits ADR 0017's "no broker import". |
+| [0021](0021-authentication-and-external-exposure.md) | Authenticate every request and expose the app through an edge proxy | Proposed. Owner login with TOTP, web sessions and device tokens; TLS at the owner's edge nginx (Let's Encrypt), HTTP inside. Replaces the no-login boundary of ADRs 0008, 0012 and 0017 once accepted. |
+| [0022](0022-android-client-and-versioned-api.md) | Serve an Android client through a versioned API, PWA first | Proposed. `/api/v1` with an OpenAPI contract; PWA first, native Kotlin app later if needed. |
+| [0023](0023-ocean-design-and-administration-settings.md) | Océan visual design and an administration settings screen | Accepted. Bento look in light and dark themes; admin screen for AI, Enable Banking and runtime settings, with write-only encrypted secrets. |
+| [0024](0024-import-and-job-run-history.md) | Keep a history of imports and job runs | Accepted. Import journal with per-row issues and revert, file hash only (no raw files), `job_execution` and `bank_sync_run` per run, 24-month retention. |
 
 ## Status and follow-ups
 
 ADR 0017 is the current market-data and domain design; ADR 0019 records the
-current dashboard layout and next-step policy. ADRs 0003, 0006, 0009, 0012
+current dashboard layout and next-step policy. ADRs 0020 to 0022 are proposed
+and describe the target architecture in `docs/architecture/target.md`; ADR 0021
+must ship before the app is exposed outside the private network. ADR 0023 (accepted)
+fixes the Océan look and the administration settings screen. ADRs 0003, 0006, 0009, 0012
 (bootstrap database), 0014 and 0016 are superseded; 0002, 0004 and 0007 are
 partly historical as described above. Open boundaries:
 

@@ -1,0 +1,69 @@
+# Implementation progress: aggregation, security, mobile, Océan
+
+Working journal for `docs/superpowers/plans/2026-12-19-aggregation-security-mobile.md`.
+Update it at the end of every task: tick the task, add the commit, write the
+next action. Read it first when resuming work.
+
+- Branch: `feature/aggregation-security-mobile` (local, not pushed)
+- Execution: native, task by task with TDD (superpowers:executing-plans),
+  then one whole-branch review (superpowers:requesting-code-review)
+- Never commit `samples/`, `secrets/`, `.gitignore` or
+  `deploy/helm/trading-back/values.yaml` changes made by the owner
+- Design reference: canvas "Nouveau design mpp", section Océan (ADR 0023)
+
+## Next action
+
+Owner review of the plan, then start Task 1 (data encryption and blind index).
+
+## Phases and tasks
+
+| # | Task | ADR | Depends on | Status | Commit |
+|---|---|---|---|---|---|
+| **Phase 1** | **Authentication and column encryption** | 0021 | | | |
+| 1 | Data encryption (`EncryptedText`) and blind index | 0021 | | todo | |
+| 2 | Users, sessions, devices, audit tables | 0021 | 1 | todo | |
+| 3 | Admin setup, invitations, login service, TOTP | 0021 | 2 | todo | |
+| 4 | Web sessions, mobile tokens, global auth dependency | 0021 | 3 | todo | |
+| 5 | Login, invitation, TOTP enrolment, users screens, security headers | 0021 | 4, 17 | todo | |
+| 6 | Edge nginx sample and docs | 0021 | 4 | todo | |
+| **Phase 2** | **File imports** | 0020, 0024 | 1–4 | | |
+| 7 | Accounts, institutions, import journal (`import_batch`, `import_issue`) | 0020, 0024 | 4 | todo | |
+| 7b | Owner-defined groupings and pockets | 0020 | 7 | todo | |
+| 8 | Trade Republic CSV parser | 0020 | 7 | todo | |
+| 9 | Amundi operations and positions parsers, opening positions | 0020 | 7 | todo | |
+| 10 | Import API and Importer screen | 0020 | 8, 9, 17 | todo | |
+| **Phase 3** | **Enable Banking** | 0020, 0024 | 7 | | |
+| 11 | Banking tables and Enable Banking client | 0020 | 7, 18 | todo | |
+| 12 | Consent flow, `banks` stage, `job_execution`, `bank_sync_run` | 0020, 0024 | 11 | todo | |
+| 13 | Comptes and Opérations screens | 0020 | 12, 17 | todo | |
+| **Phase 4** | **Versioned API and PWA** | 0022 | 4 | | |
+| 14 | `/api/v1` and OpenAPI contract | 0022 | 4 | todo | |
+| 15 | PWA | 0022 | 14, 17 | todo | |
+| **Phase 5** | **Encrypted backups** | 0021 | 1 | | |
+| 16 | Backup job and restore drill | 0021 | 1 | todo | |
+| **Phase 6** | **Océan design and admin settings** | 0023 | | | |
+| 17 | Océan theme layer, light and dark | 0023 | | todo | |
+| 18 | Admin settings screen, write-only secrets | 0023 | 4 | todo | |
+| **Phase 7** | **History** | 0024 | | | |
+| 19 | Import journal screens, revert, run history | 0024 | 10, 12 | todo | |
+
+Suggested order: 1 → 2 → 3 → 4 → 17 → 5 → 6 → 18 → 7 → 7b → 8 → 9 → 10 →
+11 → 12 → 13 → 19 → 14 → 15 → 16. Task 17 moves early so every new screen is
+built once, directly in the Océan look.
+
+## Decisions log
+
+| Date | Decision | Where |
+|---|---|---|
+| 2026-12-19 | Enable Banking in restricted mode; Trade Republic and Amundi by file import | ADR 0020 |
+| 2026-12-19 | Built-in auth, mandatory TOTP, roles admin/member/viewer, per-account sharing | ADR 0021 |
+| 2026-12-19 | AES-256-GCM column encryption, blind index, keys in files | ADR 0021 |
+| 2026-12-19 | Owner-defined groupings and manual pockets | ADR 0020 |
+| 2026-12-19 | Android: `/api/v1` and PWA first | ADR 0022 |
+| 2026-12-19 | Océan look, light and dark; admin settings; AI and Enable Banking keys entered in app, write-only, encrypted, file overrides | ADR 0023 |
+| 2026-12-19 | Import and run history; raw import files not kept (hash only) | ADR 0024 |
+
+## Journal
+
+- 2026-12-19: ADRs 0020–0024, database design, plan and Océan mock-ups done.
+  Commits on the branch: 132ea0f, 6108268, 892655f, a28aed3, 2249fae.

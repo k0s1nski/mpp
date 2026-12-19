@@ -13,12 +13,12 @@ image:
   backend:
     repository: ghcr.io/k0s1nski/mpp/backend
     # Defaults to the chart appVersion when empty.
-    tag: "sha-bbb88dd"
-    pullPolicy: Always
+    tag: "sha-4cdcc29"
+    pullPolicy: IfNotPresent
   frontend:
     repository: ghcr.io/k0s1nski/mpp/frontend
-    tag: ""
-    pullPolicy: Always
+    tag: "sha-4cdcc29"
+    pullPolicy: IfNotPresent
 
 # ---------------------------------------------------------------------------
 # Application configuration (non-secret)

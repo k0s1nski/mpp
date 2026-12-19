@@ -2,6 +2,7 @@
 
 Current design: [ADR 0017](../adr/0017-direct-yahoo-data-and-deterministic-signals.md).
 Design spec: `docs/superpowers/specs/2026-11-29-portfolio-decision-support-design.md`.
+Proposed next design (bank aggregation, authentication, Android): [target.md](target.md), ADRs 0020 to 0022. This page describes what is implemented today.
 
 ## Runtime pieces
 
