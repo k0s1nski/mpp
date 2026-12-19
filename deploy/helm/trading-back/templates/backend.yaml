@@ -65,6 +65,14 @@ spec:
               value: "0.0.0.0"
             - name: WEBSOCKET_PORT
               value: {{ .Values.backend.port | quote }}
+            - name: SCHEDULER_ENABLED
+              value: {{ .Values.backend.scheduler.enabled | quote }}
+            - name: COLLECTION_TIME
+              value: {{ .Values.backend.scheduler.collectionTime | quote }}
+            - name: BANK_SYNC_TIMES
+              value: {{ .Values.backend.scheduler.bankSyncTimes | quote }}
+            - name: SCHEDULER_TIMEZONE
+              value: {{ .Values.backend.scheduler.timeZone | quote }}
           ports:
             - name: http
               containerPort: {{ .Values.backend.port }}
