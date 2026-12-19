@@ -81,10 +81,28 @@ test("movement labels are shown in clear with their amounts", async ({ page, api
   await expect(table.getByRole("row").nth(1)).toContainText("1 500,00 €");
   await expect(table.getByRole("row").nth(2)).toContainText("CARTE 24/11 BOULANGERIE");
   await expect(table.getByRole("row").nth(2)).toContainText("Carte");
-  await expect(page.getByText("Entrées")).toContainText("1 500,00 €");
   await page.getByLabel("Compte").selectOption({ label: "Revolut" });
-  await expect.poll(() => api.calls).toContain("GET /api/cash-movements?account_id=3");
+  await expect.poll(() => api.calls).toContain("GET /api/cash-movements?date_from=2026-11-01&date_to=2026-11-30&account_id=3");
   await expectNoHorizontalScroll(page);
+});
+
+test("movements are filed by category and a choice files the same counterparty", async ({ page, api }) => {
+  api.override("GET", "/api/cash-movements", (route) => json(route, [
+    { id: 1, account_id: 3, booking_date: "2026-11-24", amount: "-12.40", currency: "EUR", label: "CB CARREFOUR", counterparty: "Carrefour", kind: "card", category_id: 1, category_source: "auto", source: "enable_banking" },
+    { id: 2, account_id: 3, booking_date: "2026-11-23", amount: "-30.00", currency: "EUR", label: "CB CHEZ PAUL", counterparty: "Chez Paul", kind: "card", category_id: null, category_source: null, source: "enable_banking" },
+  ]));
+  api.override("GET", "/api/cash-movements/summary", (route) => json(route, {
+    month: "2026-11", income: "0.00", spending: "-42.40",
+    categories: [{ category_id: null, name: null, is_transfer: false, amount: "-30.00", count: 1 }, { category_id: 1, name: "Alimentation", is_transfer: false, amount: "-12.40", count: 1 }],
+  }));
+  api.override("PATCH", /^\/api\/cash-movements\/\d+$/, (route) => json(route, { movement: {}, similar_updated: 3 }));
+  await page.goto("/#/cashflow");
+  await expect(page.getByRole("heading", { name: /Budget de novembre 2026/ })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Dépenses par catégorie" })).toContainText("Alimentation");
+  await expect(page.getByLabel("Catégorie de CB CARREFOUR")).toHaveValue("1");
+  await page.getByLabel("Catégorie de CB CHEZ PAUL").selectOption({ label: "Restaurants et cafés" });
+  await expect(page.getByRole("status")).toContainText("ainsi que 3 mouvements du même tiers");
+  expect(api.bodies["PATCH /api/cash-movements/2"]).toEqual([{ category_id: 2, apply_to_similar: true }]);
 });
 
 for (const theme of ["light", "dark"] as const) {

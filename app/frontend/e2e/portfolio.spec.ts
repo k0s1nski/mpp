@@ -129,3 +129,19 @@ test("shows fractional quantities to six decimals", async ({ page, api }) => {
   await page.goto("/");
   await expect(page.getByRole("region", { name: "Positions", exact: true }).getByText("3,123456")).toBeVisible();
 });
+
+test("the home page lists what needs the owner and how fresh the data is", async ({ page, api }) => {
+  api.override("GET", "/api/todo", (route) => json(route, {
+    freshness: { collected_at: "2026-11-24T17:50:00+00:00", status: "success", prices_until: "2026-11-24", stale: true, running: false },
+    items: [
+      { code: "consent_expiring", severity: "warn", title: "Accès à BNP Paribas : 5 jours restants", detail: "Renouvelez-le pour garder la synchronisation.", href: "#/accounts", action: "Renouveler" },
+      { code: "import_due", severity: "info", title: "Relevé Amundi à importer", detail: "Dernier import il y a 40 jours.", href: "#/import", action: "Importer" },
+    ],
+  }));
+  await page.goto("/");
+  const panel = page.getByRole("region", { name: "À faire" });
+  await expect(panel).toContainText("En retard");
+  await expect(panel.getByRole("listitem")).toHaveCount(2);
+  await panel.getByRole("link", { name: "Renouveler" }).click();
+  await expect(page).toHaveURL(/#\/accounts$/);
+});
