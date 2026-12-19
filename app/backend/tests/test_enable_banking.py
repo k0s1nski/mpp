@@ -18,10 +18,21 @@ from services.banking.enable_banking import (
     RetryLater,
     SessionExpired,
 )
+from services.banking.enable_banking import AccessRefused
 
 APP_ID = "00000000-aaaa-bbbb-cccc-000000000000"
 SESSION_ID = "sess-7f3e-secret"
 ACCOUNT_UID = "acc-uid-91"
+
+
+@pytest.fixture(autouse=True)
+def _capture_module_logs(caplog):
+    """The app logger does not propagate to the root logger: hand caplog's handler to it directly."""
+    from services.banking import enable_banking
+
+    enable_banking.logger.addHandler(caplog.handler)
+    yield
+    enable_banking.logger.removeHandler(caplog.handler)
 
 
 @pytest.fixture(scope="module")
@@ -212,3 +223,34 @@ def test_anything_else_is_refused_without_echo(text):
     with pytest.raises(ValueError) as error:
         normalise_pem(text)
     assert text not in str(error.value) or not text
+
+
+def test_refused_application_says_so_and_logs_only_the_error_name(pem, caplog):
+    def handler(request):
+        return httpx.Response(403, json={"error": "APPLICATION_NOT_ACTIVE", "message": f"app {APP_ID} for FR7612345"})
+
+    caplog.set_level(logging.DEBUG)
+    with pytest.raises(AccessRefused) as error:
+        _client(pem, handler).start_authorization("BNP Paribas", "FR", "https://x.example/cb", "s",
+                                                  datetime.now(timezone.utc))
+    assert error.value.code == "access_refused"
+    assert "APPLICATION_NOT_ACTIVE" in caplog.text and "FR7612345" not in caplog.text
+
+
+def test_a_name_that_is_not_an_identifier_is_not_logged(pem, caplog):
+    def handler(request):
+        return httpx.Response(403, json={"error": "session sess-7f3e-secret"})
+
+    caplog.set_level(logging.DEBUG)
+    with pytest.raises(AccessRefused):
+        _client(pem, handler).balances(ACCOUNT_UID)
+    assert "sess-7f3e" not in caplog.text
+
+
+def test_aspsps_lists_personal_banks(pem):
+    def handler(request):
+        assert request.url.path == "/aspsps" and dict(request.url.params) == {"country": "FR", "psu_type": "personal"}
+        return httpx.Response(200, json={"aspsps": [{"name": "BNP Paribas", "country": "FR", "logo": "x"},
+                                                    {"name": "Revolut", "country": "FR"}, {"bad": 1}]})
+
+    assert [(a.name, a.country) for a in _client(pem, handler).aspsps("FR")] == [("BNP Paribas", "FR"), ("Revolut", "FR")]

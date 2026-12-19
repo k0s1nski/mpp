@@ -264,7 +264,10 @@ export async function mockApi(page: Page): Promise<ApiMock> {
       })));
     }
     if (method === "GET" && path === "/api/banking/connections") return json(route, []);
-    if (method === "GET" && path === "/api/banking/institutions") return json(route, [{ id: 1, name: "BNP Paribas", country: "FR" }, { id: 2, name: "Revolut", country: "FR" }]);
+    if (method === "GET" && path === "/api/banking/institutions") {
+      const country = url.searchParams.get("country") ?? "FR";
+      return json(route, { countries: ["FR", "LT"], source: "enable_banking", banks: [{ name: "BNP Paribas", country }, { name: "Revolut", country }] });
+    }
     if (method === "GET" && path === "/api/cash-movements") return json(route, []);
     if (method === "GET" && path === "/api/signals") return json(route, signals);
     if (method === "GET" && path === "/api/portfolio/digest") return json(route, digest);

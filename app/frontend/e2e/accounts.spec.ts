@@ -41,12 +41,21 @@ test("a sensitive connect asks for a fresh code first", async ({ page, api }) =>
     return json(route, { url: "http://127.0.0.1:4173/#/accounts?banque=liee" });
   });
   await page.goto("/#/accounts");
+  await page.getByLabel("Pays de la banque").selectOption({ label: "Lituanie" });
   await page.getByLabel("Banque", { exact: true }).selectOption({ label: "Revolut" });
   await page.getByRole("button", { name: "Relier une banque" }).click();
   const dialog = page.getByRole("dialog", { name: "Confirmer avec votre code" });
   await dialog.getByLabel("Code à 6 chiffres").fill("123456");
   await dialog.getByRole("button", { name: "Confirmer" }).click();
   await expect.poll(() => attempts).toBe(2);
+  expect(api.bodies["POST /api/banking/connect"]).toContainEqual({ aspsp_name: "Revolut", country: "LT" });
+});
+
+test("a refused application explains how to activate it", async ({ page, api }) => {
+  api.override("POST", "/api/banking/connect", (route) => json(route, { detail: { code: "access_refused" } }, 422));
+  await page.goto("/#/accounts");
+  await page.getByRole("button", { name: "Relier une banque" }).click();
+  await expect(page.getByRole("alert")).toContainText("Activate by linking accounts");
 });
 
 test("coming back from the bank says whether it worked", async ({ page }) => {

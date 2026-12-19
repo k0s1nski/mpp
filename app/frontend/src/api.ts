@@ -290,7 +290,9 @@ export type GeneratedText = { text: string; date: string; model: string };
 
 /** GET /api/accounts/balances: each account's amount and where it comes from. */
 export type AccountBalance = { account_id: number; amount: Dec; source: "computed" | "reported" | "manual"; reported_on: string | null };
-export type Institution = { id: number; name: string; country: string };
+export type BankChoice = { name: string; country: string };
+/** GET /api/banking/institutions: Enable Banking's list for a country, or the known banks when it cannot be reached. */
+export type BankList = { countries: string[]; source: "enable_banking" | "known"; error_code?: string; banks: BankChoice[] };
 export type BankConnection = {
   id: number; institution_id: number; institution: string; status: "active" | "expired" | "revoked" | "error";
   valid_until: string | null; days_left: number | null; last_success_at: string | null; last_error_code: string | null;

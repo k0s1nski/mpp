@@ -8,6 +8,7 @@ authorisation code or bank label: log lines name the endpoint kind and status.
 from __future__ import annotations
 
 import logging
+import re
 import time
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -42,6 +43,29 @@ class RetryLater(EnableBankingError):
 
 class SessionExpired(EnableBankingError):
     """The consent ended or was revoked: the owner must reconnect the bank."""
+
+
+class AccessRefused(EnableBankingError):
+    """Enable Banking refused the application itself (not activated, wrong key or id, bank not allowed)."""
+
+
+# Enable Banking error names are upper-case identifiers; anything else in a body is never logged.
+_ERROR_NAME = re.compile(r"^[A-Z][A-Z0-9_]{2,63}$")
+
+
+def _error_name(response: httpx.Response) -> str | None:
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    name = body.get("error") if isinstance(body, dict) else None
+    return name if isinstance(name, str) and _ERROR_NAME.match(name) else None
+
+
+@dataclass(frozen=True)
+class Aspsp:
+    name: str
+    country: str
 
 
 @dataclass(frozen=True)
@@ -162,14 +186,22 @@ class EnableBankingClient:
         except httpx.HTTPError:
             logger.warning("Enable Banking %s network error", kind)
             raise RetryLater("network_error") from None
-        logger.info("Enable Banking %s -> %s", kind, response.status_code)
         status = response.status_code
+        error_name = _error_name(response) if status >= 400 else None
+        if error_name:
+            logger.warning("Enable Banking %s -> %s %s", kind, status, error_name)
+        else:
+            logger.info("Enable Banking %s -> %s", kind, status)
         if status == 429:
             raise RetryLater("rate_limited")
         if status in (408, 502, 503, 504):
             raise RetryLater("unavailable")
-        if status in (401, 403):
+        if status == 401 and kind in ("authorization", "aspsps"):
+            raise AccessRefused("access_refused")
+        if status == 401:
             raise SessionExpired("session_expired")
+        if status == 403:
+            raise AccessRefused("access_refused")
         if status == 404:
             raise EnableBankingError("not_found")
         if status == 422 or status == 400:
@@ -183,6 +215,15 @@ class EnableBankingClient:
         if not isinstance(body, dict):
             raise EnableBankingError("invalid_response")
         return body
+
+    def aspsps(self, country: str) -> list[Aspsp]:
+        """Banks Enable Banking offers for personal accounts in ``country``."""
+        body = self._call("GET", "/aspsps", "aspsps", params={"country": country, "psu_type": "personal"})
+        result = []
+        for item in body.get("aspsps") or []:
+            if isinstance(item, dict) and isinstance(item.get("name"), str) and isinstance(item.get("country"), str):
+                result.append(Aspsp(item["name"], item["country"]))
+        return result
 
     def start_authorization(self, aspsp_name: str, country: str, redirect_url: str, state: str,
                             valid_until: datetime) -> str:

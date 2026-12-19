@@ -75,6 +75,21 @@ def public_base_url(db: Session) -> str:
     return url
 
 
+def institution_for(db: Session, aspsp_name: str, country: str) -> Institution:
+    """The institution for an Enable Banking bank, created the first time it is linked."""
+    found = db.scalars(select(Institution).where(Institution.aspsp_name == aspsp_name,
+                                                 Institution.country == country)).first()
+    if found is not None:
+        return found
+    name = aspsp_name
+    if db.scalar(select(Institution.id).where(Institution.name == name)) is not None:
+        name = f"{aspsp_name} ({country})"
+    institution = Institution(name=name, country=country, access="enable_banking", aspsp_name=aspsp_name)
+    db.add(institution)
+    db.flush()
+    return institution
+
+
 def _state_hash(state: str) -> str:
     return hashlib.sha256(state.encode()).hexdigest()
 

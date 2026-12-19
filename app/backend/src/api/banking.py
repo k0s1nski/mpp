@@ -8,11 +8,12 @@ Nothing returned here carries a session id, an account uid or an IBAN.
 
 from __future__ import annotations
 
+import time
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import RedirectResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -29,8 +30,6 @@ router = APIRouter(prefix="/api/banking", tags=["banking"])
 # Viewers read; members and admins link and unlink their banks.
 require_writer = require_role("admin", "member")
 public_router = APIRouter(prefix="/api/banking", tags=["banking"])
-# Viewers read; members and admins link and unlink their banks.
-require_writer = require_role("admin", "member")
 logger = get_logger(__name__)
 
 LINKED = "/#/accounts?banque=liee"
@@ -38,8 +37,17 @@ REFUSED = "/#/accounts?banque=refusee"
 FAILED = "/#/accounts?banque=erreur"
 
 
+COUNTRIES = ("FR", "BE", "DE", "ES", "IE", "IT", "LT", "LU", "NL", "PT")
+ASPSP_CACHE_SECONDS = 12 * 3600
+_aspsp_cache: dict[str, tuple[float, list[dict]]] = {}
+
+
 class ConnectIn(BaseModel):
-    institution_id: int
+    """Either a bank already linked once (``institution_id``, for a renewal) or one from Enable Banking's list."""
+
+    institution_id: int | None = None
+    aspsp_name: str | None = Field(default=None, min_length=1, max_length=120)
+    country: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
 
 
 def _refuse(code: str, status_code: int = 422) -> HTTPException:
@@ -47,26 +55,44 @@ def _refuse(code: str, status_code: int = 422) -> HTTPException:
 
 
 @router.get("/institutions")
-def list_institutions(db: Session = Depends(get_session)) -> list[dict]:
-    rows = db.scalars(select(Institution).where(Institution.access == "enable_banking").order_by(Institution.name))
-    return [{"id": row.id, "name": row.name, "country": row.country} for row in rows]
+def list_institutions(country: str = Query("FR", pattern=r"^[A-Z]{2}$"), db: Session = Depends(get_session)) -> dict:
+    """Banks offered for ``country``: Enable Banking's own list when the app is configured, else the known ones."""
+    cached = _aspsp_cache.get(country)
+    if cached and time.monotonic() - cached[0] < ASPSP_CACHE_SECONDS:
+        return {"countries": list(COUNTRIES), "source": "enable_banking", "banks": cached[1]}
+    try:
+        banks = [{"name": a.name, "country": a.country} for a in sync.make_client(db).aspsps(country)]
+        banks.sort(key=lambda bank: bank["name"].casefold())
+        _aspsp_cache[country] = (time.monotonic(), banks)
+        return {"countries": list(COUNTRIES), "source": "enable_banking", "banks": banks}
+    except EnableBankingError as error:
+        rows = db.scalars(select(Institution).where(Institution.access == "enable_banking",
+                                                    Institution.country == country).order_by(Institution.name))
+        return {"countries": list(COUNTRIES), "source": "known", "error_code": error.code,
+                "banks": [{"name": row.aspsp_name or row.name, "country": row.country} for row in rows]}
 
 
 @router.post("/connect", dependencies=[Depends(require_same_origin), Depends(require_recent_totp)])
 def connect(payload: ConnectIn, db: Session = Depends(get_session),
             user: AppUser = Depends(require_writer)) -> dict:
-    institution = db.get(Institution, payload.institution_id)
-    if institution is None:
-        raise _refuse("institution_not_found", 404)
     try:
         client = sync.make_client(db)
+        if payload.institution_id is not None:
+            institution = db.get(Institution, payload.institution_id)
+            if institution is None:
+                raise _refuse("institution_not_found", 404)
+        elif payload.aspsp_name and payload.country:
+            institution = sync.institution_for(db, payload.aspsp_name.strip(), payload.country)
+        else:
+            raise _refuse("institution_not_found", 404)
         url = sync.start_consent(db, client, institution, user.id, sync.public_base_url(db))
     except sync.ConsentError as error:
         db.rollback()
         raise _refuse(error.code) from None
     except EnableBankingError as error:
         db.rollback()
-        raise _refuse(error.code, 503 if error.code not in ("not_configured", "public_url_missing") else 422) from None
+        configuration = ("not_configured", "public_url_missing", "access_refused", "invalid_private_key", "rejected")
+        raise _refuse(error.code, 422 if error.code in configuration else 503) from None
     db.commit()
     return {"url": url}
 
