@@ -130,22 +130,22 @@ The Compose database is separate from the local SQLite databases. Compose passes
 
 ## First login
 
-The admin account is created in the database the app really uses, once the API
-has started on it (the API creates and upgrades the tables; this command never does).
+On the first start, once the API has created the tables, the app opens on
+**Premier lancement**: choose the owner's username, display name and password
+(12 characters or more), scan the QR code with your authenticator app, type its
+first code, and keep the 10 recovery codes. That account is the admin; it
+invites the others from Réglages › Utilisateurs. The screen closes for good as
+soon as one account exists, and it only accepts a page from a trusted origin
+(`TRUSTED_SETTINGS_ORIGINS`). Create this account before exposing the app on
+the internet (see [deploy/edge-nginx](deploy/edge-nginx/README.md)).
 
-With Docker Compose (PostgreSQL in a container):
+The command line does the same, and resets a lost password or phone. It works on
+the database the app really uses, once the API has started on it:
 
 ```sh
-make compose-up                               # builds and starts db, backend and frontend
-make compose-setup-admin                      # runs the command inside the backend container
-make compose-setup-admin ARGS="--reset admin" # lost password or phone: new password, TOTP and recovery codes
-```
-
-Running the API on the host (`DATABASE_URL` from `.env`, SQLite by default):
-
-```sh
-make run              # once, to create the tables; stop it with Ctrl+C or leave it running
-make setup-admin      # in another terminal
+make compose-setup-admin                      # Docker Compose: runs inside the backend container
+make compose-setup-admin ARGS="--reset admin" # new password, TOTP and recovery codes
+make setup-admin                              # API run on the host (DATABASE_URL from .env)
 make setup-admin ARGS="--reset admin"
 ```
 

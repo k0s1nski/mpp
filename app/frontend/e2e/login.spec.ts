@@ -1,3 +1,5 @@
+import AxeBuilder from "@axe-core/playwright";
+
 import { expect, owner, test } from "./fixtures";
 
 const unauthenticated = { detail: { code: "unauthenticated", message: "Connexion requise." } };
@@ -72,6 +74,49 @@ test.describe("Connexion", () => {
     await expect(page.getByRole("list", { name: "Codes de secours" }).getByRole("listitem")).toHaveCount(10);
     expect(api.bodies["POST /api/auth/totp/confirm"]).toEqual([{ username: "camille", password: "a long enough password", code: "123456" }]);
   });
+
+  test("first start creates the owner, links the authenticator app, then shows the login", async ({ page, api }) => {
+    let created = false;
+    api.override("GET", "/api/auth/setup", (route) => route.fulfill({ json: { needed: !created } }));
+    api.override("POST", "/api/auth/setup", (route) => {
+      created = true;
+      return route.fulfill({ status: 201, json: {
+        otpauth_uri: "otpauth://totp/Mon%20Pti%27P%C3%A9cule:anthony?secret=JBSWY3DPEHPK3PXP&issuer=Mon%20Pti%27P%C3%A9cule" } });
+    });
+    api.override("POST", "/api/auth/totp/confirm", (route) => route.fulfill({ json: {
+      recovery_codes: Array.from({ length: 10 }, (_, index) => `code${index}-abcde`) } }));
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1, name: "Premier lancement" })).toBeVisible();
+    await page.getByLabel("Identifiant").fill("anthony");
+    await page.getByLabel("Nom affiché").fill("Anthony");
+    await page.getByLabel("Mot de passe (au moins 12 caractères)").fill("short");
+    await page.getByLabel("Confirmer le mot de passe").fill("short");
+    await page.getByRole("button", { name: "Créer le compte" }).click();
+    await expect(page.getByRole("alert")).toContainText("au moins 12 caractères");
+
+    await page.getByLabel("Mot de passe (au moins 12 caractères)").fill("a long enough password");
+    await page.getByLabel("Confirmer le mot de passe").fill("a long enough password");
+    await page.getByRole("button", { name: "Créer le compte" }).click();
+    await expect(page.getByRole("img", { name: "QR code à scanner" })).toBeVisible();
+    await page.getByLabel("Code à 6 chiffres").fill("123456");
+    await page.getByRole("button", { name: "Valider" }).click();
+    await expect(page.getByRole("list", { name: "Codes de secours" }).getByRole("listitem")).toHaveCount(10);
+    await page.getByRole("button", { name: "J'ai noté mes codes" }).click();
+    await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();
+    expect(api.bodies["POST /api/auth/setup"]).toEqual([{ username: "anthony", display_name: "Anthony", password: "a long enough password" }]);
+    expect(api.bodies["POST /api/auth/totp/confirm"]).toEqual([{ username: "anthony", password: "a long enough password", code: "123456" }]);
+  });
+
+  for (const scheme of ["light", "dark"] as const) {
+    test(`the first-start screen passes axe in ${scheme}`, async ({ page, api }) => {
+      api.override("GET", "/api/auth/setup", (route) => route.fulfill({ json: { needed: true } }));
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+      await page.goto("/");
+      await expect(page.getByRole("heading", { level: 1, name: "Premier lancement" })).toBeVisible();
+      const results = await new AxeBuilder({ page }).analyze();
+      expect(results.violations.flatMap((violation) => violation.nodes.map((node) => `${violation.id} ${node.target.join(" ")}`))).toEqual([]);
+    });
+  }
 
   test("logout returns to the login screen", async ({ page, api }) => {
     api.override("GET", "/api/auth/me", (route) => route.fulfill({ json: owner }));
