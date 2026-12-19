@@ -148,6 +148,25 @@ export default function ImportPage({ accounts, reload }: AppState) {
     }
   }
 
+  /** No account fits a kind of line yet (first import): create it with a clear default name. */
+  async function createAccount(key: Key) {
+    const broker = source === "trade_republic_csv" ? "Trade Republic" : "Amundi";
+    const body = key === "cto" || key === "pea"
+      ? { name: `${broker} ${KEY_LABELS[key]}`, kind: key, broker }
+      : { name: `${broker} ${KEY_LABELS[key]}`, kind: "employee_savings", plan: key, broker };
+    setBusy(true);
+    setError("");
+    try {
+      const created = await request<Account>("/api/accounts", { method: "POST", body: JSON.stringify(body) });
+      await reload();
+      setMapping((current) => ({ ...current, [key]: String(created.id) }));
+    } catch (failure) {
+      setError(errorMessage(failure, "Le compte n'a pas pu être créé."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function discard() {
     if (!preview) return;
     try {
@@ -232,6 +251,11 @@ export default function ImportPage({ accounts, reload }: AppState) {
                   <option value="">Choisir…</option>
                   {accounts.filter((account) => accepts(account, target.key)).map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
                 </select>
+                {!accounts.some((account) => accepts(account, target.key)) && (
+                  <button type="button" className="text-button" disabled={busy} onClick={() => void createAccount(target.key)}>
+                    Créer le compte {KEY_LABELS[target.key]}
+                  </button>
+                )}
               </div>
             ))}
           </div>

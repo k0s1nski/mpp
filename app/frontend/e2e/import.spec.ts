@@ -69,6 +69,23 @@ test("drop a Trade Republic file, check the preview, confirm", async ({ page, ap
   await expect(page.getByRole("region", { name: "Aperçu" })).toHaveCount(0);
 });
 
+test("a first import offers to create the missing PEA account", async ({ page, api }) => {
+  const uploads: string[] = [];
+  mockImports(api, uploads);
+  api.override("POST", "/api/imports/preview", (route) => json(route, {
+    ...preview, targets: [{ key: "cto", suggested_account_id: 1 }, { key: "pea", suggested_account_id: null }],
+  }));
+  await page.goto("/#/import");
+  await dropFile(page);
+  await page.getByRole("button", { name: "Prévisualiser" }).click();
+  const panel = page.getByRole("region", { name: "Aperçu" });
+  await expect(panel.getByRole("button", { name: "Créer le compte Compte-titres" })).toHaveCount(0);
+  await panel.getByRole("button", { name: "Créer le compte PEA" }).click();
+  await expect.poll(() => api.bodies["POST /api/accounts"]).toEqual([{ name: "Trade Republic PEA", kind: "pea", broker: "Trade Republic" }]);
+  await expect(panel.getByLabel("Compte pour les lignes PEA")).toHaveValue("9");
+  await expect(panel.getByRole("button", { name: "Créer le compte PEA" })).toHaveCount(0);
+});
+
 test("a refused confirm explains why and saves nothing", async ({ page, api }) => {
   mockImports(api, []);
   api.override("POST", "/api/imports/12/confirm", (route) =>
