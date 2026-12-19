@@ -8,7 +8,7 @@ HOST ?= 127.0.0.1
 PORT ?= 8000
 DEBUG_PORT ?= 5678
 
-.PHONY: run mcp setup-admin test lint frontend-e2e build sync debug frontend-install frontend-build docker-build db-upgrade compose-up compose-down compose-logs compose-collector
+.PHONY: run mcp setup-admin test lint frontend-e2e build sync debug frontend-install frontend-build docker-build db-upgrade compose-up compose-down compose-logs compose-collector compose-setup-admin
 
 run:
 	@echo "Starting Trading Back..."
@@ -70,6 +70,10 @@ compose-down:
 
 compose-logs:
 	$(COMPOSE) logs -f
+
+compose-setup-admin:
+	@# First admin in the Compose stack (after compose-up): make compose-setup-admin ARGS="--reset admin".
+	$(COMPOSE) exec backend python -m auth.setup_admin $(ARGS)
 
 compose-collector:
 	# Uses the same Compose database and SETTINGS_ENCRYPTION_KEY_FILE as the API.

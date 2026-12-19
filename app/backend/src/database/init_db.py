@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import Generator
 import os
 
-from sqlalchemy.engine import Connection, Engine
+from sqlalchemy.engine import Connection, Engine, make_url
 from sqlalchemy.orm import declarative_base, sessionmaker, Session
 
 from config import DATABASE_URL
@@ -81,8 +81,17 @@ def run_migrations(target_engine: Engine) -> None:
             command.upgrade(alembic_config, "head")
 
 
-def verify_schema_is_current(target_engine: Engine) -> None:
-    """Fail clearly when a non-migrating process (the collector) sees an old schema."""
+def describe_database(url) -> str:
+    """Which database a URL points at, for messages: never the user or the password."""
+    parsed = make_url(str(url)) if not hasattr(url, "get_backend_name") else url
+    if parsed.get_backend_name() == "sqlite":
+        return f"SQLite {os.path.abspath(parsed.database) if parsed.database else ':memory:'}"
+    port = f":{parsed.port}" if parsed.port else ""
+    return f"PostgreSQL {parsed.database} on {parsed.host}{port}"
+
+
+def verify_schema_is_current(target_engine: Engine, command: str = "the collector") -> None:
+    """Fail clearly when a non-migrating process (the collector, setup-admin) sees an old schema."""
     with target_engine.connect() as connection:
         alembic_config = _alembic_config(connection)
         current = _current_revision(connection)
@@ -90,8 +99,8 @@ def verify_schema_is_current(target_engine: Engine) -> None:
     if current != head:
         raise SchemaNotCurrentError(
             "The application database schema is not at the latest migration "
-            f"(current={current}, expected={head}). Start the backend API, which "
-            "applies migrations, before running the collector."
+            f"(current={current}, expected={head}, database={describe_database(target_engine.url)}). "
+            f"Start the backend API on this database, which applies migrations, before running {command}."
         )
 
 
