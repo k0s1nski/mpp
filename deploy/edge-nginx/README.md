@@ -9,7 +9,7 @@ forwards to the internal frontend.
 internet ──HTTPS──▶ edge nginx (this folder) ──HTTP──▶ frontend nginx :8080 ──▶ API :8000
 ```
 
-Do this only once authentication is deployed (an admin exists: `make setup-admin`).
+Do this only once authentication is deployed and the owner account exists (the **Premier lancement** screen, or `make compose-setup-admin`): until then the first-start screen is open to whoever reaches the app.
 
 ## Files
 

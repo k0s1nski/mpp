@@ -210,6 +210,7 @@ export async function mockApi(page: Page): Promise<ApiMock> {
     if (method === "PATCH" && /^\/api\/transactions\/\d+$/.test(path)) return json(route, { id: 1, ...request.postDataJSON() });
     if (method === "DELETE" && /^\/api\/transactions\/\d+$/.test(path)) return route.fulfill({ status: 204 });
     if (method === "GET" && path === "/api/auth/me") return json(route, me);
+    if (method === "GET" && path === "/api/auth/setup") return json(route, { needed: false });
     if (method === "POST" && path === "/api/auth/logout") return route.fulfill({ status: 204 });
     if (method === "GET" && path === "/api/auth/sessions") return json(route, authSessions);
     if (method === "DELETE" && /^\/api\/auth\/devices\/\d+$/.test(path)) return route.fulfill({ status: 204 });

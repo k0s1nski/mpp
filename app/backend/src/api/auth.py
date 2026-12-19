@@ -133,6 +133,29 @@ def revoke_device(device_id: int, request: Request, user: AppUser = Depends(requ
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+class SetupIn(BaseModel):
+    username: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9._-]+$")
+    display_name: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=1, max_length=256)
+
+
+@router.get("/setup")
+def read_setup(db: Session = Depends(get_session)) -> dict:
+    """Public: whether the first-start screen should be shown (no user exists yet)."""
+    return {"needed": service.setup_needed(db)}
+
+
+@router.post("/setup", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_same_origin)])
+def create_first_owner(payload: SetupIn, db: Session = Depends(get_session)) -> dict:
+    """First start: create the owner (admin) and start TOTP enrolment; closed once any user exists."""
+    try:
+        uri = service.create_first_admin(db, payload.username, payload.display_name.strip(), payload.password)
+    except service.AuthError as error:
+        db.rollback()
+        raise_auth(error)
+    return {"otpauth_uri": uri}
+
+
 @router.post("/invitations/{token}")
 def accept_invitation(token: str, payload: PasswordIn, db: Session = Depends(get_session)) -> dict:
     try:

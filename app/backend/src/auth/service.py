@@ -118,6 +118,32 @@ def create_admin(session, username: str, password: str, *, now=None) -> tuple[st
     return totp.provisioning_uri(secret, username), codes
 
 
+def setup_needed(session) -> bool:
+    """First start: the web setup screen is open only while the app has no user at all."""
+    return session.scalars(select(AppUser.id).limit(1)).first() is None
+
+
+def create_first_admin(session, username: str, display_name: str, password: str, *, now=None) -> str:
+    """First start from the web: the owner account with a pending TOTP; returns the otpauth URI.
+
+    Enrolment ends with ``confirm_totp`` (the recovery codes come from there). Refused as soon as
+    any user exists, so the screen cannot be used again, even while that first owner is enrolling.
+    """
+    now = now or _utcnow()
+    if not setup_needed(session):
+        raise AuthError("admin_exists")
+    _check_password(password)
+    secret = totp.new_secret()
+    user = AppUser(username=username, display_name=display_name, role="admin",
+                   password_hash=passwords.hash_password(password), totp_secret=secret, created_at=now)
+    session.add(user)
+    session.flush()
+    session.execute(update(Account).where(Account.owner_user_id.is_(None)).values(owner_user_id=user.id))
+    record_event(session, "user_created", user_id=user.id, now=now)
+    session.commit()
+    return totp.provisioning_uri(secret, username)
+
+
 def reset_admin(session, username: str, password: str, *, now=None) -> tuple[str, list[str]]:
     """Recovery from the host: new password, new TOTP and codes, every session revoked."""
     now = now or _utcnow()
