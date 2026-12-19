@@ -30,10 +30,20 @@ def main(argv=None, *, session_factory=None, ask=getpass.getpass, read=input, ou
     args = parser.parse_args(argv)
 
     if session_factory is None:
-        from database.init_db import SessionLocal, engine, verify_schema_is_current
+        import database.init_db as init_db
 
-        verify_schema_is_current(engine)  # the API migrates; this command never does
-        session_factory = SessionLocal
+        try:
+            # The API migrates; this command never does.
+            init_db.verify_schema_is_current(init_db.engine, command="make setup-admin")
+        except init_db.SchemaNotCurrentError:
+            out(f"Base utilisée : {init_db.describe_database(init_db.engine.url)} (DATABASE_URL du fichier .env).")
+            out("Ses tables n'existent pas encore ou ne sont pas à jour.")
+            out("- Application lancée sur la machine : démarrez d'abord l'API avec `make run` (elle crée")
+            out("  les tables dans cette base), puis relancez `make setup-admin`.")
+            out("- Application lancée avec Docker Compose : la base est dans le conteneur PostgreSQL ;")
+            out("  après `make compose-up`, lancez `make compose-setup-admin`.")
+            return 1
+        session_factory = init_db.SessionLocal
 
     with session_factory() as session:
         try:

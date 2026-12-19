@@ -130,13 +130,27 @@ The Compose database is separate from the local SQLite databases. Compose passes
 
 ## First login
 
-After the first start (the API creates the tables), create the admin account on
-the host:
+The admin account is created in the database the app really uses, once the API
+has started on it (the API creates and upgrades the tables; this command never does).
+
+With Docker Compose (PostgreSQL in a container):
 
 ```sh
-make setup-admin                      # local; or: docker compose exec backend python -m auth.setup_admin
-make setup-admin ARGS="--reset admin" # lost password or phone: new password, TOTP and recovery codes
+make compose-up                               # builds and starts db, backend and frontend
+make compose-setup-admin                      # runs the command inside the backend container
+make compose-setup-admin ARGS="--reset admin" # lost password or phone: new password, TOTP and recovery codes
 ```
+
+Running the API on the host (`DATABASE_URL` from `.env`, SQLite by default):
+
+```sh
+make run              # once, to create the tables; stop it with Ctrl+C or leave it running
+make setup-admin      # in another terminal
+make setup-admin ARGS="--reset admin"
+```
+
+`make setup-admin` on the host never reaches the Compose database; if the tables are
+missing it says which database it looked at and stops.
 
 It asks for a password (12 characters or more), prints an `otpauth://` link to
 add to an authenticator app (Aegis, Google Authenticator, 1Password…) and 10
