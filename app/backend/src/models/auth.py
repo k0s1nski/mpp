@@ -40,6 +40,7 @@ AUTH_EVENT_KINDS = (
     "totp_reset",
     "access_granted",
     "access_revoked",
+    "setting_secret_changed",
 )
 
 
@@ -150,4 +151,6 @@ class AuthEvent(Base):
     actor_id = Column(Integer, ForeignKey("app_user.id", ondelete="SET NULL"), nullable=True)
     ip = Column(String(45), nullable=True)
     device_id = Column(Integer, ForeignKey("device.id", ondelete="SET NULL"), nullable=True)
+    # What changed (a setting key), never a value.
+    detail = Column(String(64), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=_now, index=True)

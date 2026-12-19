@@ -36,7 +36,7 @@ Target design (bank aggregation, authentication, Android, Océan look, history):
 | `GET /api/news?instrument_id=&days=` | Relevant articles; a fund reads its tracked share's news. |
 | `POST /api/collection/run`, `GET /api/collection/run/{task_id}`, `GET /api/collection/runs` | Start the job in the background, poll it, list recent stage runs. |
 | `POST /api/collection/explanations` | Force the AI texts now (signals then explanations, no new prices), even when their inputs have not changed: one holding with `instrument_id`, else every holding and the weekly digest. Polled like a run; a text that fails the checks keeps the previous one. |
-| `GET/PUT /api/settings`, `POST /api/settings/test` | Signal thresholds, tax rates and OpenAI, Mistral or Ollama LLM provider; API keys encrypted and never returned. Each non-secret setting carries its `default`, `minimum`/`maximum`, `unit` (`percent`: a fraction edited as a percentage; `days`) and `shown_when` (shown only while another setting has a value); the encryption key is a read-only `status` entry. |
+| `GET/PUT /api/settings`, `PUT /api/settings/{key}`, `POST /api/settings/test` | Admin only. Signal thresholds, tax rates and OpenAI, Mistral or Ollama LLM provider. API keys are write-only (ADR 0023): `GET` gives `{set, set_at, hint, source}` (hint = last 4 characters of keys of 16 or more), `PUT /api/settings/{key}` (TOTP in the last 5 minutes) saves or clears one key, returns 204 and writes a `setting_secret_changed` auth event with the key name only; the bulk `PUT` refuses secrets. A key from the server (`OPENAI_API_KEY_FILE`, `MISTRAL_API_KEY_FILE` or the variable) wins and is locked (`source: "file"`, 409). Each non-secret setting carries its `default`, `minimum`/`maximum`, `unit` (`percent`: a fraction edited as a percentage; `days`) and `shown_when` (shown only while another setting has a value); the data key is a read-only `status` entry. |
 
 Every route except health and the public auth routes needs a signed-in user
 (ADR 0021; `tests/test_routes_protected.py` walks `app.routes`). Viewers are
@@ -78,7 +78,9 @@ Each stage writes a `job_run` row; a failing stage or symbol never stops the nex
 | `services/news.py`, `services/explanations.py` | News collection; AI texts with the number guard. |
 | `utils/llm.py` | OpenAI, Mistral and Ollama chat-model selection for news and explanations. |
 | `services/serialize.py` | Decimal-as-string JSON views. |
-| `database/configuration.py` | Settings table in the application database, Fernet-encrypted secrets. |
+| `database/configuration.py` | Settings table in the application database; secrets stored as AES-GCM tokens under the data key (`application_settings.<KEY>` as associated data) with their `set_at`. |
+| `services/settings.py` | Write-only secrets: server file first, then the saved value; `secret_status` for the API (ADR 0023). |
+| `database/rotate_settings_key.py` | Re-encrypts saved secrets under the newest data key after a rotation. |
 
 ## Tests
 
