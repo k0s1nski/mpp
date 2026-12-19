@@ -7,7 +7,16 @@ from fastapi.testclient import TestClient
 import api.collection as collection_api
 import api.settings as settings_api
 from jobs.daily_collection import run_collection
-from models.schema import Account, CorporateEvent, FundamentalSnapshot, Instrument, JobRun, PriceDaily, Transaction
+from models.schema import (
+    Account,
+    CorporateEvent,
+    FundamentalSnapshot,
+    Instrument,
+    JobExecution,
+    JobRun,
+    PriceDaily,
+    Transaction,
+)
 from services.market_data import Event, Fundamentals, PriceBar, ProviderError
 from auth_helpers import as_owner
 
@@ -270,5 +279,34 @@ def test_regenerate_explanations_api_forces_the_ai_stages(app_db, monkeypatch):
         if client.get(f"/api/collection/run/{task_id}").json()["status"] == "succeeded":
             break
         time.sleep(0.02)
-    assert calls == [(7, {"stages": ("signals", "explanations"), "force_explanations": True})]
+    assert calls == [(7, {"trigger": "manual", "stages": ("signals", "explanations"), "force_explanations": True})]
     assert client.post("/api/collection/explanations", json={}, headers={"Origin": "http://evil"}).status_code == 403
+
+
+def test_runs_are_grouped_in_one_execution_banks_first(app_db):
+    from jobs.daily_collection import STAGES
+
+    assert STAGES[0] == "banks" and STAGES[1:] == ("prices", "benchmark", "news", "signals", "explanations")
+    with app_db.begin() as session:
+        _share(session, "AAA.PA")
+        _share(session, "BBB.PA")
+    result = run_collection(provider=FakeProvider(failing={"AAA.PA"}), stages=("banks", "prices", "benchmark"),
+                            today=TODAY)
+    with app_db() as session:
+        execution = session.get(JobExecution, result["execution_id"])
+        assert (execution.job, execution.trigger, execution.status) == ("daily_collection", "schedule", "partial")
+        assert execution.summary == {"stages": {"banks": "succeeded", "prices": "failed", "benchmark": "succeeded"}}
+        runs = {run.stage: run for run in session.query(JobRun).all()}
+        assert {run.execution_id for run in runs.values()} == {execution.id}
+        assert runs["banks"].detail == {"connections": 0}
+        assert runs["prices"].items_failed == 1
+
+
+def test_a_single_instrument_run_skips_the_banks(app_db):
+    with app_db.begin() as session:
+        share = _share(session, "AAA.PA")
+        session.flush()
+        share_id = share.id
+    result = run_collection(share_id, provider=FakeProvider(), stages=("banks", "prices"), today=TODAY,
+                            trigger="api")
+    assert set(result["stages"]) == {"prices"}

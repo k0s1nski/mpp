@@ -10,6 +10,8 @@ from fastapi import Depends, FastAPI
 from api.accounts import router as accounts_router
 from api.groups import router as groups_router
 from api.auth import router as auth_router
+from api.banking import public_router as banking_callback_router
+from api.banking import router as banking_router
 from api.collection import router as collection_router
 from api.health import router as health_router
 from api.imports import router as imports_router
@@ -50,10 +52,13 @@ app = FastAPI(
 app.include_router(health_router)
 # Login, tokens and enrolment decide per route which of them need a user.
 app.include_router(auth_router)
+# The bank's redirect back after consent: no session cookie arrives with it (api/banking.py).
+app.include_router(banking_callback_router)
 # Everything else needs a signed-in user (ADR 0021); tests/test_routes_protected.py walks app.routes.
 _signed_in = [Depends(require_user)]
 for _router in (users_router, settings_router, collection_router, accounts_router, groups_router, instruments_router,
-                transactions_router, portfolio_router, holdings_router, signals_router, news_router, imports_router):
+                transactions_router, portfolio_router, holdings_router, signals_router, news_router, imports_router,
+                banking_router):
     app.include_router(_router, dependencies=_signed_in)
 
 

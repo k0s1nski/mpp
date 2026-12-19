@@ -53,6 +53,9 @@ BANK_CONNECTION_STATUSES = ("pending", "active", "expired", "revoked", "error")
 CASH_MOVEMENT_KINDS = ("card", "transfer", "direct_debit", "interest", "fee", "top_up", "other")
 CASH_MOVEMENT_SOURCES = ("enable_banking", "trade_republic_csv", "manual")
 BALANCE_SNAPSHOT_SOURCES = ("enable_banking", "trade_republic_pdf", "manual")
+EXECUTION_STATUSES = ("running", "success", "partial", "failed")
+EXECUTION_TRIGGERS = ("schedule", "manual", "api")
+BANK_SYNC_STATUSES = ("success", "partial", "failed", "consent_expired", "rate_limited")
 
 
 class Instrument(Base):
@@ -289,6 +292,10 @@ class JobRun(Base):
     finished_at = Column(DateTime(timezone=True), nullable=True)
     status = Column(String(16), nullable=False, default="running")
     detail = Column(JSON, nullable=False, default=dict)
+    execution_id = Column(Integer, ForeignKey("job_execution.id", ondelete="SET NULL"), nullable=True, index=True)
+    items_ok = Column(Integer, nullable=True)
+    items_failed = Column(Integer, nullable=True)
+    error_code = Column(String(48), nullable=True)
 
 
 class ImportBatch(Base):
@@ -434,3 +441,44 @@ class BalanceSnapshot(Base):
     amount = Column(Numeric(18, 2), nullable=False)
     currency = Column(String(3), nullable=False, default="EUR")
     source = Column(String(24), nullable=False)
+
+
+class JobExecution(Base):
+    """One run of a job, grouping its stage runs (ADR 0024). ``summary`` holds counts, no personal value."""
+
+    __tablename__ = "job_execution"
+    __table_args__ = (
+        CheckConstraint(_in("status", EXECUTION_STATUSES), name="ck_job_execution_status"),
+        CheckConstraint(_in("trigger", EXECUTION_TRIGGERS), name="ck_job_execution_trigger"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    job = Column(String(32), nullable=False)
+    trigger = Column(String(16), nullable=False, default="schedule")
+    user_id = Column(Integer, ForeignKey("app_user.id", ondelete="SET NULL"), nullable=True)
+    started_at = Column(DateTime(timezone=True), nullable=False, default=_now)
+    finished_at = Column(DateTime(timezone=True), nullable=True)
+    status = Column(String(16), nullable=False, default="running")
+    summary = Column(JSON, nullable=False, default=dict)
+
+
+class BankSyncRun(Base):
+    """One bank connection synced by one execution: counts and codes, never a response body."""
+
+    __tablename__ = "bank_sync_run"
+    __table_args__ = (CheckConstraint(_in("status", BANK_SYNC_STATUSES), name="ck_bank_sync_run_status"),)
+
+    id = Column(Integer, primary_key=True)
+    execution_id = Column(Integer, ForeignKey("job_execution.id", ondelete="CASCADE"), nullable=True, index=True)
+    bank_connection_id = Column(Integer, ForeignKey("bank_connection.id", ondelete="CASCADE"), nullable=False,
+                                index=True)
+    status = Column(String(16), nullable=False)
+    accounts_updated = Column(Integer, nullable=False, default=0)
+    movements_new = Column(Integer, nullable=False, default=0)
+    movements_duplicate = Column(Integer, nullable=False, default=0)
+    balance_date = Column(Date, nullable=True)
+    http_status = Column(Integer, nullable=True)
+    error_code = Column(String(48), nullable=True)
+    consent_days_left = Column(Integer, nullable=True)
+    started_at = Column(DateTime(timezone=True), nullable=False, default=_now)
+    finished_at = Column(DateTime(timezone=True), nullable=True)

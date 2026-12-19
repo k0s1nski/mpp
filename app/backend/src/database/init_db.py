@@ -78,8 +78,10 @@ def run_migrations(target_engine: Engine) -> None:
             Base.metadata.create_all(connection)
             # Seed rows that revisions insert, which create_all alone would leave out.
             from services.groups import seed_groups
+            from services.institutions import seed_institutions
 
             seed_groups(connection)
+            seed_institutions(connection)
             command.stamp(alembic_config, "head")
         else:
             command.upgrade(alembic_config, "head")

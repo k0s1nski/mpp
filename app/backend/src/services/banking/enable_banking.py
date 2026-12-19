@@ -50,6 +50,7 @@ class SessionAccount:
     iban: str | None
     name: str | None
     currency: str | None
+    cash_account_type: str | None = None
 
 
 @dataclass(frozen=True)
@@ -202,7 +203,8 @@ class EnableBankingClient:
             if not isinstance(item, dict) or not item.get("uid"):
                 continue
             accounts.append(SessionAccount(uid=str(item["uid"]), iban=(item.get("account_id") or {}).get("iban"),
-                                           name=item.get("name"), currency=item.get("currency")))
+                                           name=item.get("name"), currency=item.get("currency"),
+                                           cash_account_type=item.get("cash_account_type")))
         return SessionInfo(session_id, _datetime((body.get("access") or {}).get("valid_until")), accounts)
 
     def delete_session(self, session_id: str) -> None:

@@ -20,7 +20,8 @@ SELL_TOO_MUCH = "Cette vente dépasse la quantité détenue à cette date."
 def client(app_db, monkeypatch):
     monkeypatch.setattr(settings_api, "TRUSTED_SETTINGS_ORIGINS", ("http://testserver",))
     scheduled: list[int] = []
-    monkeypatch.setattr(instruments_api, "run_collection", lambda instrument_id=None: scheduled.append(instrument_id))
+    monkeypatch.setattr(instruments_api, "run_collection",
+                        lambda instrument_id=None, **options: scheduled.append(instrument_id))
     app = as_owner(FastAPI())
     for router in (accounts_router, instruments_router, transactions_router):
         app.include_router(router)

@@ -7,7 +7,7 @@ import { useBackgroundTask } from "../hooks/useBackgroundTask";
 import { useCanEdit } from "../auth/currentUser";
 
 const stageLabels: Record<string, string> = {
-  prices: "Cours", benchmark: "CAC 40", news: "Actualités", signals: "Signaux", explanations: "Explications",
+  banks: "Banques", prices: "Cours", benchmark: "CAC 40", news: "Actualités", signals: "Signaux", explanations: "Explications",
 };
 
 export default function TransactionsPage({ accounts, instruments, version, reload, openDialog, setError }: AppState) {

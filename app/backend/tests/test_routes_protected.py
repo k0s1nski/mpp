@@ -7,6 +7,8 @@ from fastapi.testclient import TestClient
 
 PUBLIC = {
     ("GET", "/api/health"),
+    # The bank redirects back without the session cookie; the one-time state authenticates (ADR 0020).
+    ("GET", "/api/banking/callback"),
     ("POST", "/api/auth/login"),
     ("POST", "/api/auth/token"),
     ("POST", "/api/auth/refresh"),
