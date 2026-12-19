@@ -264,15 +264,45 @@
         "type": "object"
       },
       "ConnectIn": {
+        "description": "Either a bank already linked once (``institution_id``, for a renewal) or one from Enable Banking's list.",
         "properties": {
+          "aspsp_name": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aspsp Name"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
           "institution_id": {
-            "title": "Institution Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Institution Id"
           }
         },
-        "required": [
-          "institution_id"
-        ],
         "title": "ConnectIn",
         "type": "object"
       },
@@ -1999,22 +2029,43 @@
     },
     "/api/v1/banking/institutions": {
       "get": {
+        "description": "Banks offered for ``country``: Enable Banking's own list when the app is configured, else the known ones.",
         "operationId": "list_institutions_api_banking_institutions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "country",
+            "required": false,
+            "schema": {
+              "default": "FR",
+              "pattern": "^[A-Z]{2}$",
+              "title": "Country",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
+                  "additionalProperties": true,
                   "title": "Response List Institutions Api Banking Institutions Get",
-                  "type": "array"
+                  "type": "object"
                 }
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "List Institutions",
