@@ -16,6 +16,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from models.schema import CashMovement, EmployeeSavingsPosition, ImportBatch, Transaction
+from services.imports.apply import OPENING_SOURCE
 from services.ledger import _INCOMING, _OUTGOING, ordered
 
 REVERTABLE = "confirmed"
@@ -25,6 +26,7 @@ REVERTABLE = "confirmed"
 class RevertResult:
     reverted: bool
     blocking: list[dict] = field(default_factory=list)
+    code: str = "revert_blocked"
 
 
 def can_see(batch: ImportBatch, user_id: int | None, readable: set[int] | None) -> bool:
@@ -67,8 +69,26 @@ def blocking_rows(db: Session, batch_id: int) -> list[dict]:
     return [row for row in found if row is not None]
 
 
+def replaced_openings(db: Session, batch: ImportBatch) -> bool:
+    """True when ``batch`` re-sized Amundi opening positions that an earlier import had set.
+
+    The earlier opening rows were replaced, not kept, so removing this batch would lose
+    them (and the cost the owner confirmed): such a revert is refused.
+    """
+    owns_openings = db.scalar(select(Transaction.id).where(
+        Transaction.import_batch_id == batch.id, Transaction.source == OPENING_SOURCE).limit(1))
+    if owns_openings is None:
+        return False
+    accounts = set(batch.account_ids or [])
+    earlier = db.scalars(select(ImportBatch).where(
+        ImportBatch.id < batch.id, ImportBatch.status == REVERTABLE, ImportBatch.source.like("amundi%")))
+    return any(accounts & set(other.account_ids or []) for other in earlier)
+
+
 def revert(db: Session, batch: ImportBatch, user_id: int | None) -> RevertResult:
     """Remove the rows of ``batch``; the caller commits. Nothing changes when a later row blocks it."""
+    if replaced_openings(db, batch):
+        return RevertResult(False, code="opening_replaced")
     blocking = blocking_rows(db, batch.id)
     if blocking:
         return RevertResult(False, blocking)

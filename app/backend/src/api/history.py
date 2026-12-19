@@ -100,7 +100,7 @@ def revert_import(batch_id: int, db: Session = Depends(get_session), scope: Acco
     result = import_history.revert(db, batch, scope.user.id)
     if not result.reverted:
         db.rollback()
-        raise HTTPException(status_code=409, detail={"code": "revert_blocked", "row_number": None,
+        raise HTTPException(status_code=409, detail={"code": result.code, "row_number": None,
                                                      "blocking": result.blocking})
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
