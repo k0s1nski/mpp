@@ -302,3 +302,13 @@ def test_member_owns_accounts_they_create(shared):
     assert created.status_code == 201
     assert {account["name"] for account in bob.get("/api/accounts").json()} == {"Compte A", "Compte Bob"}
     assert bob.patch(f"/api/accounts/{shared['a']}", json={"name": "X"}).status_code == 403
+
+
+def test_user_saves_theme(app, app_db):
+    secret = make_user(app_db, "owner")
+    client = _client(app)
+    login(client, "owner", secret)
+    assert client.get("/api/auth/me").json()["theme"] == "system"
+    assert client.patch("/api/auth/me", json={"theme": "dark"}).json()["theme"] == "dark"
+    assert client.get("/api/auth/me").json()["theme"] == "dark"
+    assert client.patch("/api/auth/me", json={"theme": "purple"}).status_code == 422

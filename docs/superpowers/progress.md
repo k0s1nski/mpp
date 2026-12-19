@@ -15,7 +15,7 @@ next action. Read it first when resuming work.
 
 ## Next action
 
-Task 17: Océan theme layer, light and dark (then Task 5).
+Task 5: login, invitation, TOTP enrolment and users screens, security headers.
 
 ## Phases and tasks
 
@@ -44,7 +44,7 @@ Task 17: Océan theme layer, light and dark (then Task 5).
 | **Phase 5** | **Encrypted backups** | 0021 | 1 | | |
 | 16 | Backup job and restore drill | 0021 | 1 | todo | |
 | **Phase 6** | **Océan design and admin settings** | 0023 | | | |
-| 17 | Océan theme layer, light and dark | 0023 | | todo | |
+| 17 | Océan theme layer, light and dark | 0023 | | done | see journal (Phase 1 branch) |
 | 18 | Admin settings screen, write-only secrets | 0023 | 4 | todo | |
 | **Phase 7** | **History** | 0024 | | | |
 | 19 | Import journal screens, revert, run history | 0024 | 10, 12 | todo | |
@@ -77,3 +77,5 @@ built once, directly in the Océan look.
   invitations, roles), `make setup-admin`. Added `app_user.totp_enrolled_at`.
 - 2026-12-19: Task 4 done: `/api/auth/*`, `/api/users`, account sharing, every route behind
   `require_user`, data filtered by `account_scope`. Revision `20261219_0003` (account owners, sharing).
+- 2026-12-19: Task 17 done: `theme/ocean.css`, `useTheme`, Réglages › Apparence,
+  `PATCH /api/auth/me`; axe contrast check on Accueil in both themes.

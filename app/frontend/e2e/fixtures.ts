@@ -191,6 +191,7 @@ export async function mockApi(page: Page): Promise<ApiMock> {
     if (method === "POST" && path === "/api/transactions") return json(route, { id: 99, ...request.postDataJSON() }, 201);
     if (method === "PATCH" && /^\/api\/transactions\/\d+$/.test(path)) return json(route, { id: 1, ...request.postDataJSON() });
     if (method === "DELETE" && /^\/api\/transactions\/\d+$/.test(path)) return route.fulfill({ status: 204 });
+    if (method === "PATCH" && path === "/api/auth/me") return json(route, { id: 1, username: "owner", role: "admin", ...request.postDataJSON() });
     if (method === "GET" && path === "/api/collection/runs") return json(route, jobRuns);
     if (method === "POST" && path === "/api/collection/run") return json(route, { task_id: "collect-1" }, 202);
     const poll = /^\/api\/collection\/run\/(.+)$/.exec(path);

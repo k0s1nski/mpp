@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { errorMessage, request } from "./api";
+import AppearanceSettings from "./theme/AppearanceSettings";
 
 type SettingValue = string | number | boolean;
 
@@ -356,6 +357,7 @@ export default function SettingsPage() {
     return (
       <section className="settings-page">
         <div className="page-heading"><div><h1>Réglages</h1></div></div>
+        <AppearanceSettings />
         <div className="alert" role="alert"><span>{loadError}</span></div>
         <button className="button button-quiet" onClick={() => void load()}>Réessayer</button>
       </section>
@@ -384,6 +386,8 @@ export default function SettingsPage() {
           <p className="subtitle">Seuils des signaux, fiscalité et modèle d'IA. Les changements s'appliquent dès l'enregistrement.</p>
         </div>
       </div>
+
+      <AppearanceSettings />
 
       {groups.map((group) => (
         <section className="panel settings-group" key={group} aria-labelledby={`group-${group}`}>
@@ -416,7 +420,7 @@ export default function SettingsPage() {
         <div className="panel-heading">
           <div>
             <h2 id="group-security">{SECURITY_GROUP}</h2>
-            <p className="panel-note">Cette application n'a pas de connexion par identifiant : ne l'exposez qu'à des personnes et un réseau de confiance.</p>
+            <p className="panel-note">Connexion par mot de passe et double authentification obligatoire. Les clés de chiffrement restent des fichiers du serveur.</p>
           </div>
         </div>
         <dl className="settings-status">

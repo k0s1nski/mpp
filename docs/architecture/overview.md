@@ -11,7 +11,7 @@ Target design (bank aggregation, authentication, Android, Océan look, history):
 | API | `app/backend/src/main.py` (`main:app`, `make run`) | FastAPI; applies Alembic migrations at startup (ADR 0015); every route reads or writes the database only, never Yahoo or the LLM, except symbol search and the background fetch after a new instrument. |
 | Collector | `python -m jobs.daily_collection` (Compose profile `collector`, Kubernetes CronJob, Helm chart) | Staged daily job; verifies the schema, never migrates. |
 | MCP server | `python -m mcp_server.server` (`make mcp`) | Read-only stdio server for Claude Desktop; verifies the schema, never migrates. |
-| Dashboard | `app/frontend/src/App.tsx` (React/Vite, served by Nginx) | Hash routes `#/`, `#/holding/{instrument_id}`, `#/transactions`, `#/news`, `#/settings`; French terminal-style UI with a responsive sidebar. The portfolio prioritizes missing fund NAV entry, missing-price collection, then a rule signal to inspect; all actions reuse existing APIs and flows. |
+| Dashboard | `app/frontend/src/App.tsx` (React/Vite, served by Nginx) | Hash routes `#/`, `#/holding/{instrument_id}`, `#/transactions`, `#/news`, `#/settings`; French UI in the Océan look (ADR 0023: `src/theme/ocean.css`, Bricolage Grotesque self-hosted), light and dark; the theme follows the system unless the user picks one in Réglages › Apparence (`PATCH /api/auth/me`, cached in `localStorage`). The portfolio prioritizes missing fund NAV entry, missing-price collection, then a rule signal to inspect; all actions reuse existing APIs and flows. |
 
 ## HTTP API
 

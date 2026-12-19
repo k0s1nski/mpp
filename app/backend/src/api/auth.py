@@ -7,10 +7,13 @@ Every other route here needs a signed-in user.
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from typing import Literal
+
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from api.settings import require_same_origin
 from auth import service, sessions, tokens
 from auth.dependency import client_ip, is_https, raise_auth, require_recent_totp, require_user
 from auth.users import public_view
@@ -70,8 +73,20 @@ def logout(request: Request, response: Response, _user: AppUser = Depends(requir
     return response
 
 
+class MePatch(BaseModel):
+    theme: Literal["system", "light", "dark"]
+
+
 @router.get("/me")
 def me(user: AppUser = Depends(require_user)) -> dict:
+    return public_view(user)
+
+
+@router.patch("/me", dependencies=[Depends(require_user), Depends(require_same_origin)])
+def update_me(payload: MePatch, user: AppUser = Depends(require_user), db: Session = Depends(get_session)) -> dict:
+    """The caller's own preferences (appearance, ADR 0023); viewers may change them too."""
+    user.theme = payload.theme
+    db.commit()
     return public_view(user)
 
 
@@ -107,7 +122,8 @@ def list_sessions(request: Request, user: AppUser = Depends(require_user), db: S
     }
 
 
-@router.delete("/devices/{device_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/devices/{device_id}", status_code=status.HTTP_204_NO_CONTENT,
+               dependencies=[Depends(require_user), Depends(require_same_origin)])
 def revoke_device(device_id: int, request: Request, user: AppUser = Depends(require_recent_totp),
                   db: Session = Depends(get_session)) -> Response:
     device = db.get(Device, device_id)

@@ -8,6 +8,7 @@ import PortfolioPage from "./pages/PortfolioPage";
 import TransactionsPage from "./pages/TransactionsPage";
 import { routeHref, useRoute, type Route } from "./router";
 import SettingsPage from "./SettingsPage";
+import { useTheme } from "./theme/useTheme";
 
 const tabs: { route: Route; label: string; icon: string }[] = [
   { route: { page: "portfolio" }, label: "Portefeuille", icon: "▦" },
@@ -31,14 +32,6 @@ export type AppState = {
   setError: (message: string) => void;
 };
 
-function readTheme(): boolean {
-  try {
-    return localStorage.getItem("portfolio-theme") === "dark";
-  } catch {
-    return false;
-  }
-}
-
 export default function App() {
   const route = useRoute();
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
@@ -51,7 +44,8 @@ export default function App() {
   const [error, setError] = useState("");
   const [dialog, setDialog] = useState<DialogTarget | null>(null);
   const [navFund, setNavFund] = useState<Instrument | null>(null);
-  const [darkMode, setDarkMode] = useState(readTheme);
+  const theme = useTheme();
+  const darkMode = theme.resolved === "dark";
 
   const reload = useCallback(async () => {
     setError("");
@@ -80,15 +74,6 @@ export default function App() {
     void reload();
   }, [reload]);
 
-  useEffect(() => {
-    document.documentElement.dataset.theme = darkMode ? "dark" : "light";
-    try {
-      localStorage.setItem("portfolio-theme", darkMode ? "dark" : "light");
-    } catch {
-      // Storage can be unavailable (private mode); the theme still applies for this visit.
-    }
-  }, [darkMode]);
-
   const state: AppState = { portfolio, performance, accounts, instruments, signals, loading, version, reload, openDialog: setDialog, openNavDialog: setNavFund, setError };
   const activeTab = route.page === "holding" ? "portfolio" : route.page;
 
@@ -115,7 +100,7 @@ export default function App() {
         <header className="topbar">
           <div className="topbar-context"><span className="topbar-label">TERMINAL</span><span>Portefeuille personnel</span></div>
           <div className="top-actions">
-            <button className="icon-button" onClick={() => setDarkMode((mode) => !mode)} aria-label={darkMode ? "Passer au thème clair" : "Passer au thème sombre"}>
+            <button className="icon-button" onClick={() => theme.choose(darkMode ? "light" : "dark")} aria-label={darkMode ? "Passer au thème clair" : "Passer au thème sombre"}>
               {darkMode ? "☼" : "◐"}
             </button>
             <button className="button button-primary" onClick={() => setDialog({ mode: "create" })}>Ajouter une opération</button>

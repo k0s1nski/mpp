@@ -1,12 +1,20 @@
 <!doctype html>
-<html lang="en">
+<html lang="fr">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0a1128" />
+    <meta name="theme-color" content="#eef3f6" />
     <meta name="description" content="Track your portfolio and market performance." />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Mon Pti’Pécule</title>
+    <script>
+      // Apply the saved theme before the first paint (src/theme/useTheme.ts keeps it in sync).
+      try {
+        var choice = localStorage.getItem("mpp-theme") || localStorage.getItem("portfolio-theme") || "system";
+        var dark = choice === "dark" || (choice === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+      } catch (error) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
