@@ -8,7 +8,7 @@ import {
   type AccountBalance,
   type AssetGroup,
   type BankConnection,
-  type Institution,
+  type BankList,
 } from "../api";
 import { useCanEdit } from "../auth/currentUser";
 import { useSensitiveAction } from "../auth/useSensitiveAction";
@@ -23,6 +23,14 @@ const RETURN_NOTICES: Record<string, { kind: "notice" | "alert"; text: string }>
 const CONNECT_ERRORS: Record<string, string> = {
   not_configured: "Renseignez d'abord l'identifiant et la clé Enable Banking dans Réglages › Banques.",
   public_url_missing: "Renseignez d'abord l'adresse publique (https) dans Réglages › Banques.",
+  invalid_private_key: "La clé privée enregistrée dans Réglages › Banques n'est pas lisible.",
+  access_refused: "Enable Banking refuse l'application. Vérifiez dans son panneau que l'application est activée (en mode restreint : « Activate by linking accounts », en reliant vos comptes), et que l'identifiant et la clé de Réglages › Banques sont bien les siens.",
+  rejected: "Enable Banking a refusé la demande pour cette banque. Essayez un autre pays ou une autre banque.",
+};
+
+const COUNTRY_NAMES: Record<string, string> = {
+  FR: "France", BE: "Belgique", DE: "Allemagne", ES: "Espagne", IE: "Irlande", IT: "Italie", LT: "Lituanie",
+  LU: "Luxembourg", NL: "Pays-Bas", PT: "Portugal",
 };
 
 const WARNING_DAYS = 14;
@@ -51,7 +59,8 @@ export default function AccountsPage() {
   const [balances, setBalances] = useState<Record<number, AccountBalance>>({});
   const [groups, setGroups] = useState<AssetGroup[]>([]);
   const [connections, setConnections] = useState<BankConnection[]>([]);
-  const [institutions, setInstitutions] = useState<Institution[]>([]);
+  const [country, setCountry] = useState("FR");
+  const [bankList, setBankList] = useState<BankList | null>(null);
   const [bank, setBank] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -60,19 +69,16 @@ export default function AccountsPage() {
 
   const load = useCallback(async () => {
     try {
-      const [accountData, balanceData, groupData, connectionData, institutionData] = await Promise.all([
+      const [accountData, balanceData, groupData, connectionData] = await Promise.all([
         request<Account[]>("/api/accounts"),
         request<AccountBalance[]>("/api/accounts/balances"),
         request<AssetGroup[]>("/api/groups"),
         request<BankConnection[]>("/api/banking/connections"),
-        request<Institution[]>("/api/banking/institutions"),
       ]);
       setAccounts(accountData);
       setBalances(Object.fromEntries(balanceData.map((item) => [item.account_id, item])));
       setGroups(groupData);
       setConnections(connectionData);
-      setInstitutions(institutionData);
-      setBank((current) => current || (institutionData[0] ? String(institutionData[0].id) : ""));
     } catch (failure) {
       setError(errorMessage(failure, "Les comptes n'ont pas pu être chargés."));
     } finally {
@@ -82,12 +88,23 @@ export default function AccountsPage() {
 
   useEffect(() => { void load(); }, [load]);
 
-  function connect(institutionId: number) {
+  useEffect(() => {
+    if (!canEdit) return;
+    setBankList(null);
+    request<BankList>(`/api/banking/institutions?country=${country}`)
+      .then((data) => {
+        setBankList(data);
+        setBank((current) => (data.banks.some((item) => item.name === current) ? current : data.banks[0]?.name ?? ""));
+      })
+      .catch((failure) => setError(errorMessage(failure, "La liste des banques n'a pas pu être chargée.")));
+  }, [canEdit, country]);
+
+  function connect(target: { institution_id: number } | { aspsp_name: string; country: string }) {
     setError("");
     void sensitive.run(async (headers) => {
       try {
         const { url } = await request<{ url: string }>("/api/banking/connect", {
-          method: "POST", headers, body: JSON.stringify({ institution_id: institutionId }),
+          method: "POST", headers, body: JSON.stringify(target),
         });
         window.location.assign(url);
       } catch (failure) {
@@ -130,7 +147,7 @@ export default function AccountsPage() {
               ? `L'accès à ${connection.institution} a expiré : les soldes et mouvements ne sont plus mis à jour.`
               : `L'accès à ${connection.institution} expire dans ${connection.days_left} jour${connection.days_left === 1 ? "" : "s"}.`}
           </span>
-          {canEdit && <button className="button button-primary button-small" onClick={() => connect(connection.institution_id)}>Renouveler l'accès</button>}
+          {canEdit && <button className="button button-primary button-small" onClick={() => connect({ institution_id: connection.institution_id })}>Renouveler l'accès</button>}
         </div>
       ))}
 
@@ -191,16 +208,25 @@ export default function AccountsPage() {
             ))}
           </ul>
         )}
-        {canEdit && institutions.length > 0 && (
+        {canEdit && (
           <div className="form-row bank-connect">
             <div className="field">
-              <label htmlFor="bank-choice">Banque</label>
-              <select id="bank-choice" value={bank} onChange={(event) => setBank(event.target.value)}>
-                {institutions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              <label htmlFor="bank-country">Pays de la banque</label>
+              <select id="bank-country" value={country} onChange={(event) => setCountry(event.target.value)}>
+                {(bankList?.countries ?? ["FR"]).map((code) => <option key={code} value={code}>{COUNTRY_NAMES[code] ?? code}</option>)}
               </select>
             </div>
-            <button className="button button-primary" disabled={!bank} onClick={() => connect(Number(bank))}>Relier une banque</button>
+            <div className="field">
+              <label htmlFor="bank-choice">Banque</label>
+              <select id="bank-choice" value={bank} onChange={(event) => setBank(event.target.value)} disabled={!bankList || bankList.banks.length === 0}>
+                {(bankList?.banks ?? []).map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
+              </select>
+            </div>
+            <button className="button button-primary" disabled={!bank} onClick={() => connect({ aspsp_name: bank, country })}>Relier une banque</button>
           </div>
+        )}
+        {canEdit && bankList?.source === "known" && (
+          <p className="muted-line">{CONNECT_ERRORS[bankList.error_code ?? ""] ?? "La liste complète des banques d'Enable Banking n'a pas pu être chargée."} Seules les banques déjà connues sont proposées.</p>
         )}
         <p className="muted-line">L'accord donné à la banque dure 90 jours. Vos identifiants bancaires ne passent jamais par l'application.</p>
       </section>

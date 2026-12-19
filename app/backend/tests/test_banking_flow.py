@@ -24,6 +24,8 @@ from models.schema import (
 )
 from security.crypto import blind_index
 from services.banking.enable_banking import (
+    AccessRefused,
+    Aspsp,
     Balance,
     BankTransaction,
     RetryLater,
@@ -55,6 +57,9 @@ class FakeClient:
         self.error = error
         self.authorizations = []
         self.calls = []
+
+    def aspsps(self, country):
+        return [Aspsp("Revolut", country), Aspsp("BNP Paribas", country), Aspsp("Boursorama", country)]
 
     def start_authorization(self, aspsp_name, country, redirect_url, state, valid_until):
         self.authorizations.append({"aspsp": aspsp_name, "redirect": redirect_url, "state": state,
@@ -114,6 +119,9 @@ def api(app_db, monkeypatch):
     fake = FakeClient(accounts=[SessionAccount("uid-1", IBAN_MAIN, "Compte chèques", "EUR", "CACC")])
     monkeypatch.setattr(sync, "make_client", lambda db: fake)
     monkeypatch.setattr(sync, "public_base_url", lambda db: "https://pecule.example")
+    import api.banking as banking_module
+
+    banking_module._aspsp_cache.clear()
     app = as_owner(FastAPI())
     app.include_router(banking_router)
     app.include_router(banking_callback_router)
@@ -353,3 +361,44 @@ def test_stage_without_configuration_is_skipped(app_db, monkeypatch):
         assert sync.banks_stage(db, None, None, TODAY, execution_id=None, now=NOW) == {"skipped": "not_configured"}
     with app_db() as db:
         assert sync.banks_stage(db, None, None, TODAY) is not None
+
+
+def test_banks_come_from_enable_banking_and_any_can_be_linked(api):
+    listed = api.get("/api/banking/institutions", params={"country": "FR"}).json()
+    assert listed["source"] == "enable_banking" and "FR" in listed["countries"]
+    assert [bank["name"] for bank in listed["banks"]] == ["BNP Paribas", "Boursorama", "Revolut"]
+    response = api.post("/api/banking/connect", json={"aspsp_name": "Boursorama", "country": "FR"})
+    assert response.status_code == 200, response.text
+    assert api.fake.authorizations[0]["aspsp"] == "Boursorama"
+    with api.db() as db:
+        bank = db.scalars(select(Institution).where(Institution.aspsp_name == "Boursorama")).one()
+        assert (bank.access, bank.country) == ("enable_banking", "FR")
+    api.post("/api/banking/connect", json={"aspsp_name": "Revolut", "country": "FR"})
+    with api.db() as db:  # the seeded Revolut is reused
+        assert db.scalar(select(func.count()).select_from(Institution).where(Institution.aspsp_name == "Revolut")) == 1
+
+
+def test_refused_application_is_a_configuration_error(api, monkeypatch):
+    def refuse(*args):
+        raise AccessRefused("access_refused")
+
+    monkeypatch.setattr(api.fake, "start_authorization", refuse)
+    with api.db() as db:
+        bank_id = _bank(db).id
+    response = api.post("/api/banking/connect", json={"institution_id": bank_id})
+    assert response.status_code == 422 and response.json()["detail"] == {"code": "access_refused"}
+    with api.db() as db:
+        assert db.scalar(select(func.count()).select_from(BankConnection)) == 0
+
+
+def test_bank_list_falls_back_to_known_banks(api, monkeypatch):
+    import api.banking as banking_api
+
+    def missing(db):
+        raise sync.EnableBankingError("not_configured")
+
+    banking_api._aspsp_cache.clear()
+    monkeypatch.setattr(sync, "make_client", missing)
+    listed = api.get("/api/banking/institutions", params={"country": "FR"}).json()
+    assert listed["source"] == "known" and listed["error_code"] == "not_configured"
+    assert [bank["name"] for bank in listed["banks"]] == ["BNP Paribas", "Revolut"]
