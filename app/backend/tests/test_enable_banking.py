@@ -192,3 +192,23 @@ def test_bad_private_key_is_refused():
     with pytest.raises(EnableBankingError) as error:
         EnableBankingClient(APP_ID, b"not a key")
     assert error.value.code == "invalid_private_key"
+
+
+def test_pem_pasted_on_one_line_is_rebuilt(pem):
+    from services.banking.keys import fingerprint, normalise_pem
+
+    one_line = pem.decode().replace("\n", " ")
+    rebuilt = normalise_pem(one_line)
+    assert rebuilt.startswith("-----BEGIN PRIVATE KEY-----\n") and rebuilt.endswith("-----END PRIVATE KEY-----\n")
+    assert serialization.load_pem_private_key(rebuilt.encode(), password=None)
+    assert fingerprint(one_line) == fingerprint(pem.decode()) and len(fingerprint(rebuilt)) == 23
+
+
+@pytest.mark.parametrize("text", ["", "hello", "-----BEGIN PRIVATE KEY-----!!!-----END PRIVATE KEY-----",
+                                  "-----BEGIN PUBLIC KEY-----QUJD-----END PUBLIC KEY-----"])
+def test_anything_else_is_refused_without_echo(text):
+    from services.banking.keys import normalise_pem
+
+    with pytest.raises(ValueError) as error:
+        normalise_pem(text)
+    assert text not in str(error.value) or not text
