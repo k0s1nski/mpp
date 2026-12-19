@@ -115,7 +115,7 @@ docker compose up --build
 
 Compose starts PostgreSQL 16 (`postgres:16-alpine`), the FastAPI backend, and
 the React frontend served by unprivileged Nginx on container port 8080. The
-frontend is available at `http://127.0.0.1:8080` and proxies `/api/` to the
+frontend is available at `http://127.0.0.1:8080` (set `FRONTEND_BIND=0.0.0.0` in `.env` to publish it on every interface, for an edge nginx on another machine) and proxies `/api/` to the
 backend, also published at `http://127.0.0.1:8000`. Both
 published ports bind to localhost only; PostgreSQL has no host-published port.
 It has a healthcheck and stores data in the named `postgres_data` volume. The

@@ -84,7 +84,7 @@ def test_frontend_proxies_http_api_and_websocket_to_backend():
 
     frontend = _service_block(compose, "frontend")
     assert "app/frontend/Dockerfile" in frontend
-    assert "127.0.0.1:8080:8080" in frontend
+    assert "${FRONTEND_BIND:-127.0.0.1}:8080:8080" in frontend
     assert "location /api/" in nginx
     assert "proxy_pass http://backend:8000;" in nginx
     assert "location = /api/ws" in nginx
