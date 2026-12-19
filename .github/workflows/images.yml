@@ -4,6 +4,7 @@ name: Publish images
 # to GitHub Container Registry:
 #   ghcr.io/<owner>/<repo>/backend
 #   ghcr.io/<owner>/<repo>/frontend
+#   ghcr.io/<owner>/<repo>/backup   (pg_dump + age, see docs/operations/backup.md)
 # main publishes `latest` and `sha-<short>`; tags vX.Y.Z publish `X.Y.Z` and `X.Y`.
 
 on:
@@ -26,7 +27,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        component: [backend, frontend]
+        include:
+          - component: backend
+            dockerfile: app/backend/Dockerfile
+          - component: frontend
+            dockerfile: app/frontend/Dockerfile
+          - component: backup
+            dockerfile: deploy/backup/Dockerfile
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -56,7 +63,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: app/${{ matrix.component }}/Dockerfile
+          file: ${{ matrix.dockerfile }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

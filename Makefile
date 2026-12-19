@@ -8,7 +8,7 @@ HOST ?= 127.0.0.1
 PORT ?= 8000
 DEBUG_PORT ?= 5678
 
-.PHONY: run mcp setup-admin test lint frontend-e2e build sync debug frontend-install frontend-build docker-build db-upgrade compose-up compose-down compose-logs compose-collector compose-setup-admin openapi openapi-check
+.PHONY: run mcp setup-admin test lint frontend-e2e build sync debug frontend-install frontend-build docker-build db-upgrade compose-up compose-down compose-logs compose-collector compose-setup-admin openapi openapi-check compose-backup compose-restore-check
 
 run:
 	@echo "Starting Trading Back..."
@@ -77,6 +77,17 @@ compose-down:
 
 compose-logs:
 	$(COMPOSE) logs -f
+
+compose-backup:
+	@# Encrypted dump into $${BACKUP_HOST_DIR:-./backups}, written as the calling user.
+	mkdir -p $${BACKUP_HOST_DIR:-./backups}
+	BACKUP_UID=$$(id -u) BACKUP_GID=$$(id -g) $(COMPOSE) --profile backup run --rm backup
+
+compose-restore-check:
+	@# Restore drill into a scratch database: make compose-restore-check AGE_IDENTITY=~/mpp-backup.key [FILE=/backups/mpp-....dump.age]
+	@test -n "$(AGE_IDENTITY)" || { echo "set AGE_IDENTITY to the age private key file"; exit 2; }
+	BACKUP_UID=$$(id -u) BACKUP_GID=$$(id -g) $(COMPOSE) --profile backup run --rm \
+		-v "$(abspath $(AGE_IDENTITY))":/run/age-identity:ro backup restore-check.sh $(FILE)
 
 compose-setup-admin:
 	@# First admin in the Compose stack (after compose-up): make compose-setup-admin ARGS="--reset admin".

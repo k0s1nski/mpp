@@ -128,6 +128,39 @@ collector:
   affinity: {}
 
 # ---------------------------------------------------------------------------
+# Encrypted nightly backups (docs/operations/backup.md): pg_dump piped into age.
+# Off by default: set backup.enabled=true and at least one age public key.
+# Copy the PVC content off the cluster; keep the age private key elsewhere.
+# ---------------------------------------------------------------------------
+backup:
+  enabled: false
+  image:
+    repository: ghcr.io/k0s1nski/mpp/backup
+    # Defaults to the chart appVersion when empty.
+    tag: ""
+    pullPolicy: IfNotPresent
+  schedule: "30 3 * * *"
+  timeZone: Etc/UTC
+  suspend: false
+  keepDays: 30
+  # age public keys (age1...), one per entry.
+  ageRecipients: []
+  persistence:
+    # Use an existing claim (for example one backed by off-site storage).
+    existingClaim: ""
+    storageClass: ""
+    accessModes:
+      - ReadWriteOnce
+    size: 5Gi
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 512Mi
+  nodeSelector: {}
+
+# ---------------------------------------------------------------------------
 # Bundled PostgreSQL (single-instance StatefulSet)
 # ---------------------------------------------------------------------------
 postgresql:

@@ -16,3 +16,4 @@ app/frontend/screenshots/
 **/*.db
 **/*.sqlite
 **/*.sqlite3
+/backups/
