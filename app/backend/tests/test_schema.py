@@ -23,7 +23,7 @@ EXPECTED_TABLES = {
     "job_run",
 }
 AUTH_TABLES = {"app_user", "invitation", "web_session", "device", "refresh_token", "auth_event", "account_access"}
-HEAD = "20261219_0008"
+HEAD = "20261219_0009"
 
 
 @pytest.fixture
@@ -270,3 +270,39 @@ def test_bank_data_is_ciphertext_and_unique(engine):
         session.add(BalanceSnapshot(account_id=account.id, date=date(2026, 11, 30), amount=101, source="enable_banking"))
         with pytest.raises(IntegrityError):
             session.flush()
+
+
+def test_nav_upgrade_fills_fund_navs_from_amundi_imports(tmp_path):
+    from alembic import command
+    from sqlalchemy import text
+
+    from database.init_db import _alembic_config
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'navs.db'}")
+    with engine.begin() as connection:
+        command.upgrade(_alembic_config(connection), "20261219_0008")
+        connection.execute(text("INSERT INTO account (id, name, kind, broker, plan) "
+                                "VALUES (1, 'PEE', 'employee_savings', 'Amundi', 'pee')"))
+        connection.execute(text("INSERT INTO instrument (id, symbol, name, kind, exchange, currency) VALUES (1, 'FCPE-A', 'FCPE A', 'fund', 'XPAR', 'EUR')"))
+        connection.execute(text("INSERT INTO instrument (id, symbol, name, kind, exchange, currency) VALUES (2, 'FCPE-B', 'FCPE B', 'fund', 'XPAR', 'EUR')"))
+        connection.execute(text("INSERT INTO fund_nav (instrument_id, date, nav, source) VALUES (1, '2026-03-01', 41.5, 'manual')"))
+        for day, price, source in (("2026-02-01", 40, "amundi_operations"), ("2026-03-01", 41, "amundi_operations"),
+                                   ("2026-04-01", 0, "amundi_operations"), ("2026-05-01", 45, "manual")):
+            connection.execute(text(
+                "INSERT INTO \"transaction\" (account_id, instrument_id, kind, date, quantity, unit_price, fees, tax, "
+                "source, created_at) VALUES (1, 1, 'buy', :day, 1, :price, 0, 0, :source, '2026-01-01 00:00:00')"),
+                {"day": day, "price": price, "source": source})
+        connection.execute(text(
+            "INSERT INTO import_batch (id, source, account_ids, file_name, file_size, file_sha256, status, rows_total, "
+            "rows_created, rows_duplicate, rows_ignored, rows_to_review, rows_error, created_at) "
+            "VALUES (1, 'amundi_positions', '[1]', 'x', 1, 'h', 'confirmed', 1, 1, 0, 0, 0, 0, '2026-01-01 00:00:00')"))
+        connection.execute(text(
+            "INSERT INTO employee_savings_position (account_id, instrument_id, units, nav, as_of, import_batch_id) "
+            "VALUES (1, 2, 3, 12.5, '2026-12-18', 1)"))
+    with engine.begin() as connection:
+        command.upgrade(_alembic_config(connection), "head")
+        rows = {tuple(row) for row in connection.execute(text(
+            "SELECT instrument_id, date, CAST(nav AS TEXT), source FROM fund_nav ORDER BY instrument_id, date"))}
+    assert rows == {(1, "2026-02-01", "40", "import"), (1, "2026-03-01", "41.5", "manual"),
+                    (2, "2026-12-18", "12.5", "import")}
+    engine.dispose()

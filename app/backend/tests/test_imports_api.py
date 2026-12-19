@@ -199,3 +199,23 @@ def test_amundi_history_shorter_than_holdings_gets_openings(client):
         assert opening.source == "amundi_opening" and opening.unlock_date == date(2030, 12, 1)
         assert db.scalar(select(func.count()).select_from(EmployeeSavingsPosition)) == 1
         assert db.scalar(select(func.count()).select_from(Transaction)) == 3
+
+
+def test_amundi_imports_record_fund_navs(client):
+    """Funds are valued from their NAV: an import stores the NAVs its file gives, never over a manual one."""
+    from models.schema import FundNav
+    pee = _account(client, "employee_savings", plan="pee")
+    snapshot = _preview(client, POSITIONS, source="amundi_positions", name="avoirs.xlsx", as_of="2026-12-18").json()
+    assert _confirm(client, snapshot["batch_id"], POSITIONS, {"pee": pee}, name="avoirs.xlsx",
+                    opening_costs={"0": "480"}).status_code == 200
+    with client.db() as db:
+        fund = db.scalars(select(Instrument).where(Instrument.name == "FCPE A")).one()
+        db.add(FundNav(instrument_id=fund.id, date=date(2026, 3, 1), nav=D("41.5"), source="manual"))
+        db.commit()
+    ops = _preview(client, OPERATIONS, source="amundi_operations", name="ops.xlsx").json()
+    assert _confirm(client, ops["batch_id"], OPERATIONS, {"pee": pee}, name="ops.xlsx",
+                    opening_costs={"0": "800"}).status_code == 200
+    with client.db() as db:
+        navs = {(row.date, row.nav, row.source) for row in db.scalars(select(FundNav))}
+    assert navs == {(date(2026, 12, 18), D("42"), "import"), (date(2026, 2, 1), D("40"), "import"),
+                    (date(2026, 3, 1), D("41.5"), "manual")}
