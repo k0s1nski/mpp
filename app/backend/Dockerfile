@@ -8,6 +8,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
+    UV_NO_CACHE=1 \
     UV_PYTHON=/usr/local/bin/python \
     UV_PYTHON_DOWNLOADS=never \
     UV_PROJECT_ENVIRONMENT=/app/backend/.venv \
@@ -35,7 +36,9 @@ COPY app/backend/alembic.ini ./
 COPY app/backend/migrations ./migrations
 COPY app/backend/docker-entrypoint.py ./
 
+# uv is only needed to build: removed afterwards, with its Rust dependencies.
 RUN uv sync --frozen --no-dev --no-editable \
+    && rm -f /usr/local/bin/uv \
     && groupadd --system app \
     && useradd --system --gid app --home-dir /app app \
     && chown -R app:app /app/backend/src
