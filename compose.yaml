@@ -67,7 +67,8 @@ services:
       context: .
       dockerfile: app/frontend/Dockerfile
     ports:
-      - "0.0.0.0:8080:8080"
+      # Loopback by default; set FRONTEND_BIND=0.0.0.0 in .env when the edge nginx runs on another machine.
+      - "${FRONTEND_BIND:-127.0.0.1}:8080:8080"
     depends_on:
       backend:
         condition: service_healthy
