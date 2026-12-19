@@ -16,7 +16,7 @@ next action. Read it first when resuming work.
 
 ## Next action
 
-Phase 1 PR #6 open, awaiting owner review. Task 18 done on `feature/phase-6-admin-settings` (stacked on Phase 1), its PR open. Next: Phase 2, Task 7, on `feature/phase-2-imports` stacked on Task 18.
+Phases 1 and 6 merged (PRs #6, #7). Phase 2 done on `feature/phase-2-imports`, PR open for review. Next: Phase 3 (Task 11). Still to get from the owner: the Trade Republic "comptes" file header.
 
 ## Phases and tasks
 
@@ -30,11 +30,11 @@ Phase 1 PR #6 open, awaiting owner review. Task 18 done on `feature/phase-6-admi
 | 5 | Login, invitation, TOTP enrolment, users screens, security headers | 0021 | 4, 17 | done | see journal |
 | 6 | Edge nginx sample and docs | 0021 | 4 | done | see journal |
 | **Phase 2** | **File imports** | 0020, 0024 | 1–4 | | |
-| 7 | Accounts, institutions, import journal (`import_batch`, `import_issue`) | 0020, 0024 | 4 | todo | |
-| 7b | Owner-defined groupings and pockets | 0020 | 7 | todo | |
-| 8 | Trade Republic CSV parser | 0020 | 7 | todo | |
-| 9 | Amundi operations and positions parsers, opening positions | 0020 | 7 | todo | |
-| 10 | Import API and Importer screen | 0020 | 8, 9, 17 | todo | |
+| 7 | Accounts, institutions, import journal (`import_batch`, `import_issue`) | 0020, 0024 | 4 | done | be42043 |
+| 7b | Owner-defined groupings and pockets | 0020 | 7 | done | 590015e |
+| 8 | Trade Republic CSV parser | 0020 | 7 | done | 029c109 |
+| 9 | Amundi operations and positions parsers, opening positions | 0020 | 7 | done | e0e7a58 |
+| 10 | Import API and Importer screen | 0020 | 8, 9, 17 | done | see journal |
 | **Phase 3** | **Enable Banking** | 0020, 0024 | 7 | | |
 | 11 | Banking tables and Enable Banking client | 0020 | 7, 18 | todo | |
 | 12 | Consent flow, `banks` stage, `job_execution`, `bank_sync_run` | 0020, 0024 | 11 | todo | |
@@ -84,3 +84,8 @@ built once, directly in the Océan look.
   Utilisateurs and Sécurité, sensitive-action code prompt, viewer read-only UI, nginx security headers.
 - 2026-12-19: Task 6 done: `deploy/edge-nginx/` (validated with `nginx -t`), README first login,
   ADR 0021 accepted, frontend nginx keeps the edge's `X-Forwarded-Proto` (Compose and Helm).
+- 2026-12-19: Phase 2 Tasks 7–10 done: account kinds and import journal (0005), groupings and
+  pockets (0006), Trade Republic CSV and Amundi parsers, `/api/imports` preview/confirm/discard
+  and the Importer screen. The file is read in memory only; confirm re-sends it and the hash must
+  match. Amundi opening positions are one `amundi_opening` row per fund and unlock date, re-sized
+  on each import and dated the day before the first operation.

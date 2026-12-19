@@ -221,7 +221,9 @@ export async function mockApi(page: Page): Promise<ApiMock> {
     const path = url.pathname;
     const method = request.method();
     calls.push(`${method} ${path}${url.search}`);
-    if (request.postData()) (bodies[`${method} ${path}`] ??= []).push(request.postDataJSON());
+    // Multipart uploads (imports) are not JSON: tests read them with request.postData().
+    const isJson = (request.headers()["content-type"] ?? "").includes("application/json");
+    if (request.postData() && isJson) (bodies[`${method} ${path}`] ??= []).push(request.postDataJSON());
     const override = overrides.find((item) => item.method === method && (typeof item.path === "string" ? item.path === path : item.path.test(path)));
     if (override) return override.handler(route);
     if (method === "GET" && path === "/api/portfolio") return json(route, { ...portfolio, ...groupTotals() });

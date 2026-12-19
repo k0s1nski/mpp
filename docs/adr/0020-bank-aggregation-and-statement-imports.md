@@ -1,7 +1,7 @@
 # ADR 0020: Aggregate bank accounts with Enable Banking and broker statement imports
 
 - Title: Aggregate bank accounts with Enable Banking and broker statement imports
-- Status: proposed
+- Status: accepted (Phase 2, 2026-12-19; Enable Banking step still to build)
 - Date: 2026-12-19
 - Revisits: ADR 0017 ("no broker import"), ADR 0007/0017 account model
 
@@ -167,8 +167,15 @@ URL from ADR 0021 (`https://<domain>/api/banking/callback`).
 ## Migration or rollout plan
 
 1. Account kinds, `external_id`, `import_batch`, Trade Republic CSV import.
+   Done (Phase 2).
 2. Amundi operations and snapshot imports, opening positions and multi-fund
-   employee savings.
+   employee savings. Done (Phase 2): the operations journal and "Mes avoirs
+   par échéance" are read from xlsb or xlsx with columns found by title; the
+   snapshot holdings beyond the imported history become one opening
+   `transfer_in` (`source = amundi_opening`) per fund and unlock date, dated
+   the day before the first operation, with a cost the owner confirms. Cash
+   rows of the Trade Republic export are counted as ignored until the cash
+   tables of step 3 exist.
 3. Enable Banking connection, `banks` stage and cash views, after ADR 0021
    authentication ships.
 
@@ -188,4 +195,4 @@ and `services/banking/`, `app/frontend/src/pages/TransactionsPage.tsx`.
 
 ## Related issues or pull requests
 
-None yet.
+PR for Phase 2 (`feature/phase-2-imports`).

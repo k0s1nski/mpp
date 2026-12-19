@@ -12,6 +12,7 @@ from api.groups import router as groups_router
 from api.auth import router as auth_router
 from api.collection import router as collection_router
 from api.health import router as health_router
+from api.imports import router as imports_router
 from api.holdings import router as holdings_router
 from api.instruments import router as instruments_router
 from api.news import router as news_router
@@ -52,7 +53,7 @@ app.include_router(auth_router)
 # Everything else needs a signed-in user (ADR 0021); tests/test_routes_protected.py walks app.routes.
 _signed_in = [Depends(require_user)]
 for _router in (users_router, settings_router, collection_router, accounts_router, groups_router, instruments_router,
-                transactions_router, portfolio_router, holdings_router, signals_router, news_router):
+                transactions_router, portfolio_router, holdings_router, signals_router, news_router, imports_router):
     app.include_router(_router, dependencies=_signed_in)
 
 

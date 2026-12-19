@@ -203,7 +203,8 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     response = await fetch(path, {
       ...init,
-      headers: { "Content-Type": "application/json", ...init?.headers },
+      // A FormData body sets its own multipart Content-Type (file uploads).
+      headers: init?.body instanceof FormData ? { ...init?.headers } : { "Content-Type": "application/json", ...init?.headers },
     });
   } catch {
     throw new Error("Le serveur est injoignable. Vérifiez que l'API tourne.");
