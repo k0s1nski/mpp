@@ -20,3 +20,4 @@ app/frontend/dist/
 *.tsbuildinfo
 secrets/
 samples/
+/backups/

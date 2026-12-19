@@ -106,6 +106,31 @@ services:
       db:
         condition: service_healthy
 
+  # Encrypted backups (docs/operations/backup.md): `make compose-backup`, schedule it with cron.
+  backup:
+    build:
+      context: .
+      dockerfile: deploy/backup/Dockerfile
+    profiles: ["backup"]
+    user: "${BACKUP_UID:-70}:${BACKUP_GID:-70}"
+    environment:
+      DATABASE_HOST: db
+      DATABASE_PORT: 5432
+      DATABASE_NAME: ${POSTGRES_DB:-trading}
+      DATABASE_USER: ${POSTGRES_USER:-trading}
+      DATABASE_PASSWORD_FILE: /run/secrets/postgres_password
+      BACKUP_AGE_RECIPIENTS_FILE: /run/secrets/backup_age_recipients
+      BACKUP_DIR: /backups
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}
+    volumes:
+      - ${BACKUP_HOST_DIR:-./backups}:/backups
+    secrets:
+      - postgres_password
+      - backup_age_recipients
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
   postgres_data:
 
@@ -122,3 +147,5 @@ secrets:
     file: ${OPENAI_API_KEY_FILE:-./secrets/openai_api_key}
   mistral_api_key:
     file: ${MISTRAL_API_KEY_FILE:-./secrets/mistral_api_key}
+  backup_age_recipients:
+    file: ${BACKUP_AGE_RECIPIENTS_FILE:-./secrets/backup_age_recipients}

@@ -98,4 +98,8 @@ built once, directly in the Océan look.
 - 2026-12-19: Phase 4 Tasks 14–15 done: every route also under `/api/v1` (path-rewriting middleware),
   contract `docs/api/openapi-v1.json` (`make openapi`, `make openapi-check` in CI); installable PWA
   (manifest, Océan icons, `/sw.js` caching the app shell only, never `/api`). ADR 0022 accepted.
-  Next: Phase 5 (Task 16, encrypted backups), then Task 19 (import and run history).
+- 2026-12-19: Phase 5 Task 16 done: backup image (`deploy/backup/`, postgres 16 client + age 1.2.1
+  pinned by SHA-256), `make compose-backup` / `make compose-restore-check`, Helm backup CronJob
+  (opt-in, public keys only), `docs/operations/backup.md`. Drill on Compose: backup, restore into a
+  scratch database, 33 tables with matching row counts; a deleted row is reported; full restore OK.
+  Next: Task 19 (import and run history).

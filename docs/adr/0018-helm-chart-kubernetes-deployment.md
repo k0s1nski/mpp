@@ -51,7 +51,8 @@ or the Compose workflow.
 
 - One command deploys the whole stack; `deploy/kubernetes/` stays as the standalone
   collector example.
-- Bundled PostgreSQL is single-instance with no automated backups.
+- Bundled PostgreSQL is single-instance; encrypted nightly backups are an opt-in CronJob
+  since the aggregation work (`docs/operations/backup.md`).
 
 ## Risks
 

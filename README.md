@@ -181,6 +181,10 @@ Open the public HTTPS address in Chrome on Android and choose **Installer l'appl
 
 Other clients can use the versioned API under `/api/v1/`, described by `docs/api/openapi-v1.json`.
 
+## Backups
+
+Bank movements and imports live only in your database, so back it up. `make compose-backup` writes an encrypted dump (`pg_dump` + [age](https://age-encryption.org)) to `./backups/`; it needs your age public key in `secrets/backup_age_recipients`. Schedule it with cron, copy `./backups/` off the host, and keep the age private key and the `secrets/data_*` and `settings_encryption_key` files somewhere safe, apart from the dumps. `make compose-restore-check AGE_IDENTITY=~/mpp-backup.key` proves a backup restores. Details, Helm and full restore: [docs/operations/backup.md](docs/operations/backup.md).
+
 ## MCP server for Claude Desktop
 
 `make mcp` starts a read-only stdio MCP server with four tools: `list_positions`, `get_holding(symbol)`, `get_signals`, `get_performance`. It never migrates or writes. Add it to Claude Desktop's `claude_desktop_config.json`:
