@@ -13,6 +13,9 @@ PUBLIC = {
     ("POST", "/api/auth/invitations/{token}"),
     ("POST", "/api/auth/totp/start"),
     ("POST", "/api/auth/totp/confirm"),
+    # First start only: answers while no account exists (ADR 0021).
+    ("GET", "/api/auth/setup"),
+    ("POST", "/api/auth/setup"),
 }
 
 

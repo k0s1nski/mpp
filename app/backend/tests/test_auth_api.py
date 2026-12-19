@@ -312,3 +312,45 @@ def test_user_saves_theme(app, app_db):
     assert client.patch("/api/auth/me", json={"theme": "dark"}).json()["theme"] == "dark"
     assert client.get("/api/auth/me").json()["theme"] == "dark"
     assert client.patch("/api/auth/me", json={"theme": "purple"}).status_code == 422
+
+
+def test_first_start_setup_creates_the_owner_once(app, app_db):
+    client = _client(app)
+    assert client.get("/api/auth/setup").json() == {"needed": True}
+    body = {"username": "anna", "display_name": "Anna", "password": PASSWORD}
+    created = client.post("/api/auth/setup", json=body)
+    assert created.status_code == 201
+    uri = created.json()["otpauth_uri"]
+    assert uri.startswith("otpauth://totp/") and "anna" in uri
+    assert "password" not in created.text
+
+    # The account only works once the authenticator app is confirmed.
+    secret = pyotp.parse_uri(uri).secret
+    confirmed = client.post("/api/auth/totp/confirm", json={"username": "anna", "password": PASSWORD,
+                                                             "code": pyotp.TOTP(secret).now()})
+    assert confirmed.status_code == 200 and len(confirmed.json()["recovery_codes"]) == 10
+    login(client, "anna", secret)
+    me = client.get("/api/auth/me").json()
+    assert me["role"] == "admin" and me["display_name"] == "Anna"
+
+    assert client.get("/api/auth/setup").json() == {"needed": False}
+    again = _client(app).post("/api/auth/setup", json={**body, "username": "mallory"})
+    assert again.status_code == 409
+
+
+def test_setup_is_closed_while_the_first_owner_is_still_enrolling(app, app_db):
+    client = _client(app)
+    assert client.post("/api/auth/setup", json={"username": "anna", "display_name": "Anna",
+                                                "password": PASSWORD}).status_code == 201
+    assert client.get("/api/auth/setup").json() == {"needed": False}
+    assert client.post("/api/auth/setup", json={"username": "eve", "display_name": "Eve",
+                                                "password": PASSWORD}).status_code == 409
+
+
+def test_setup_needs_a_trusted_origin_and_a_strong_password(app, app_db):
+    foreign = TestClient(app, headers={"Origin": "https://evil.example"})
+    body = {"username": "anna", "display_name": "Anna", "password": PASSWORD}
+    assert foreign.post("/api/auth/setup", json=body).status_code == 403
+    weak = _client(app).post("/api/auth/setup", json={**body, "password": "short"})
+    assert weak.status_code == 422 and weak.json()["detail"]["code"] == "weak_password"
+    assert _client(app).post("/api/auth/setup", json={**body, "username": "bad name!"}).status_code == 422
