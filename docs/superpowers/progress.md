@@ -114,3 +114,7 @@ built once, directly in the Océan look.
   CodeQL, Bandit, pip-audit, npm audit, zizmor, actionlint, dependency review), `quality.yml` (SonarQube Cloud,
   needs `SONAR_TOKEN`), `scorecard.yml`, signed images with SBOM/provenance, actions and images pinned, Dependabot.
   Fixed first findings: Vite RCE, anyio, urllib3, soupsieve, RSS via defusedxml, nginx 1.31, image users.
+- 2026-12-20: ADR 0027 (owner: "Ajoute toutes les fonctionnalités en priorité haute" from the functional review):
+  dividends and passive income (`/api/income`), fees paid and fund ongoing charges (`/api/fees`, TER per fund),
+  target allocation per grouping with rebalancing and contribution split (`/api/portfolio/allocation`), monthly
+  report (`/api/reports/monthly`, monthly push without figures). Tabs Revenus et frais and Bilan. Revision `20261220_0011`.

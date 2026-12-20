@@ -540,3 +540,20 @@ a.article-title:hover { color: var(--accent); }
 .category-bar span { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
 .category-select { max-width: 190px; }
 .category-select.auto { font-style: italic; }
+
+/* Revenus et frais, Bilan, Allocation cible (ADR 0027) */
+.plain-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px; }
+.plain-list small { color: var(--muted); }
+.rate-input { width: 7.5em; }
+.subheading-block { margin-top: 18px; }
+.subheading-block h2 { margin: 0; }
+.report-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; }
+.allocation-panel { margin-top: 18px; }
+.target-bar { position: relative; display: inline-block; width: 80px; height: 8px; margin-right: 8px; vertical-align: middle; border-radius: 99px; background: var(--accent-soft); }
+.target-fill { position: absolute; inset: 0 auto 0 0; border-radius: 99px; background: var(--accent); }
+.target-mark { position: absolute; top: -3px; width: 2px; height: 14px; background: var(--text); }
+@media print {
+  .sidebar, .topbar, .disclaimer, .inline-filter { display: none !important; }
+  .workspace-main { margin: 0; }
+}
+.table-scroll.scroll-x { overflow-x: auto; }

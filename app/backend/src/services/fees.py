@@ -66,7 +66,7 @@ def fees(session: Session, year: int, today: date, readable: set[int] | None = N
             continue
         line = funds.setdefault(instrument.id, {
             "instrument_id": instrument.id, "symbol": instrument.symbol, "name": instrument.name,
-            "ongoing_charges_pct": _d(instrument.ongoing_charges_pct) if instrument.ongoing_charges_pct is not None
+            "ongoing_charges_pct": str(instrument.ongoing_charges_pct) if instrument.ongoing_charges_pct is not None
             else None, "value": ZERO, "yearly": None, "incomplete": False})
         if position.value is None:
             line["incomplete"] = True
@@ -74,7 +74,7 @@ def fees(session: Session, year: int, today: date, readable: set[int] | None = N
         line["value"] += position.value
     for line in funds.values():
         if line["ongoing_charges_pct"] is not None:
-            line["yearly"] = line["value"] * line["ongoing_charges_pct"] / 100
+            line["yearly"] = line["value"] * Decimal(line["ongoing_charges_pct"]) / 100
     yearly_charges = sum((line["yearly"] for line in funds.values() if line["yearly"] is not None), ZERO)
 
     return {
