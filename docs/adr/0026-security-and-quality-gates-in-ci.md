@@ -41,7 +41,7 @@ uploads, which list every severity next to the gate.
 | Advisories in locked packages | pip-audit on `uv.lock` (runtime and dev), `npm audit --audit-level=low`, `npm audit signatures` | `security.yml` › Dependency advisories | any advisory; any package without a valid registry signature |
 | New dependencies in a PR | GitHub dependency review | `security.yml` (PRs) | any advisory from low; AGPL and SSPL licences |
 | Workflow security | zizmor (pedantic persona), actionlint | `security.yml` › Workflow security | any finding |
-| Code quality | SonarQube Cloud (`sonar-project.properties`), backend coverage from `make coverage` | `quality.yml` | quality gate (`sonar.qualitygate.wait=true`); missing `SONAR_TOKEN` fails too |
+| Code quality | SonarQube Cloud (`sonar-project.properties`), backend coverage from `make coverage`, dashboard coverage from the browser tests (`E2E_COVERAGE=1`: `vite-plugin-istanbul` instruments `src/`, `e2e/coverage-report.ts` writes `lcov.info`; added 2026-12-20 when the gate counted the new React code as uncovered) | `quality.yml` | quality gate (`sonar.qualitygate.wait=true`); missing `SONAR_TOKEN` fails too |
 | Repository practices | OpenSSF Scorecard | `scorecard.yml` | findings in Code Scanning |
 
 Supply chain:

@@ -1,7 +1,8 @@
 name: Code quality
 
 # SonarQube Cloud (free for public repositories): bugs, code smells, security hotspots,
-# duplication and coverage, with the quality gate enforced (ADR 0026).
+# duplication and coverage (backend: pytest; dashboard: the Playwright tests, instrumented
+# with Istanbul), with the quality gate enforced (ADR 0026).
 # Set-up, once: import the repository on https://sonarcloud.io (organization
 # `k0s1nski`, project key `k0s1nski_mpp`), turn off Automatic Analysis, and add the
 # token as the repository secret SONAR_TOKEN. Until the secret exists the job fails
@@ -52,6 +53,14 @@ jobs:
 
       - name: Backend tests with coverage
         run: make coverage
+
+      - name: Browser tests with coverage of the dashboard code
+        # Same pinned image as the CI browser tests; writes app/frontend/coverage/lcov.info.
+        env:
+          E2E_COVERAGE: "1"
+        run: >-
+          make frontend-e2e E2E_ARGS="--project=desktop"
+          PLAYWRIGHT_IMAGE=mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
 
       - name: Analyse and wait for the quality gate
         uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0

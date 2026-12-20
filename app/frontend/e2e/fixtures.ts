@@ -1,4 +1,17 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { test as base, expect, type Page, type Route } from "@playwright/test";
+
+/** Where E2E_COVERAGE=1 runs leave each test's Istanbul counters (merged by e2e/coverage-report.ts). */
+export const COVERAGE_DIR = "coverage/.e2e";
+
+async function saveCoverage(page: Page) {
+  if (!process.env.E2E_COVERAGE || page.isClosed()) return;
+  const coverage = await page.evaluate(() => (window as unknown as { __coverage__?: unknown }).__coverage__).catch(() => undefined);
+  if (!coverage) return;
+  mkdirSync(COVERAGE_DIR, { recursive: true });
+  writeFileSync(`${COVERAGE_DIR}/${randomUUID()}.json`, JSON.stringify(coverage));
+}
 
 /** Every test runs on Friday 27 November 2026, 10:00 Paris time. */
 export const TODAY = "2026-11-27";
@@ -469,6 +482,7 @@ export const test = base.extend<{ api: ApiMock }>({
     await use(api);
     // Any request the mocks did not know about is a test bug or a contract drift.
     expect(api.unmocked).toEqual([]);
+    await saveCoverage(page);
   }, { auto: true }],
 });
 

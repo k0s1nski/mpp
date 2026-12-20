@@ -8,7 +8,7 @@ Decision and reasons: [ADR 0026](../adr/0026-security-and-quality-gates-in-ci.md
 |---|---|---|
 | `ci.yml` | PRs, pushes to `main` | lint, tests with coverage, API contract, builds, browser tests, Helm |
 | `security.yml` | PRs, pushes to `main`, daily 04:17 UTC, by hand | Gitleaks, Trivy repository, Trivy images (backend, frontend, backup), CodeQL (Python, TypeScript, Actions), Bandit, pip-audit + npm audit + npm signatures, zizmor + actionlint, dependency review (PRs) |
-| `quality.yml` | PRs, pushes to `main` | SonarQube Cloud with backend coverage, quality gate enforced |
+| `quality.yml` | PRs, pushes to `main` | SonarQube Cloud with backend coverage (pytest) and dashboard coverage (browser tests instrumented with Istanbul, `E2E_COVERAGE=1`), quality gate enforced (80 % on new code) |
 | `scorecard.yml` | pushes to `main`, weekly | OpenSSF Scorecard |
 | `images.yml` | pushes to `main`, tags | build, Trivy gate, push with SBOM and provenance, cosign signature, build attestation |
 
@@ -18,6 +18,7 @@ Results of Trivy, CodeQL and Scorecard are in **Security › Code scanning**.
 
 ```sh
 make coverage          # tests + app/backend/coverage.xml
+E2E_COVERAGE=1 make frontend-e2e E2E_ARGS="--project=desktop"  # browser tests + app/frontend/coverage/lcov.info
 make security-sast     # Bandit, every severity
 make security-deps     # pip-audit on uv.lock, npm audit
 make security-secrets  # Gitleaks over the git history (needs gitleaks installed)

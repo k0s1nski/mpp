@@ -205,3 +205,66 @@ def test_monthly_report_notification_once_without_figures(app_db, monkeypatch):
     assert sent[0] == ("Votre bilan de novembre 2026 est prêt", "Patrimoine, revenus, dépenses et frais du mois.",
                        "/#/report?mois=2026-11")
     assert not any(character.isdigit() for character in sent[0][1])
+
+
+def test_edge_cases_sold_lines_fee_rows_missing_values(app_db, book):
+    """Sold holdings, account fees, a fund without value, a share without price, an empty net worth."""
+    with app_db() as db:
+        cto = db.get(Account, book["cto"])
+        orphan = Instrument(symbol="NOPRICE", name="Sans cours", kind="share")
+        gone = Instrument(symbol="GONE.PA", name="Vendue", kind="share")
+        nonav = Instrument(symbol="NONAV", name="Fonds sans VL", kind="fund")
+        db.add_all([orphan, gone, nonav])
+        db.flush()
+        db.add_all([
+            Transaction(account_id=cto.id, kind="fee", date=date(2026, 3, 1), amount=D("3"), fees=D("0.5")),
+            Transaction(account_id=cto.id, instrument_id=orphan.id, kind="buy", date=date(2026, 4, 1),
+                        quantity=D("1"), unit_price=D("10")),
+            Transaction(account_id=cto.id, instrument_id=gone.id, kind="buy", date=date(2026, 1, 2),
+                        quantity=D("1"), unit_price=D("10")),
+            Transaction(account_id=cto.id, instrument_id=gone.id, kind="dividend", date=date(2026, 3, 2),
+                        amount=D("1")),
+            Transaction(account_id=cto.id, instrument_id=gone.id, kind="sell", date=date(2026, 4, 2),
+                        quantity=D("1"), unit_price=D("12")),
+            Transaction(account_id=book["pee"], instrument_id=nonav.id, kind="buy", date=date(2026, 6, 1),
+                        quantity=D("5"), unit_price=D("10")),
+        ])
+        db.commit()
+        paid = fees(db, 2026, TODAY)
+        assert paid["accounts"][0]["account_fees"] == D("3.5")
+        missing = next(line for line in paid["funds"] if line["symbol"] == "NONAV")
+        assert missing["incomplete"] is True and missing["yearly"] is None
+        result = income(db, 2026, TODAY)
+        # The sold share's dividend counts as received, but it is no longer a holding line.
+        assert result["received"]["count"] == 4
+        assert "GONE.PA" not in {line["symbol"] for line in result["holdings"]}
+        assert "NOPRICE" not in {line["symbol"] for line in result["holdings"]}
+        report = monthly_report(db, date(2026, 11, 1), {book["cto"], book["bank"]})
+        assert "NOPRICE" not in {move["symbol"] for move in report["movers"]["up"] + report["movers"]["down"]}
+        assert report["net_worth"]["manual_balances"] is True
+
+
+def test_allocation_with_nothing_held(app_db):
+    with app_db() as db:
+        group = db.get(AssetGroup, default_group_id(db, "cto"))
+        group.target_pct = D("50")
+        db.commit()
+        result = allocation(db, TODAY, None, D("100"))
+    line = next(line for line in result["groups"] if line["group_id"] == group.id)
+    assert line["current_pct"] is None and line["gap_pct"] is None
+    assert line["contribution"] == D("50") and result["unallocated"] == D("50")
+
+
+def test_empty_instrument_patch_changes_nothing(client, book):
+    _, http = client
+    http.patch(f"/api/instruments/{book['fund']}", json={"ongoing_charges_pct": "0.85"})
+    response = http.patch(f"/api/instruments/{book['fund']}", json={})
+    assert response.status_code == 200 and response.json()["ongoing_charges_pct"] == "0.8500"
+
+
+def test_group_patch_without_target_keeps_it(client, book):
+    _, http = client
+    group = http.get("/api/groups").json()[0]
+    http.patch(f"/api/groups/{group['id']}", json={"target_pct": "30"})
+    response = http.patch(f"/api/groups/{group['id']}", json={"name": "Trésorerie"})
+    assert response.json()["target_pct"] == "30.00" and response.json()["name"] == "Trésorerie"

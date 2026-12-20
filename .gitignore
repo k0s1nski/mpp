@@ -23,5 +23,6 @@ samples/
 /backups/
 .coverage
 coverage.xml
+app/frontend/coverage/
 *.sarif
 .scannerwork/
