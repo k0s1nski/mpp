@@ -64,7 +64,7 @@ Code changes made to pass the gates: Google News RSS parsed with `defusedxml` an
 2 MiB; `requires-python >= 3.11.5` so the lock holds a single, patched soupsieve; Vite
 7.3.8, anyio 4.14.2, urllib3 2.8.1; nginx-unprivileged 1.31 with `apk upgrade` and an
 explicit `USER 101`; Debian upgrades and no system pip/setuptools/wheel in the backend
-image; `apk upgrade` and no `gosu` in the backup image; the standalone CronJob no longer
+image, and no uv binary or uv cache left in it (its Rust crates had advisories); `apk upgrade`, no `gosu`, and age 1.4.0 built from source with the current Go toolchain (the release binaries carried Go standard-library advisories) in the backup image; the standalone CronJob no longer
 uses `:latest`.
 
 ## Alternatives considered
@@ -103,7 +103,8 @@ uses `:latest`.
 2. Owner: on sonarcloud.io, sign in with GitHub, import `k0s1nski/mpp` into the
    `k0s1nski` organization (project key `k0s1nski_mpp`), turn off Automatic Analysis, create
    a token and save it as the repository secret `SONAR_TOKEN`.
-3. Owner: in GitHub › Settings › Rules, require the checks of `CI`, `Security` and
+3. Owner: in Settings › Code security, turn on the Dependency graph (dependency review
+   needs it). In GitHub › Settings › Rules, require the checks of `CI`, `Security` and
    `Code quality` on `main`, and Code Scanning results with "Security alerts: High or
    higher" and "Alerts: Errors"; turn on secret scanning push protection and Dependabot
    security updates (Settings › Code security).
