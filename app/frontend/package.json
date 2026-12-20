@@ -15,7 +15,7 @@
     "qrcode": "^1.5.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "typescript": "^5.8.0",
+    "typescript": "^7.0.2",
     "vite": "^7.3.8"
   },
   "devDependencies": {
