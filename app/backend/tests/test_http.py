@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
 from main import app
+from route_walk import route_paths as all_paths
 
 
 def test_root_is_api_only_and_frontend_http_route_remains_available():
@@ -14,7 +15,7 @@ def test_root_is_api_only_and_frontend_http_route_remains_available():
     assert health_response.status_code == 200
     assert health_response.json()["status"] == "ok"
 
-    route_paths = {route.path for route in app.routes}
+    route_paths = all_paths(app)
     assert "/api/settings" in route_paths
     assert "/api/ws" not in route_paths
     assert "/run-agent" not in route_paths
