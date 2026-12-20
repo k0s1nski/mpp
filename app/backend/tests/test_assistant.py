@@ -239,7 +239,8 @@ def test_conversation_round_trip(api, app_db, monkeypatch):
     with app_db() as db:  # stored encrypted
         assert "Courant" not in db.execute(text("SELECT content FROM assistant_message")).scalars().first()
 
-    assert owner.delete(f"/api/assistant/conversations/{conversation_id}").status_code == 204
+    deleted = owner.delete(f"/api/assistant/conversations/{conversation_id}")
+    assert deleted.status_code == 204
     assert owner.get(f"/api/assistant/conversations/{conversation_id}").status_code == 404
 
 
@@ -248,7 +249,8 @@ def test_conversations_are_private_and_viewers_may_ask(api, monkeypatch):
     owner, viewer = api("owner"), api("viewer")
     mine = owner.post("/api/assistant/conversations", json={"question": "Bonjour"}).json()["id"]
     assert viewer.get(f"/api/assistant/conversations/{mine}").status_code == 404
-    assert viewer.post(f"/api/assistant/conversations/{mine}/messages", json={"question": "x"}).status_code == 404
+    refused = viewer.post(f"/api/assistant/conversations/{mine}/messages", json={"question": "x"})
+    assert refused.status_code == 404
 
     theirs = viewer.post("/api/assistant/conversations", json={"question": "Bonjour"})
     assert theirs.status_code == 201
@@ -272,8 +274,10 @@ def test_disabled_rate_limited_and_cross_origin(api, monkeypatch):
     owner = api("owner")
     conversation_id = owner.post("/api/assistant/conversations", json={"question": "Bonjour"}).json()["id"]
     url = f"/api/assistant/conversations/{conversation_id}/messages"
-    assert owner.post(url, json={"question": "x"}, headers={"Origin": "https://attacker.invalid"}).status_code == 403
-    assert owner.post(url, json={"question": ""}).status_code == 422
+    cross_origin = owner.post(url, json={"question": "x"}, headers={"Origin": "https://attacker.invalid"})
+    assert cross_origin.status_code == 403
+    empty = owner.post(url, json={"question": ""})
+    assert empty.status_code == 422
 
     monkeypatch.setattr(store, "questions_last_hour", lambda db, user_id: store.MESSAGES_PER_HOUR)
     limited = owner.post(url, json={"question": "x"})
