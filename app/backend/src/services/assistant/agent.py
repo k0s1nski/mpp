@@ -14,7 +14,8 @@ from typing import Any, Iterator
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
-from services.assistant.tools import ToolContext, ToolError, run_tool, tool_schema, tools_for
+from services.assistant.registry import run_tool, tools_for
+from services.assistant.tools import ToolContext, ToolError, tool_schema
 from services.explanations import allowed_numbers, numbers_in
 from utils.llm import get_llm, message_text
 from utils.logger import get_logger

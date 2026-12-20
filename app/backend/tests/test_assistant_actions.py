@@ -19,7 +19,8 @@ from models.schema import (Account, AssetGroup, AssistantAction, CashMovement, C
                            Instrument, Transaction)
 from services.assistant import agent, store
 from services.assistant.actions import action_tools
-from services.assistant.tools import ToolContext, ToolError, run_tool, tools_for
+from services.assistant.registry import run_tool, tools_for
+from services.assistant.tools import ToolContext, ToolError
 from services.groups import default_group_id
 from test_assistant import FakeModel, call
 

@@ -359,28 +359,9 @@ READ_TOOLS: tuple[Tool, ...] = (
 TOOLS_BY_NAME = {tool.name: tool for tool in READ_TOOLS}
 
 
-def tools_for(scope: AccountScope) -> tuple[Tool, ...]:
-    """Every role reads; members and admins also get the action tools, which only propose (ADR 0028)."""
-    from services.assistant.actions import action_tools
-
-    return READ_TOOLS + action_tools(scope)
-
-
 def tool_schema(tool: Tool) -> dict:
     """OpenAI-style function description, accepted by the OpenAI, Mistral and Ollama chat models."""
     parameters = tool.args.model_json_schema()
     parameters.pop("title", None)
     return {"type": "function", "function": {"name": tool.name, "description": tool.description,
                                              "parameters": parameters}}
-
-
-def run_tool(ctx: ToolContext, name: str, raw_args: Any) -> Any:
-    """Validate the model's arguments and run the tool; any refusal is a ToolError."""
-    tool = next((item for item in tools_for(ctx.scope) if item.name == name), None)
-    if tool is None:
-        raise ToolError(f"Outil inconnu : {name}.")
-    try:
-        args = tool.args.model_validate(raw_args or {})
-    except ValueError as error:
-        raise ToolError(f"Paramètres invalides pour {name} : {error}") from None
-    return tool.run(ctx, args)

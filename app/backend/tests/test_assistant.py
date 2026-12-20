@@ -18,7 +18,8 @@ from auth_helpers import ORIGIN, login, make_user
 from models.auth import AppUser
 from models.schema import (Account, AssistantConversation, AssistantMessage, CashMovement, Instrument, Transaction)
 from services.assistant import agent, store
-from services.assistant.tools import READ_TOOLS, ToolContext, ToolError, run_tool, tool_schema
+from services.assistant.registry import run_tool
+from services.assistant.tools import READ_TOOLS, ToolContext, ToolError, tool_schema
 from services.groups import default_group_id
 
 TODAY = date(2026, 12, 19)

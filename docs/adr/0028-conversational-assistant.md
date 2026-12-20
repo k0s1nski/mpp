@@ -100,5 +100,5 @@ refusal recorded, double click, cancel, expiry, viewers, deletion) and `e2e/assi
 
 ## Related code
 
-`services/assistant/{tools,actions,agent,store}.py`, `api/assistant.py`, `utils/llm.py`, `api/settings.py`,
+`services/assistant/{tools,actions,registry,agent,store}.py`, `api/assistant.py`, `utils/llm.py`, `api/settings.py`,
 `jobs/daily_collection.py` (`purge_conversations`), `app/frontend/src/pages/AssistantPage.tsx`.

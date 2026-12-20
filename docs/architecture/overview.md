@@ -108,7 +108,7 @@ next. A run for one instrument skips `banks` and `purge`.
 | `services/holdings.py` | Holding detail and the signal list (used by the API and the MCP server). |
 | `services/news.py`, `services/explanations.py` | News collection; AI texts with the number guard. |
 | `utils/llm.py` | OpenAI, Mistral and Ollama chat-model selection; `get_llm(usage)` takes the model set for `assistant`, `explanations` or `news` when there is one (ADR 0028). |
-| `services/assistant/` | ADR 0028: `tools.py` (read tools, Pydantic arguments, scope, no bank labels), `actions.py` (action tools that only propose, confirmation through the route functions), `agent.py` (tool loop, number guard with one retry then a fixed message), `store.py` (encrypted conversations, hourly limit, retention). |
+| `services/assistant/` | ADR 0028: `tools.py` (read tools, Pydantic arguments, scope, no bank labels), `actions.py` (action tools that only propose, confirmation through the route functions), `registry.py` (tools per role, running one), `agent.py` (tool loop, number guard with one retry then a fixed message), `store.py` (encrypted conversations, hourly limit, retention). |
 | `services/income.py`, `services/fees.py`, `services/allocation.py`, `services/monthly_report.py` | Dividends, fees, target allocation and the monthly report (ADR 0027), pure computations over stored rows; `api/insights.py` serves them. |
 | `services/serialize.py` | Decimal-as-string JSON views. |
 | `database/configuration.py` | Settings table in the application database; secrets stored as AES-GCM tokens under the data key (`application_settings.<KEY>` as associated data) with their `set_at`. |
