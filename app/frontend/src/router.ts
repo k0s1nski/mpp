@@ -10,6 +10,7 @@ export type Route =
   | { page: "cashflow" }
   | { page: "income" }
   | { page: "report" }
+  | { page: "assistant" }
   | { page: "settings" };
 
 export function parseRoute(hash: string): Route {
@@ -17,7 +18,7 @@ export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#\/?/, "").split("?")[0];
   const holding = /^holding\/(\d+)$/.exec(path);
   if (holding) return { page: "holding", instrumentId: Number(holding[1]) };
-  if (["transactions", "news", "settings", "import", "accounts", "cashflow", "income", "report"].includes(path)) return { page: path } as Route;
+  if (["transactions", "news", "settings", "import", "accounts", "cashflow", "income", "report", "assistant"].includes(path)) return { page: path } as Route;
   return { page: "portfolio" };
 }
 

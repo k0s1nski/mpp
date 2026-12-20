@@ -75,7 +75,7 @@ def classify_relevance(items: list[NewsItem], company_name: str, llm=None) -> li
     if not items:
         return []
     try:
-        model = llm or get_llm()
+        model = llm or get_llm("news")
         answer = model.invoke([
             SystemMessage(content=RELEVANCE_PROMPT.format(company=company_name)),
             HumanMessage(content=str([item.title for item in items])),

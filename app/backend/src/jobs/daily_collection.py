@@ -236,7 +236,19 @@ def purge_stage(session, _provider, _instrument_id, today):
         BankSyncRun.execution_id.in_(old), BankSyncRun.started_at < cutoff))).rowcount
     runs = session.execute(delete(JobRun).where(or_(JobRun.execution_id.in_(old), JobRun.started_at < cutoff))).rowcount
     executions = session.execute(delete(JobExecution).where(JobExecution.started_at < cutoff)).rowcount
-    return {"executions": executions, "job_runs": runs, "bank_sync_runs": syncs}
+    conversations = purge_conversations(session, today)
+    return {"executions": executions, "job_runs": runs, "bank_sync_runs": syncs, "conversations": conversations}
+
+
+def purge_conversations(session, today) -> int:
+    """Drop assistant conversations idle for more than ASSISTANT_RETENTION_DAYS (ADR 0028)."""
+    from models.schema import AssistantConversation, AssistantMessage
+    from services.assistant.store import retention_days
+
+    cutoff = datetime.combine(today - timedelta(days=retention_days()), datetime.min.time(), tzinfo=timezone.utc)
+    old = select(AssistantConversation.id).where(AssistantConversation.updated_at < cutoff)
+    session.execute(delete(AssistantMessage).where(AssistantMessage.conversation_id.in_(old)))
+    return session.execute(delete(AssistantConversation).where(AssistantConversation.updated_at < cutoff)).rowcount
 
 
 # Stages that accept several instruments at once (a refresh after an import or a new transaction).

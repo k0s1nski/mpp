@@ -28,17 +28,20 @@ type Setting = Partial<SecretState> & {
   unit?: "percent" | "days" | null;
   /** Show the field only while these other settings hold these values. */
   shown_when?: Record<string, string> | null;
+  /** A text that may be left empty (a usage's model: empty = the provider's model). */
+  optional?: boolean;
 };
 
 type Feedback = { success: boolean; message: string };
 type Parsed = { value: SettingValue; error?: undefined } | { value?: undefined; error: string };
 
 const AI_GROUP = "Intelligence artificielle";
-const GROUP_ORDER = ["Signaux", "Fiscalité", AI_GROUP];
+const GROUP_ORDER = ["Signaux", "Fiscalité", AI_GROUP, "Assistant"];
 const GROUP_NOTES: Record<string, string> = {
   Signaux: "Les seuils des règles qui composent chaque signal. Un signal reste une aide à la décision, pas un conseil.",
   Fiscalité: "Les taux utilisés pour calculer le montant net si vous vendez.",
-  [AI_GROUP]: "Le modèle qui rédige les textes marqués « Texte généré par IA ».",
+  [AI_GROUP]: "Le fournisseur et les modèles qui rédigent les textes marqués « Texte généré par IA », trient les actualités et font parler l'assistant. Chaque usage peut avoir son propre modèle.",
+  Assistant: "L'assistant répond à vos questions à partir de vos données. Les libellés bancaires ne lui sont jamais envoyés.",
 };
 const OPTION_LABELS: Record<string, string> = { openai: "OpenAI", mistral: "Mistral", ollama: "Ollama (local)", true: "Activé", false: "Désactivé" };
 
@@ -87,7 +90,7 @@ function parse(setting: Setting, text: string): Parsed {
     return { value: setting.kind === "boolean" ? text === "true" : text };
   }
   const trimmed = text.trim();
-  if (!trimmed) return { error: "Ce champ est obligatoire." };
+  if (!trimmed) return setting.optional ? { value: "" } : { error: "Ce champ est obligatoire." };
   if (!isNumeric(setting)) return { value: trimmed };
 
   const number = Number(trimmed.replace(/[\s%]/g, "").replace(",", "."));

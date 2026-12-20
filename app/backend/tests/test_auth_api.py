@@ -160,9 +160,13 @@ def test_cookie_mutation_needs_origin(app, app_db):
                        headers={"Origin": ORIGIN}).status_code == 201
 
 
+# Viewers may hold their own assistant conversations: its tools only read (ADR 0028).
+VIEWER_ALLOWED = ("/api/auth/", "/api/assistant/conversations")
+
+
 def _mutating_routes(app):
     for methods, path in http_routes(app):
-        if not path.startswith("/api/auth/"):
+        if not path.startswith(VIEWER_ALLOWED):
             for method in methods & {"POST", "PUT", "PATCH", "DELETE"}:
                 yield method, path
 

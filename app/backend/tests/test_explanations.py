@@ -134,7 +134,7 @@ def test_explanations_stage_survives_missing_llm(held, monkeypatch):
     import services.explanations as explanations
     from jobs.daily_collection import STAGE_HANDLERS, run_collection
 
-    def no_llm():
+    def no_llm(usage=None):
         raise RuntimeError("OPENAI_API_KEY must be configured")
 
     monkeypatch.setattr(explanations, "get_llm_details", no_llm)
@@ -191,7 +191,7 @@ def test_forced_stage_scoped_to_one_holding_skips_the_digest(held, monkeypatch):
 
     app_db, share_id = held
     llm = FakeLLM("Alpha vaut 1100 €.")
-    monkeypatch.setattr(explanations, "get_llm_details", lambda: (llm, "openai", "fake-model"))
+    monkeypatch.setattr(explanations, "get_llm_details", lambda usage=None: (llm, "openai", "fake-model"))
     with app_db() as session:
         explanations.explain_holding(session, share_id, TODAY, llm=FakeLLM("Alpha vaut 1100 €."))
         result = explanations.explanations_stage(session, TODAY, instrument_id=share_id, force=True)

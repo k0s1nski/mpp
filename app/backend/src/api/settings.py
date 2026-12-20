@@ -68,6 +68,19 @@ SETTING_DEFINITIONS: tuple[dict[str, Any], ...] = (
      "description": "Un serveur local ou du réseau privé, en http(s), sur le port 80, 443 ou 11434."},
     {"key": "OLLAMA_MODEL", "label": "Modèle Ollama", "group": "Intelligence artificielle", "kind": "string", "default": OLLAMA_MODEL, "restart": False,
      "shown_when": {"LLM_PROVIDER": "ollama"}},
+    # One model per usage, same provider (ADR 0028); empty = the provider's model above.
+    {"key": "LLM_MODEL_ASSISTANT", "label": "Modèle de l'assistant", "group": "Intelligence artificielle", "kind": "string", "optional": True,
+     "default": "", "restart": False,
+     "description": "Laissez vide pour utiliser le modèle du fournisseur. L'assistant doit savoir appeler des outils."},
+    {"key": "LLM_MODEL_EXPLANATIONS", "label": "Modèle des explications", "group": "Intelligence artificielle", "kind": "string", "optional": True,
+     "default": "", "restart": False, "description": "Explications par valeur et synthèse hebdomadaire. Vide : le modèle du fournisseur."},
+    {"key": "LLM_MODEL_NEWS", "label": "Modèle du tri des actualités", "group": "Intelligence artificielle", "kind": "string", "optional": True,
+     "default": "", "restart": False, "description": "Filtre de pertinence des actualités. Vide : le modèle du fournisseur."},
+    {"key": "ASSISTANT_ENABLED", "label": "Assistant activé", "group": "Assistant", "kind": "boolean", "default": True, "restart": False,
+     "description": "Les libellés et contreparties des mouvements bancaires ne sont jamais envoyés au modèle."},
+    {"key": "ASSISTANT_RETENTION_DAYS", "label": "Conservation des conversations", "group": "Assistant", "kind": "integer", "unit": "days",
+     "default": 30, "restart": False, "minimum": 1, "maximum": 365,
+     "description": "Les conversations sans nouveau message depuis ce délai sont supprimées lors de la collecte quotidienne."},
     {"key": "PUBLIC_BASE_URL", "label": "Adresse publique de l'application", "group": "Banques", "kind": "string", "default": PUBLIC_BASE_URL, "restart": False,
      "description": "En https, par exemple https://pecule.example.fr : la banque y renvoie après votre accord."},
     {"key": "ENABLE_BANKING_APP_ID", "label": "Identifiant d'application Enable Banking", "group": "Banques", "kind": "string", "default": ENABLE_BANKING_APP_ID, "restart": False},
@@ -188,7 +201,9 @@ def _coerce_value(key: str, value: Any) -> Any:
             if not isinstance(value, str):
                 raise ValueError
             result = value.strip()
-            if not result:
+            if not result and not definition.get("optional"):
+                raise ValueError
+            if len(result) > 200:
                 raise ValueError
         if key == "OLLAMA_BASE_URL":
             parsed = urlparse(result)
@@ -247,6 +262,7 @@ def _setting_response() -> dict[str, Any]:
             "maximum": definition.get("maximum"),
             "unit": definition.get("unit"),
             "shown_when": definition.get("shown_when"),
+            "optional": bool(definition.get("optional")),
         }
         if definition["kind"] == "secret":
             # Never expose a secret, nor its server-provided value, as a "default".
@@ -319,21 +335,31 @@ def update_secret(key: str, payload: SecretUpdate, request: Request,
     return Response(status_code=204)
 
 
+_USAGE_LABELS = {"assistant": "assistant", "explanations": "explications", "news": "actualités"}
+
+
 def _test_connection(provider: str) -> tuple[bool, str]:
-    try:
-        from utils.llm import get_llm
+    """Reach the provider's model, then each usage's own model when one is set (ADR 0028)."""
+    from utils.llm import USAGES, get_llm, model_override
 
-        async def invoke_with_timeout():
-            return await asyncio.wait_for(
-                get_llm().ainvoke("Reply with OK."),
-                timeout=10,
-            )
+    async def invoke_with_timeout(usage: str | None):
+        return await asyncio.wait_for(get_llm(usage).ainvoke("Reply with OK."), timeout=10)
 
-        asyncio.run(invoke_with_timeout())
+    usages: list[str | None] = [None]
+    usages += [usage for usage in USAGES if model_override(usage)]
+    failed = []
+    for usage in usages:
+        try:
+            asyncio.run(invoke_with_timeout(usage))
+        except Exception:
+            # Provider exception text can include request URLs, headers, or credentials.
+            failed.append(usage)
+    if not failed:
         return True, "Selected language model connection succeeded."
-    except Exception:
-        # Provider exception text can include request URLs, headers, or credentials.
+    if None in failed:
         return False, "Connection failed. Check the saved settings and provider status."
+    names = ", ".join(_USAGE_LABELS[usage] for usage in failed if usage)
+    return False, f"Connection failed for the model of: {names}. Check the model names."
 
 
 @router.post("/test", dependencies=[Depends(require_same_origin)])

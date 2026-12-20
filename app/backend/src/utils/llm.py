@@ -15,21 +15,40 @@ from langchain_mistralai import ChatMistralAI
 from langchain_ollama import ChatOllama
 
 
-def get_llm_details() -> tuple[Any, str, str]:
-    """Build the configured chat model and return its provider metadata."""
+# What the model is used for; each usage may name its own model of the provider (ADR 0028).
+USAGES = ("assistant", "explanations", "news")
+
+
+def model_override(usage: str | None) -> str:
+    """The model set for ``usage`` in the settings, or "" to use the provider's default model."""
+    if usage is None:
+        return ""
+    if usage not in USAGES:
+        raise ValueError(f"Unknown language model usage: {usage}")
+    value = get_setting(f"LLM_MODEL_{usage.upper()}", "")
+    return value.strip() if isinstance(value, str) else ""
+
+
+def get_llm_details(usage: str | None = None) -> tuple[Any, str, str]:
+    """Build the configured chat model and return its provider metadata.
+
+    ``usage`` (assistant, explanations, news) picks that usage's model when one is set;
+    the provider, keys and address stay the same for every usage.
+    """
     # LLM_PROVIDER is seeded into the settings database; the environment value
     # (which already honors the legacy USE_OLLAMA env fallback) is the default.
     provider = get_setting("LLM_PROVIDER", LLM_PROVIDER)
+    override = model_override(usage)
     if provider == "ollama":
         base_url = get_setting("OLLAMA_BASE_URL", OLLAMA_BASE_URL)
-        model_name = get_setting("OLLAMA_MODEL", OLLAMA_MODEL)
+        model_name = override or get_setting("OLLAMA_MODEL", OLLAMA_MODEL)
         return ChatOllama(
             base_url=base_url,
             model=model_name,
         ), "ollama", model_name
     if provider == "mistral":
         api_key = read_secret("MISTRAL_API_KEY")
-        model_name = get_setting("MISTRAL_MODEL", MISTRAL_MODEL)
+        model_name = override or get_setting("MISTRAL_MODEL", MISTRAL_MODEL)
         if not api_key:
             raise RuntimeError("MISTRAL_API_KEY must be configured when LLM_PROVIDER is mistral.")
         return ChatMistralAI(
@@ -39,7 +58,7 @@ def get_llm_details() -> tuple[Any, str, str]:
     if provider != "openai":
         raise RuntimeError("LLM_PROVIDER must be 'openai', 'ollama', or 'mistral'.")
     api_key = read_secret("OPENAI_API_KEY")
-    model_name = get_setting("OPENAI_MODEL", OPENAI_MODEL)
+    model_name = override or get_setting("OPENAI_MODEL", OPENAI_MODEL)
     if not api_key:
         raise RuntimeError("OPENAI_API_KEY must be configured when LLM_PROVIDER is openai.")
     return ChatOpenAI(
@@ -48,9 +67,9 @@ def get_llm_details() -> tuple[Any, str, str]:
     ), "openai", model_name
 
 
-def get_llm():
-    """Get the configured chat model."""
-    return get_llm_details()[0]
+def get_llm(usage: str | None = None):
+    """Get the configured chat model (for ``usage`` when given)."""
+    return get_llm_details(usage)[0]
 
 
 def message_text(response: Any) -> str:

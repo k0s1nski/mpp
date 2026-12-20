@@ -380,3 +380,58 @@ export type MonthlyReport = {
   cash: { income: Dec; spending: Dec; saved: Dec; savings_rate_pct: Dec; top_spending: { name: string; amount: Dec; count: number }[] };
   movers: { up: { instrument_id: number; symbol: string; name: string; change_pct: Dec }[]; down: { instrument_id: number; symbol: string; name: string; change_pct: Dec }[] };
 };
+
+/** Conversational assistant (ADR 0028). */
+export type AssistantLink = { label: string; href: string };
+export type AssistantMessage = {
+  id: number;
+  role: "user" | "assistant";
+  content: string;
+  tools: string[];
+  links: AssistantLink[];
+  /** "ok": every figure comes from the user's data; "fallback": the text was discarded; "error": no model. */
+  outcome: "ok" | "fallback" | "error" | null;
+  created_at: string;
+};
+export type AssistantConversation = { id: number; title: string; created_at: string; updated_at: string };
+export type AssistantConversationDetail = AssistantConversation & { messages: AssistantMessage[] };
+export type AssistantStatus = { enabled: boolean; retention_days: number };
+export type AssistantEvent =
+  | { type: "step"; tool: string; label: string }
+  | { type: "answer"; message: AssistantMessage }
+  | { type: "error"; message: string };
+
+/** POST a question and read the server-sent events: a `step` per tool, then the `answer`. */
+export async function askAssistant(conversationId: number, question: string, onEvent: (event: AssistantEvent) => void): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/assistant/conversations/${conversationId}/messages`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+      body: JSON.stringify({ question }),
+    });
+  } catch {
+    throw new Error("Le serveur est injoignable. Vérifiez que l'API tourne.");
+  }
+  if (!response.ok || !response.body) {
+    const body = await response.json().catch(() => null);
+    if (response.status === 401) window.dispatchEvent(new Event(UNAUTHENTICATED_EVENT));
+    throw new ApiError(errorDetail(body, response.status), response.status, errorCode(body));
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    buffer += decoder.decode(value, { stream: !done });
+    let end = buffer.indexOf("\n\n");
+    while (end >= 0) {
+      const block = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      const data = block.split("\n").filter((line) => line.startsWith("data: ")).map((line) => line.slice(6)).join("\n");
+      if (data) onEvent(JSON.parse(data) as AssistantEvent);
+      end = buffer.indexOf("\n\n");
+    }
+    if (done) return;
+  }
+}

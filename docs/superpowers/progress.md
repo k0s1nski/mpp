@@ -118,3 +118,8 @@ built once, directly in the Océan look.
   dividends and passive income (`/api/income`), fees paid and fund ongoing charges (`/api/fees`, TER per fund),
   target allocation per grouping with rebalancing and contribution split (`/api/portfolio/allocation`), monthly
   report (`/api/reports/monthly`, monthly push without figures). Tabs Revenus et frais and Bilan. Revision `20261220_0011`.
+- 2026-12-20: ADR 0028 phase 1 (owner asked for a conversational agent; validated the proposal with: bank labels never
+  sent, a model per usage set in the app, phase 2 actions as listed, 30-day retention set in the app): read tools over
+  the existing services under the caller's scope, direct tool calling, number guard with one retry, encrypted
+  conversations purged after `ASSISTANT_RETENTION_DAYS`, `/api/assistant/*` with server-sent events, page Assistant,
+  `LLM_MODEL_ASSISTANT/EXPLANATIONS/NEWS`. Revision `20261220_0012`. Next: phase 2 (actions with confirmation).

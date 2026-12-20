@@ -355,6 +355,29 @@ Existing key/value table (ADR 0012). Secret values move from Fernet to the
 `app_user.theme` (`system`, `light` or `dark`, default `system`) stores the
 appearance choice.
 
+## Assistant (ADR 0028)
+
+### `assistant_conversation` (new)
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | integer PK | |
+| `user_id` | FK `app_user`, cascade | only this user reads it |
+| `title` | text 🔒 | the first question, 60 characters |
+| `created_at`, `updated_at` | timestamptz | `updated_at` drives the purge after `ASSISTANT_RETENTION_DAYS` |
+
+### `assistant_message` (new)
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | integer PK | |
+| `conversation_id` | FK `assistant_conversation`, cascade | |
+| `role` | `user` \| `assistant` | |
+| `content` | text 🔒 | |
+| `tools` | JSON | answers only: tool names and screen links, never tool results |
+| `outcome` | `ok` \| `fallback` \| `error`, null for questions | `fallback`: the number guard discarded the text |
+| `created_at` | timestamptz | the hourly question limit counts these |
+
 ## Keys outside the database
 
 | File | Use |
@@ -375,5 +398,6 @@ appearance choice.
 | `20261219_0006_asset_groups` | 2 | `asset_group` (seeded, `seed_key`), `account.asset_group_id`, `parent_account_id`, `balance_source`, `manual_balance`, kind `pocket` |
 | `20270101_0005_banking` | 3 | `bank_connection`, `cash_movement`, `category`, `balance_snapshot` |
 | `20270101_0006_history` | 2–3 | `import_batch` journal columns, `import_issue`, `job_execution`, `job_run` columns, `bank_sync_run` |
+| `20261220_0012_assistant` | ADR 0028 | `assistant_conversation`, `assistant_message` |
 
 Revision ids are placeholders; their dates follow the day each one is written.
