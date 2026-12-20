@@ -63,7 +63,7 @@ openapi-check:
 lint:
 	$(UV) run --project app/backend -- ruff check app/backend/src app/backend/tests app/backend/migrations
 
-PLAYWRIGHT_IMAGE ?= mcr.microsoft.com/playwright:v1.65.1-noble
+PLAYWRIGHT_IMAGE ?= mcr.microsoft.com/playwright:v1.66.0-noble
 # Browser tests for the dashboard, with the API mocked; runs in the pinned
 # Playwright image (matches @playwright/test in app/frontend/package.json).
 frontend-e2e:
