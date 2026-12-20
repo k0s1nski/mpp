@@ -123,3 +123,6 @@ built once, directly in the Océan look.
   the existing services under the caller's scope, direct tool calling, number guard with one retry, encrypted
   conversations purged after `ASSISTANT_RETENTION_DAYS`, `/api/assistant/*` with server-sent events, page Assistant,
   `LLM_MODEL_ASSISTANT/EXPLANATIONS/NEWS`. Revision `20261220_0012`. Next: phase 2 (actions with confirmation).
+- 2026-12-20: ADR 0028 phase 2: action tools that only propose (`assistant_action`, 10 minutes, encrypted), a card per
+  proposal under the answer, Confirmer runs the same route function with the caller's scope (claimed once), Annuler.
+  Transaction, filing movements, fund NAV, holding levels, grouping target (admins), collection. Revision `20261220_0013`.

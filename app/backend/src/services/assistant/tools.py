@@ -37,6 +37,9 @@ class ToolContext:
     today: date
     # Screens the answer can link to, filled as tools run: (label, href).
     links: list[tuple[str, str]] = field(default_factory=list)
+    # The conversation the actions proposed in this turn belong to, and their ids (phase 2).
+    conversation_id: int | None = None
+    proposals: list[int] = field(default_factory=list)
 
     def link(self, label: str, href: str) -> None:
         if (label, href) not in self.links:
@@ -50,6 +53,7 @@ class Tool:
     args: type[BaseModel]
     run: Callable[[ToolContext, Any], Any]
     label: str  # shown while it runs: « Je consulte … »
+    writes: bool = False  # an action tool: it only records a proposal the user confirms
 
 
 class NoArgs(BaseModel):
@@ -263,7 +267,7 @@ def movements_tool(ctx: ToolContext, args: MovementArgs) -> dict:
     ctx.link("Mouvements", "#/cashflow")
     # No label, counterparty or reference: they never leave the server (ADR 0028).
     return {"movements": [{
-        "date": row.booking_date.isoformat(), "amount": str(row.amount), "kind": row.kind,
+        "id": row.id, "date": row.booking_date.isoformat(), "amount": str(row.amount), "kind": row.kind,
         "category": categories.get(row.category_id), "account": names.get(row.account_id),
     } for row in ctx.db.scalars(statement)],
         "note": "Les libellés bancaires ne sont pas communiqués à l'assistant."}
@@ -356,8 +360,10 @@ TOOLS_BY_NAME = {tool.name: tool for tool in READ_TOOLS}
 
 
 def tools_for(scope: AccountScope) -> tuple[Tool, ...]:
-    """Every role reads; phase 2 adds the action tools for members and admins."""
-    return READ_TOOLS
+    """Every role reads; members and admins also get the action tools, which only propose (ADR 0028)."""
+    from services.assistant.actions import action_tools
+
+    return READ_TOOLS + action_tools(scope)
 
 
 def tool_schema(tool: Tool) -> dict:
@@ -370,8 +376,8 @@ def tool_schema(tool: Tool) -> dict:
 
 def run_tool(ctx: ToolContext, name: str, raw_args: Any) -> Any:
     """Validate the model's arguments and run the tool; any refusal is a ToolError."""
-    tool = TOOLS_BY_NAME.get(name)
-    if tool is None or tool not in tools_for(ctx.scope):
+    tool = next((item for item in tools_for(ctx.scope) if item.name == name), None)
+    if tool is None:
         raise ToolError(f"Outil inconnu : {name}.")
     try:
         args = tool.args.model_validate(raw_args or {})

@@ -378,6 +378,20 @@ appearance choice.
 | `outcome` | `ok` \| `fallback` \| `error`, null for questions | `fallback`: the number guard discarded the text |
 | `created_at` | timestamptz | the hourly question limit counts these |
 
+### `assistant_action` (new, phase 2)
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | integer PK | |
+| `user_id` | FK `app_user`, cascade | only this user confirms it |
+| `conversation_id`, `message_id` | FK, cascade | the answer whose card shows it |
+| `tool` | varchar(40) | `ajouter_transaction`, `classer_mouvements`, `saisir_vl`, `regler_niveaux`, `cible_regroupement`, `lancer_collecte` |
+| `payload` | text 🔒 | validated route arguments (JSON) |
+| `summary` | text 🔒 | the sentence on the card |
+| `status` | `proposed` \| `confirmed` \| `cancelled` \| `failed` | shown `expired` past `expires_at` |
+| `result` | text 🔒 | the confirmation or the route's refusal |
+| `created_at`, `expires_at`, `decided_at` | timestamptz | proposals live 10 minutes |
+
 ## Keys outside the database
 
 | File | Use |
@@ -399,5 +413,6 @@ appearance choice.
 | `20270101_0005_banking` | 3 | `bank_connection`, `cash_movement`, `category`, `balance_snapshot` |
 | `20270101_0006_history` | 2–3 | `import_batch` journal columns, `import_issue`, `job_execution`, `job_run` columns, `bank_sync_run` |
 | `20261220_0012_assistant` | ADR 0028 | `assistant_conversation`, `assistant_message` |
+| `20261220_0013_assistant_actions` | ADR 0028 phase 2 | `assistant_action` |
 
 Revision ids are placeholders; their dates follow the day each one is written.

@@ -1572,6 +1572,95 @@
         ]
       }
     },
+    "/api/v1/assistant/actions/{action_id}/cancel": {
+      "post": {
+        "operationId": "cancel_action_api_assistant_actions__action_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "action_id",
+            "required": true,
+            "schema": {
+              "title": "Action Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Cancel Action Api Assistant Actions  Action Id  Cancel Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Action",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/api/v1/assistant/actions/{action_id}/confirm": {
+      "post": {
+        "description": "Run a proposed action with the caller's rights checked now (ADR 0028). A refusal marks it failed.",
+        "operationId": "confirm_action_api_assistant_actions__action_id__confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "action_id",
+            "required": true,
+            "schema": {
+              "title": "Action Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Confirm Action Api Assistant Actions  Action Id  Confirm Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm Action",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
     "/api/v1/assistant/conversations": {
       "get": {
         "operationId": "list_conversations_api_assistant_conversations_get",

@@ -242,11 +242,12 @@ def purge_stage(session, _provider, _instrument_id, today):
 
 def purge_conversations(session, today) -> int:
     """Drop assistant conversations idle for more than ASSISTANT_RETENTION_DAYS (ADR 0028)."""
-    from models.schema import AssistantConversation, AssistantMessage
+    from models.schema import AssistantAction, AssistantConversation, AssistantMessage
     from services.assistant.store import retention_days
 
     cutoff = datetime.combine(today - timedelta(days=retention_days()), datetime.min.time(), tzinfo=timezone.utc)
     old = select(AssistantConversation.id).where(AssistantConversation.updated_at < cutoff)
+    session.execute(delete(AssistantAction).where(AssistantAction.conversation_id.in_(old)))
     session.execute(delete(AssistantMessage).where(AssistantMessage.conversation_id.in_(old)))
     return session.execute(delete(AssistantConversation).where(AssistantConversation.updated_at < cutoff)).rowcount
 

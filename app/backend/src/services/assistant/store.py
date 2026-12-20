@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from models.schema import AssistantConversation, AssistantMessage
+from models.schema import AssistantAction, AssistantConversation, AssistantMessage
 from runtime_settings import get_setting
 
 DEFAULT_RETENTION_DAYS, MIN_RETENTION_DAYS, MAX_RETENTION_DAYS = 30, 1, 365
@@ -80,6 +80,7 @@ def add_message(db: Session, found: AssistantConversation, role: str, content: s
 
 
 def delete(db: Session, found: AssistantConversation) -> None:
+    db.query(AssistantAction).filter(AssistantAction.conversation_id == found.id).delete()
     db.query(AssistantMessage).filter(AssistantMessage.conversation_id == found.id).delete()
     db.delete(found)
 
@@ -97,7 +98,32 @@ def serialize_conversation(found: AssistantConversation) -> dict:
             "updated_at": found.updated_at.isoformat()}
 
 
-def serialize_message(message: AssistantMessage) -> dict:
+def attach_actions(db: Session, message: AssistantMessage, action_ids: list[int]) -> None:
+    """The actions proposed during this answer show as cards under it."""
+    if action_ids:
+        db.query(AssistantAction).filter(AssistantAction.id.in_(action_ids),
+                                         AssistantAction.conversation_id == message.conversation_id).update(
+            {AssistantAction.message_id: message.id}, synchronize_session=False)
+
+
+def actions_by_message(db: Session, conversation_id: int) -> dict[int, list[AssistantAction]]:
+    grouped: dict[int, list[AssistantAction]] = {}
+    for action in db.scalars(select(AssistantAction).where(AssistantAction.conversation_id == conversation_id,
+                                                           AssistantAction.message_id.is_not(None))
+                             .order_by(AssistantAction.id)):
+        grouped.setdefault(action.message_id, []).append(action)
+    return grouped
+
+
+def action(db: Session, user_id: int, action_id: int) -> AssistantAction | None:
+    found = db.get(AssistantAction, action_id)
+    return found if found is not None and found.user_id == user_id else None
+
+
+def serialize_message(message: AssistantMessage, actions: list[AssistantAction] | None = None) -> dict:
+    from services.assistant.actions import serialize_action
+
     used = message.tools or {}
     return {"id": message.id, "role": message.role, "content": message.content, "tools": used.get("used", []),
-            "links": used.get("links", []), "outcome": message.outcome, "created_at": message.created_at.isoformat()}
+            "links": used.get("links", []), "outcome": message.outcome, "created_at": message.created_at.isoformat(),
+            "actions": [serialize_action(item) for item in actions or []]}

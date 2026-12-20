@@ -383,6 +383,15 @@ export type MonthlyReport = {
 
 /** Conversational assistant (ADR 0028). */
 export type AssistantLink = { label: string; href: string };
+/** A change the assistant prepared; nothing is written until the user confirms it (phase 2). */
+export type AssistantAction = {
+  id: number;
+  tool: string;
+  summary: string;
+  status: "proposed" | "confirmed" | "cancelled" | "failed" | "expired";
+  result: string | null;
+  expires_at: string;
+};
 export type AssistantMessage = {
   id: number;
   role: "user" | "assistant";
@@ -392,12 +401,14 @@ export type AssistantMessage = {
   /** "ok": every figure comes from the user's data; "fallback": the text was discarded; "error": no model. */
   outcome: "ok" | "fallback" | "error" | null;
   created_at: string;
+  actions?: AssistantAction[];
 };
+export type AssistantDecision = { action: AssistantAction; message: AssistantMessage };
 export type AssistantConversation = { id: number; title: string; created_at: string; updated_at: string };
 export type AssistantConversationDetail = AssistantConversation & { messages: AssistantMessage[] };
 export type AssistantStatus = { enabled: boolean; retention_days: number };
 export type AssistantEvent =
-  | { type: "step"; tool: string; label: string }
+  | { type: "step"; tool: string; label: string; writes?: boolean }
   | { type: "answer"; message: AssistantMessage }
   | { type: "error"; message: string };
 
