@@ -5,12 +5,12 @@ from datetime import date, datetime, timedelta, timezone
 
 import pyotp
 import pytest
-from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 import api.settings as settings_api
 import auth.clock as clock
 from auth_helpers import ORIGIN, PASSWORD, login, make_user
+from route_walk import http_routes
 
 NOW = datetime(2026, 12, 19, 9, 0, tzinfo=timezone.utc)
 
@@ -161,10 +161,10 @@ def test_cookie_mutation_needs_origin(app, app_db):
 
 
 def _mutating_routes(app):
-    for route in app.routes:
-        if isinstance(route, APIRoute) and not route.path.startswith("/api/auth/"):
-            for method in route.methods & {"POST", "PUT", "PATCH", "DELETE"}:
-                yield method, route.path
+    for methods, path in http_routes(app):
+        if not path.startswith("/api/auth/"):
+            for method in methods & {"POST", "PUT", "PATCH", "DELETE"}:
+                yield method, path
 
 
 def test_viewer_cannot_mutate(app, app_db):
