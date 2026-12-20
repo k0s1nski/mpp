@@ -8,6 +8,7 @@ import uvicorn
 from fastapi import Depends, FastAPI
 
 from api.accounts import router as accounts_router
+from api.assistant import router as assistant_router
 from api.groups import router as groups_router
 from api.auth import router as auth_router
 from api.banking import public_router as banking_callback_router
@@ -74,7 +75,7 @@ app.include_router(banking_callback_router)
 _signed_in = [Depends(require_user)]
 for _router in (users_router, settings_router, collection_router, accounts_router, groups_router, instruments_router,
                 transactions_router, portfolio_router, holdings_router, signals_router, news_router, history_imports_router, imports_router,
-                banking_router, cash_router, categories_router, runs_router, todo_router, push_router, insights_router):
+                banking_router, cash_router, categories_router, runs_router, todo_router, push_router, insights_router, assistant_router):
     app.include_router(_router, dependencies=_signed_in)
 
 

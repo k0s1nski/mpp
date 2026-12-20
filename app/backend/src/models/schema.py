@@ -57,6 +57,9 @@ EXECUTION_STATUSES = ("running", "success", "partial", "failed")
 EXECUTION_TRIGGERS = ("schedule", "manual", "api")
 CATEGORY_SOURCES = ("auto", "rule", "user")
 BANK_SYNC_STATUSES = ("success", "partial", "failed", "consent_expired", "rate_limited")
+ASSISTANT_ROLES = ("user", "assistant")
+# "ok": the answer passed the number guard; "fallback": its text was discarded (ADR 0028).
+ASSISTANT_OUTCOMES = ("ok", "fallback", "error")
 
 
 class Instrument(Base):
@@ -540,3 +543,33 @@ class NotificationSent(Base):
     kind = Column(String(32), nullable=False)
     key = Column(String(120), nullable=False)
     sent_at = Column(DateTime(timezone=True), nullable=False, default=_now)
+
+
+class AssistantConversation(Base):
+    """One user's conversation with the assistant (ADR 0028); purged after ASSISTANT_RETENTION_DAYS idle."""
+
+    __tablename__ = "assistant_conversation"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False, index=True)
+    title = Column(EncryptedText("assistant_conversation.title"), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=_now, index=True)
+
+
+class AssistantMessage(Base):
+    """A question or an answer. The text is encrypted; ``tools`` holds tool names only, never their results."""
+
+    __tablename__ = "assistant_message"
+    __table_args__ = (
+        CheckConstraint(_in("role", ASSISTANT_ROLES), name="ck_assistant_message_role"),
+        CheckConstraint(_in("outcome", ASSISTANT_OUTCOMES), name="ck_assistant_message_outcome"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    conversation_id = Column(Integer, ForeignKey("assistant_conversation.id", ondelete="CASCADE"), nullable=False, index=True)
+    role = Column(String(16), nullable=False)
+    content = Column(EncryptedText("assistant_message.content"), nullable=False)
+    tools = Column(JSON, nullable=True)
+    outcome = Column(String(16), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_now)

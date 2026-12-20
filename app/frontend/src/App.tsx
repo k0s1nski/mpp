@@ -3,6 +3,7 @@ import { errorMessage, request, sortSignals, type Account, type Instrument, type
 import NavDialog from "./components/NavDialog";
 import TransactionDialog, { type DialogTarget } from "./components/TransactionDialog";
 import AccountsPage from "./pages/AccountsPage";
+import AssistantPage from "./pages/AssistantPage";
 import CashflowPage from "./pages/CashflowPage";
 import HoldingPage from "./pages/HoldingPage";
 import ImportPage from "./pages/ImportPage";
@@ -18,6 +19,7 @@ import { useTheme } from "./theme/useTheme";
 
 const tabs: { route: Route; label: string; icon: string }[] = [
   { route: { page: "portfolio" }, label: "Portefeuille", icon: "▦" },
+  { route: { page: "assistant" }, label: "Assistant", icon: "✦" },
   { route: { page: "accounts" }, label: "Comptes", icon: "◫" },
   { route: { page: "cashflow" }, label: "Mouvements", icon: "≋" },
   { route: { page: "income" }, label: "Revenus et frais", icon: "€" },
@@ -135,6 +137,7 @@ export default function App({ onLogout }: { onLogout: () => Promise<void> }) {
           {route.page === "cashflow" && <CashflowPage />}
           {route.page === "income" && <IncomePage version={version} onChanged={reload} />}
           {route.page === "report" && <ReportPage version={version} />}
+          {route.page === "assistant" && <AssistantPage />}
           {route.page === "settings" && <SettingsPage />}
         </main>
 

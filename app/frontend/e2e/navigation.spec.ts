@@ -5,6 +5,7 @@ const pages = [
   { hash: "#/transactions", heading: "Opérations", tab: "Opérations" },
   { hash: "#/news", heading: "Actualités", tab: "Actualités" },
   { hash: "#/income", heading: "Revenus et frais", tab: "Revenus et frais" },
+  { hash: "#/assistant", heading: "Assistant", tab: "Assistant" },
   { hash: "#/settings", heading: "Réglages", tab: "Réglages" },
 ];
 
@@ -28,7 +29,7 @@ test.describe("Navigation", () => {
     test.skip(isMobile, "no hardware keyboard on mobile");
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    const order = ["Mon Pti’Pécule", "Portefeuille", "Comptes", "Mouvements", "Revenus et frais", "Bilan", "Opérations", "Importer", "Actualités", "Réglages", "Passer au thème sombre", "Ajouter une opération"];
+    const order = ["Mon Pti’Pécule", "Portefeuille", "Assistant", "Comptes", "Mouvements", "Revenus et frais", "Bilan", "Opérations", "Importer", "Actualités", "Réglages", "Passer au thème sombre", "Ajouter une opération"];
     for (const name of order) {
       await page.keyboard.press("Tab");
       await expect(page.locator(":focus")).toHaveAccessibleName(name);

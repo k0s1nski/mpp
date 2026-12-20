@@ -249,6 +249,19 @@ export const monthlyReport = {
   movers: { up: [{ instrument_id: 1, symbol: "AIR.PA", name: "Airbus SE", change_pct: "4.20" }], down: [] },
 };
 
+/** Assistant (ADR 0028): one earlier conversation; every new question gets this answer. */
+export const assistantConversations = [
+  { id: 1, title: "Mes dividendes", created_at: "2026-11-20T09:00:00+00:00", updated_at: "2026-11-20T09:01:00+00:00" },
+];
+export const assistantMessages: Record<number, Record<string, unknown>[]> = {
+  1: [
+    { id: 1, role: "user", content: "Mes dividendes ?", tools: [], links: [], outcome: null, created_at: "2026-11-20T09:00:00+00:00" },
+    { id: 2, role: "assistant", content: "Tu as reçu 18,00 € de dividendes nets en 2026.", tools: ["revenus"],
+      links: [{ label: "Revenus et frais", href: "#/income" }], outcome: "ok", created_at: "2026-11-20T09:01:00+00:00" },
+  ],
+};
+export const assistantAnswer = { content: "Ton patrimoine net est de 5 150,00 €.", outcome: "ok" };
+
 export function json(route: Route, body: unknown, status = 200) {
   return route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 }
@@ -259,6 +272,8 @@ export async function mockApi(page: Page): Promise<ApiMock> {
   const bodies: Record<string, unknown[]> = {};
   const overrides: { method: string; path: string | RegExp; handler: (route: Route) => Promise<void> | void }[] = [];
   const polls: Record<string, number> = {};
+  const conversations = assistantConversations.map((item) => ({ ...item }));
+  const conversationMessages: Record<number, Record<string, unknown>[]> = structuredClone(assistantMessages);
   const me = { ...owner };
   const groups = seededGroups.map((group) => ({ ...group }));
   const fees = structuredClone(feesReport);
@@ -351,6 +366,35 @@ export async function mockApi(page: Page): Promise<ApiMock> {
     if (method === "GET" && path === "/api/cash-movements/summary") return json(route, { month: TODAY.slice(0, 7), income: "0.00", spending: "0.00", categories: [] });
     if (method === "GET" && path === "/api/categories") return json(route, categoryList);
     if (method === "GET" && path === "/api/todo") return json(route, todo);
+    if (method === "GET" && path === "/api/assistant/status") return json(route, { enabled: true, retention_days: 30 });
+    if (method === "GET" && path === "/api/assistant/conversations") return json(route, conversations);
+    if (method === "POST" && path === "/api/assistant/conversations") {
+      const created = { id: conversations.length + 1, title: (request.postDataJSON() as { question: string }).question,
+        created_at: "2026-11-27T09:00:00+00:00", updated_at: "2026-11-27T09:00:00+00:00" };
+      conversations.unshift(created);
+      conversationMessages[created.id] = [];
+      return json(route, created, 201);
+    }
+    const conversationPath = /^\/api\/assistant\/conversations\/(\d+)$/.exec(path);
+    if (method === "GET" && conversationPath) {
+      const found = conversations.find((item) => item.id === Number(conversationPath[1]));
+      return found ? json(route, { ...found, messages: conversationMessages[found.id] ?? [] }) : json(route, { detail: "Conversation introuvable." }, 404);
+    }
+    if (method === "DELETE" && conversationPath) {
+      conversations.splice(conversations.findIndex((item) => item.id === Number(conversationPath[1])), 1);
+      return route.fulfill({ status: 204 });
+    }
+    const askPath = /^\/api\/assistant\/conversations\/(\d+)\/messages$/.exec(path);
+    if (method === "POST" && askPath) {
+      const id = Number(askPath[1]);
+      const asked = (request.postDataJSON() as { question: string }).question;
+      const answer = { id: 1000 + (conversationMessages[id]?.length ?? 0), role: "assistant", content: assistantAnswer.content,
+        tools: ["portefeuille"], links: [{ label: "Portefeuille", href: "#/" }], outcome: assistantAnswer.outcome, created_at: "2026-11-27T09:00:05+00:00" };
+      (conversationMessages[id] ??= []).push(
+        { id: 900 + conversationMessages[id].length, role: "user", content: asked, tools: [], links: [], outcome: null, created_at: "2026-11-27T09:00:00+00:00" }, answer);
+      const events = [{ type: "step", tool: "portefeuille", label: "le portefeuille" }, { type: "answer", message: answer }];
+      return route.fulfill({ status: 200, contentType: "text/event-stream", body: events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("") });
+    }
     if (method === "GET" && path === "/api/push/subscriptions") return json(route, { devices: 0 });
     if (method === "GET" && path === "/api/signals") return json(route, signals);
     if (method === "GET" && path === "/api/portfolio/digest") return json(route, digest);
@@ -461,6 +505,8 @@ export async function mockApi(page: Page): Promise<ApiMock> {
         { key: "OPENAI_API_KEY", label: "Clé d'API OpenAI", group: "Intelligence artificielle", kind: "secret", configured: secrets.OPENAI_API_KEY.set, ...secrets.OPENAI_API_KEY, restart_required: false, description: "", options: [], shown_when: { LLM_PROVIDER: "openai" } },
         { key: "MISTRAL_API_KEY", label: "Clé d'API Mistral", group: "Intelligence artificielle", kind: "secret", configured: secrets.MISTRAL_API_KEY.set, ...secrets.MISTRAL_API_KEY, restart_required: false, description: "", options: [], shown_when: { LLM_PROVIDER: "mistral" } },
         { key: "MISTRAL_MODEL", label: "Modèle Mistral", group: "Intelligence artificielle", kind: "string", value: "mistral-small-latest", default: "mistral-small-latest", options: [], configured: true, restart_required: false, description: "", shown_when: { LLM_PROVIDER: "mistral" } },
+        { key: "LLM_MODEL_ASSISTANT", label: "Modèle de l'assistant", group: "Intelligence artificielle", kind: "string", optional: true, value: "", default: "", options: [], configured: true, restart_required: false, description: "Laissez vide pour utiliser le modèle du fournisseur." },
+        { key: "ASSISTANT_RETENTION_DAYS", label: "Conservation des conversations", group: "Assistant", kind: "integer", unit: "days", value: 30, default: 30, minimum: 1, maximum: 365, options: [], configured: true, restart_required: false, description: "" },
         { key: "DATA_ENCRYPTION_KEY", label: "Clé de chiffrement des données", group: "Sécurité", kind: "status", options: [], configured: true, restart_required: true, description: "" },
       ] });
     }

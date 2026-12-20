@@ -93,7 +93,7 @@ def _hash(payload: dict) -> str:
 def _model(llm) -> tuple[Any, str]:
     if llm is not None:
         return llm, getattr(llm, "model_name", None) or getattr(llm, "model", None) or "inconnu"
-    model, _provider, name = get_llm_details()
+    model, _provider, name = get_llm_details("explanations")
     return model, name
 
 

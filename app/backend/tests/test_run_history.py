@@ -54,7 +54,7 @@ def test_purge_keeps_24_months_of_runs(app_db):
     with app_db() as session:
         detail = purge_stage(session, None, None, TODAY)
         session.commit()
-    assert detail == {"executions": 1, "job_runs": 3, "bank_sync_runs": 1}
+    assert detail == {"executions": 1, "job_runs": 3, "bank_sync_runs": 1, "conversations": 0}
     with app_db() as session:
         assert session.get(JobExecution, old) is None and session.get(JobExecution, kept) is not None
         assert {run.execution_id for run in session.scalars(select(JobRun))} == {kept}
