@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage, eventLabels, feeLabels, request, type FeeKind, type Fees, type Income } from "../api";
 import { useCanEdit } from "../auth/currentUser";
 import { money, num, shortDay, today, weight } from "../format";
@@ -12,6 +12,10 @@ function parseRate(text: string): string | null {
   return /^\d{1,2}(\.\d{1,4})?$/.test(cleaned) && Number(cleaned) <= 10 ? cleaned : null;
 }
 
+function showRate(value: string | null): string {
+  return value == null ? "" : String(num(value)).replace(".", ",");
+}
+
 /**
  * Revenus et frais (ADR 0027): dividends received and expected, yield on cost,
  * then what the portfolio costs (fees paid, estimated ongoing charges of funds).
@@ -23,6 +27,8 @@ export default function IncomePage({ version, onChanged }: { version: number; on
   const [income, setIncome] = useState<Income | null>(null);
   const [fees, setFees] = useState<Fees | null>(null);
   const [rates, setRates] = useState<Record<number, string>>({});
+  // The rates last received, so a refresh never wipes a rate being typed.
+  const received = useRef<Record<number, string>>({});
   const [error, setError] = useState("");
 
   const load = useCallback(() => {
@@ -30,7 +36,12 @@ export default function IncomePage({ version, onChanged }: { version: number; on
       .catch((failure) => setError(errorMessage(failure, "Les revenus n'ont pas pu être chargés.")));
     request<Fees>(`/api/fees?year=${year}`).then((data) => {
       setFees(data);
-      setRates(Object.fromEntries(data.funds.map((fund) => [fund.instrument_id, fund.ongoing_charges_pct == null ? "" : String(num(fund.ongoing_charges_pct)).replace(".", ",")])));
+      const fresh: Record<number, string> = Object.fromEntries(data.funds.map((fund) => [fund.instrument_id, showRate(fund.ongoing_charges_pct)]));
+      setRates((current) => Object.fromEntries(Object.entries(fresh).map(([id, value]) => {
+        const typed = current[Number(id)];
+        return [id, typed !== undefined && typed !== (received.current[Number(id)] ?? "") ? typed : value];
+      })));
+      received.current = fresh;
     }).catch((failure) => setError(errorMessage(failure, "Les frais n'ont pas pu être chargés.")));
   }, [year]);
 
@@ -38,7 +49,7 @@ export default function IncomePage({ version, onChanged }: { version: number; on
 
   async function saveRate(instrumentId: number, current: string | null) {
     const text = (rates[instrumentId] ?? "").trim();
-    const previous = current == null ? "" : String(num(current)).replace(".", ",");
+    const previous = showRate(current);
     if (text === previous) return;
     const rate = text === "" ? null : parseRate(text);
     if (text !== "" && rate === null) {
@@ -65,12 +76,12 @@ export default function IncomePage({ version, onChanged }: { version: number; on
           <p className="subtitle">Ce que vos placements vous versent, et ce qu'ils vous coûtent.</p>
         </div>
         <div className="inline-filter">
-          <button className="icon-button" onClick={() => setYear((value) => value - 1)} aria-label="Année précédente">‹</button>
+          <button type="button" className="icon-button" onClick={() => setYear((value) => value - 1)} aria-label="Année précédente">‹</button>
           <strong aria-live="polite">{year}</strong>
-          <button className="icon-button" onClick={() => setYear((value) => value + 1)} disabled={year >= currentYear} aria-label="Année suivante">›</button>
+          <button type="button" className="icon-button" onClick={() => setYear((value) => value + 1)} disabled={year >= currentYear} aria-label="Année suivante">›</button>
         </div>
       </section>
-      {error && <div className="alert" role="alert"><span>{error}</span><button onClick={() => setError("")} aria-label="Fermer le message">×</button></div>}
+      {error && <div className="alert" role="alert"><span>{error}</span><button type="button" onClick={() => setError("")} aria-label="Fermer le message">×</button></div>}
 
       <section className="stat-grid" aria-label="Dividendes">
         <article className="stat-card stat-primary">

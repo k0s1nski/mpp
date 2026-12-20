@@ -12,8 +12,9 @@ function shiftMonth(month: string, step: number): string {
 
 /** "#/report?mois=2026-11" opens that month (link of the push notification); else the last full month. */
 function initialMonth(): string {
-  const asked = /[?&]mois=(\d{4}-(0[1-9]|1[0-2]))/.exec(window.location.hash)?.[1];
-  return asked ?? shiftMonth(today().slice(0, 7), -1);
+  const asked = /[?&]mois=(\d{4})-(0[1-9]|1[0-2])/.exec(window.location.hash);
+  // Rebuilt from numbers so nothing else from the address reaches the API path.
+  return asked ? shiftMonth(`${Number(asked[1])}-${Number(asked[2])}`, 0) : shiftMonth(today().slice(0, 7), -1);
 }
 
 /** Bilan du mois (ADR 0027): net worth, market move, dividends, savings and fees, computed without AI. */
@@ -41,9 +42,9 @@ export default function ReportPage({ version }: { version: number }) {
           <p className="subtitle">Calculé à partir de vos données, sans texte généré.{month === current ? " Le mois en cours n'est pas terminé." : ""}</p>
         </div>
         <div className="inline-filter">
-          <button className="icon-button" onClick={() => setMonth((value) => shiftMonth(value, -1))} aria-label="Mois précédent">‹</button>
-          <button className="icon-button" onClick={() => setMonth((value) => shiftMonth(value, 1))} disabled={month >= current} aria-label="Mois suivant">›</button>
-          <button className="button button-quiet button-small" onClick={() => window.print()}>Imprimer</button>
+          <button type="button" className="icon-button" onClick={() => setMonth((value) => shiftMonth(value, -1))} aria-label="Mois précédent">‹</button>
+          <button type="button" className="icon-button" onClick={() => setMonth((value) => shiftMonth(value, 1))} disabled={month >= current} aria-label="Mois suivant">›</button>
+          <button type="button" className="button button-quiet button-small" onClick={() => window.print()}>Imprimer</button>
         </div>
       </section>
       {error && <div className="alert" role="alert"><span>{error}</span></div>}

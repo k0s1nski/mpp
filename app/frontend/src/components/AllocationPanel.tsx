@@ -20,7 +20,9 @@ export default function AllocationPanel({ version }: { version: number }) {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const query = applied ? `?contribution=${applied}` : "";
+    // Rebuilt from a number: only digits and a dot reach the URL.
+    const amount = Number(applied);
+    const query = applied && Number.isFinite(amount) && amount > 0 ? `?contribution=${amount.toFixed(2)}` : "";
     request<Allocation>(`/api/portfolio/allocation${query}`).then(setAllocation)
       .catch((failure) => setError(errorMessage(failure, "L'allocation n'a pas pu être chargée.")));
   }, [version, applied]);
@@ -53,11 +55,11 @@ export default function AllocationPanel({ version }: { version: number }) {
           <form className="inline-filter" onSubmit={simulate}>
             <label htmlFor="allocation-contribution">Nouvel apport</label>
             <input id="allocation-contribution" className="rate-input" inputMode="decimal" placeholder="ex. 500" value={contribution} onChange={(event) => setContribution(event.target.value)} />
-            <button className="button button-quiet button-small">Répartir</button>
+            <button type="submit" className="button button-quiet button-small">Répartir</button>
           </form>
         )}
       </div>
-      {error && <div className="alert" role="alert"><span>{error}</span><button onClick={() => setError("")} aria-label="Fermer le message">×</button></div>}
+      {error && <div className="alert" role="alert"><span>{error}</span><button type="button" onClick={() => setError("")} aria-label="Fermer le message">×</button></div>}
       {allocation.incomplete && <p className="muted-line"><span className="status-pill warn">Incomplet</span> Un montant manque dans un regroupement : les écarts sont approximatifs.</p>}
       <div className="table-scroll flat scroll-x">
         <table className="users-table">

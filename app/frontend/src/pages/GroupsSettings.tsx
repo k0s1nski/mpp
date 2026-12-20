@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, useRef } from "react";
 
 import {
   accountKindLabels,
@@ -41,6 +41,7 @@ export default function GroupsSettings({ onChanged }: { onChanged?: () => void }
   const [newGroup, setNewGroup] = useState({ name: "", role: "other" as GroupRole });
   const [names, setNames] = useState<Record<number, string>>({});
   const [targets, setTargets] = useState<Record<number, string>>({});
+  const receivedTargets = useRef<Record<number, string>>({});
   const [pocket, setPocket] = useState<{ parent: string; name: string; balance: string; group: string } | null>(null);
   const [toDelete, setToDelete] = useState<AssetGroup | null>(null);
 
@@ -52,7 +53,13 @@ export default function GroupsSettings({ onChanged }: { onChanged?: () => void }
       ]);
       setGroups(groupData);
       setNames(Object.fromEntries(groupData.map((group) => [group.id, group.name])));
-      setTargets(Object.fromEntries(groupData.map((group) => [group.id, showTarget(group.target_pct)])));
+      // A target being typed in another row survives the reload that follows a save.
+      setTargets((current) => Object.fromEntries(groupData.map((group) => {
+        const typed = current[group.id];
+        const editing = typed !== undefined && group.id in receivedTargets.current && typed !== receivedTargets.current[group.id];
+        return [group.id, editing ? typed : showTarget(group.target_pct)];
+      })));
+      receivedTargets.current = Object.fromEntries(groupData.map((group) => [group.id, showTarget(group.target_pct)]));
       setAccounts(accountData);
     } catch (failure) {
       setError(errorMessage(failure, "Les regroupements n'ont pas pu être chargés."));

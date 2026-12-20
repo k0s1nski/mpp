@@ -54,14 +54,15 @@ test("the notification link opens the month it names", async ({ page, api }) => 
 test("group targets drive the allocation panel and split a contribution", async ({ page, api }) => {
   await page.goto("/#/settings");
   const section = page.getByRole("region", { name: "Regroupements" });
-  const bourse = section.getByLabel("Cible de Bourse en pourcentage du patrimoine");
-  await bourse.fill("60");
-  await bourse.press("Enter");
-  await expect.poll(() => api.bodies["PATCH /api/groups/3"]).toEqual([{ target_pct: "60" }]);
   const cash = section.getByLabel("Cible de Liquidités en pourcentage du patrimoine");
   await cash.fill("cent dix");
   await cash.press("Enter");
   await expect(section.getByRole("alert")).toContainText("entre 0 et 100");
+  expect(api.bodies["PATCH /api/groups/1"]).toBeUndefined();
+  const bourse = section.getByLabel("Cible de Bourse en pourcentage du patrimoine");
+  await bourse.fill("60");
+  await bourse.press("Enter");
+  await expect.poll(() => api.bodies["PATCH /api/groups/3"]).toEqual([{ target_pct: "60" }]);
 
   await page.goto("/");
   const panel = page.getByRole("region", { name: "Allocation cible" });
@@ -69,6 +70,6 @@ test("group targets drive the allocation panel and split a contribution", async 
   await expect(panel.getByRole("row", { name: /Bourse/ })).toContainText("Ajouter");
   await panel.getByLabel("Nouvel apport").fill("500");
   await panel.getByRole("button", { name: "Répartir" }).click();
-  await expect.poll(() => api.calls).toContain("GET /api/portfolio/allocation?contribution=500");
+  await expect.poll(() => api.calls).toContain("GET /api/portfolio/allocation?contribution=500.00");
   await expect(panel.getByRole("columnheader", { name: /Apport de 500,00/ })).toBeVisible();
 });
