@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, useRef } from "react";
 
 import {
   accountKindLabels,
@@ -21,6 +21,10 @@ function parseAmount(text: string): string | null {
   return /^-?\d+(\.\d{1,2})?$/.test(cleaned) ? cleaned : null;
 }
 
+function showTarget(value: string | null | undefined): string {
+  return value == null ? "" : String(Number(value)).replace(".", ",");
+}
+
 function showAmount(value: string | null | undefined): string {
   return value == null ? "" : amountFormat.format(Number(value));
 }
@@ -36,6 +40,8 @@ export default function GroupsSettings({ onChanged }: { onChanged?: () => void }
   const [adding, setAdding] = useState(false);
   const [newGroup, setNewGroup] = useState({ name: "", role: "other" as GroupRole });
   const [names, setNames] = useState<Record<number, string>>({});
+  const [targets, setTargets] = useState<Record<number, string>>({});
+  const receivedTargets = useRef<Record<number, string>>({});
   const [pocket, setPocket] = useState<{ parent: string; name: string; balance: string; group: string } | null>(null);
   const [toDelete, setToDelete] = useState<AssetGroup | null>(null);
 
@@ -47,6 +53,13 @@ export default function GroupsSettings({ onChanged }: { onChanged?: () => void }
       ]);
       setGroups(groupData);
       setNames(Object.fromEntries(groupData.map((group) => [group.id, group.name])));
+      // A target being typed in another row survives the reload that follows a save.
+      setTargets((current) => Object.fromEntries(groupData.map((group) => {
+        const typed = current[group.id];
+        const editing = typed !== undefined && group.id in receivedTargets.current && typed !== receivedTargets.current[group.id];
+        return [group.id, editing ? typed : showTarget(group.target_pct)];
+      })));
+      receivedTargets.current = Object.fromEntries(groupData.map((group) => [group.id, showTarget(group.target_pct)]));
       setAccounts(accountData);
     } catch (failure) {
       setError(errorMessage(failure, "Les regroupements n'ont pas pu être chargés."));
@@ -79,6 +92,19 @@ export default function GroupsSettings({ onChanged }: { onChanged?: () => void }
       return;
     }
     void patchGroup(group, { name });
+  }
+
+  /** Target share of net worth (ADR 0027): blank clears it; the API refuses a total above 100 %. */
+  function saveTarget(group: AssetGroup) {
+    const text = (targets[group.id] ?? "").trim();
+    if (text === showTarget(group.target_pct)) return;
+    const cleaned = text.replace(/[\s%]/g, "").replace(",", ".");
+    if (text !== "" && !(/^\d{1,3}(\.\d{1,2})?$/.test(cleaned) && Number(cleaned) <= 100)) {
+      setError(`Cible invalide pour « ${group.name} » : un pourcentage entre 0 et 100.`);
+      setTargets((current) => ({ ...current, [group.id]: showTarget(group.target_pct) }));
+      return;
+    }
+    void patchGroup(group, { target_pct: text === "" ? null : cleaned });
   }
 
   function addGroup(event: FormEvent) {
@@ -149,7 +175,7 @@ export default function GroupsSettings({ onChanged }: { onChanged?: () => void }
 
       <div className="table-scroll flat">
         <table className="users-table">
-          <thead><tr><th>Regroupement</th><th>Nature</th><th>Dans le patrimoine</th><th><span className="sr-only">Actions</span></th></tr></thead>
+          <thead><tr><th>Regroupement</th><th>Nature</th><th>Dans le patrimoine</th><th>Cible</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {groups.map((group) => (
               <tr key={group.id}>
@@ -170,6 +196,14 @@ export default function GroupsSettings({ onChanged }: { onChanged?: () => void }
                     <span className="sr-only">Compter {group.name} dans le patrimoine</span>
                     <span aria-hidden="true">{group.in_net_worth ? "Oui" : "Non"}</span>
                   </label>
+                </td>
+                <td>
+                  <input className="rate-input" inputMode="decimal" aria-label={`Cible de ${group.name} en pourcentage du patrimoine`}
+                    placeholder="—" disabled={!group.in_net_worth} value={targets[group.id] ?? ""}
+                    onChange={(event) => setTargets((current) => ({ ...current, [group.id]: event.target.value }))}
+                    onBlur={() => saveTarget(group)}
+                    onKeyDown={(event) => { if (event.key === "Enter") (event.target as HTMLInputElement).blur(); }} />
+                  <span aria-hidden="true"> %</span>
                 </td>
                 <td className="row-actions">
                   <button className="text-button danger" onClick={() => setToDelete(group)}>Supprimer</button>

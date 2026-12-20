@@ -6,6 +6,8 @@ import AccountsPage from "./pages/AccountsPage";
 import CashflowPage from "./pages/CashflowPage";
 import HoldingPage from "./pages/HoldingPage";
 import ImportPage from "./pages/ImportPage";
+import IncomePage from "./pages/IncomePage";
+import ReportPage from "./pages/ReportPage";
 import NewsPage from "./pages/NewsPage";
 import PortfolioPage from "./pages/PortfolioPage";
 import TransactionsPage from "./pages/TransactionsPage";
@@ -18,6 +20,8 @@ const tabs: { route: Route; label: string; icon: string }[] = [
   { route: { page: "portfolio" }, label: "Portefeuille", icon: "▦" },
   { route: { page: "accounts" }, label: "Comptes", icon: "◫" },
   { route: { page: "cashflow" }, label: "Mouvements", icon: "≋" },
+  { route: { page: "income" }, label: "Revenus et frais", icon: "€" },
+  { route: { page: "report" }, label: "Bilan", icon: "☰" },
   { route: { page: "transactions" }, label: "Opérations", icon: "⇄" },
   { route: { page: "import" }, label: "Importer", icon: "⇪" },
   { route: { page: "news" }, label: "Actualités", icon: "▤" },
@@ -129,6 +133,8 @@ export default function App({ onLogout }: { onLogout: () => Promise<void> }) {
           {route.page === "import" && <ImportPage {...state} />}
           {route.page === "accounts" && <AccountsPage />}
           {route.page === "cashflow" && <CashflowPage />}
+          {route.page === "income" && <IncomePage version={version} onChanged={reload} />}
+          {route.page === "report" && <ReportPage version={version} />}
           {route.page === "settings" && <SettingsPage />}
         </main>
 

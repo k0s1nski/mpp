@@ -67,7 +67,7 @@ PLAYWRIGHT_IMAGE ?= mcr.microsoft.com/playwright:v1.66.0-noble
 # Browser tests for the dashboard, with the API mocked; runs in the pinned
 # Playwright image (matches @playwright/test in app/frontend/package.json).
 frontend-e2e:
-	$(DOCKER) run --rm --ipc=host -u "$$(id -u):$$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm -e CI=1 -e SCREENSHOTS \
+	$(DOCKER) run --rm --ipc=host -u "$$(id -u):$$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm -e CI=1 -e SCREENSHOTS -e E2E_COVERAGE \
 		-v "$(CURDIR)/app/frontend:/work" -w /work $(PLAYWRIGHT_IMAGE) \
 		sh -c 'npm ci --no-audit --no-fund && npx playwright test $(E2E_ARGS)'
 

@@ -28,6 +28,11 @@ class InstrumentIn(BaseModel):
     tracks_symbol: str | None = Field(default=None, max_length=32)
 
 
+class InstrumentPatch(BaseModel):
+    # Yearly ongoing charges (TER) in % of the amount held; null clears it (ADR 0027).
+    ongoing_charges_pct: Decimal | None = Field(default=None, ge=0, le=10, max_digits=6, decimal_places=4)
+
+
 class NavIn(BaseModel):
     date: dt.date
     nav: Decimal = Field(gt=0)
@@ -38,6 +43,7 @@ def serialize_instrument(instrument: Instrument) -> dict:
         "id": instrument.id, "symbol": instrument.symbol, "name": instrument.name, "isin": instrument.isin,
         "kind": instrument.kind, "sector": instrument.sector, "industry": instrument.industry,
         "tracks_instrument_id": instrument.tracks_instrument_id,
+        "ongoing_charges_pct": None if instrument.ongoing_charges_pct is None else str(instrument.ongoing_charges_pct),
     }
 
 
@@ -88,6 +94,17 @@ def create_instrument(payload: InstrumentIn, response: Response, background_task
     response.status_code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
     if created:
         background_tasks.add_task(_collect, instrument.id)
+    return serialize_instrument(instrument)
+
+
+@router.patch("/{instrument_id}", dependencies=[Depends(require_same_origin)])
+def update_instrument(instrument_id: int, payload: InstrumentPatch, db: Session = Depends(get_session)) -> dict:
+    instrument = db.get(Instrument, instrument_id)
+    if instrument is None:
+        raise HTTPException(status_code=404, detail="Instrument introuvable.")
+    if "ongoing_charges_pct" in payload.model_fields_set:
+        instrument.ongoing_charges_pct = payload.ongoing_charges_pct
+    db.commit()
     return serialize_instrument(instrument)
 
 

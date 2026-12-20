@@ -4,6 +4,8 @@ import { defineConfig, devices } from "@playwright/test";
 // Run it in the pinned Playwright image: `make frontend-e2e` from the repository root.
 export default defineConfig({
   testDir: "./e2e",
+  // E2E_COVERAGE=1: write coverage/lcov.info once every test has run (ADR 0026, SonarQube Cloud).
+  globalTeardown: "./e2e/coverage-report.ts",
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,

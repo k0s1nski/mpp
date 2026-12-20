@@ -23,7 +23,9 @@ export type Account = {
 export const SECURITIES_ACCOUNT_KINDS: AccountKind[] = ["cto", "pea", "employee_savings"];
 
 export type GroupRole = "cash" | "savings" | "investment" | "retirement" | "other";
-export type AssetGroup = { id: number; name: string; role: GroupRole; in_net_worth: boolean; position: number; color: string | null };
+export type AssetGroup = { id: number; name: string; role: GroupRole; in_net_worth: boolean; position: number; color: string | null;
+  /** Target share of net worth in percent ("70.00"), null when none (ADR 0027). */
+  target_pct?: Dec };
 export type GroupTotal = { id: number; name: string; role: GroupRole; in_net_worth: boolean; amount: Dec; accounts: number[]; incomplete: boolean };
 
 export const groupRoleLabels: Record<GroupRole, string> = {
@@ -43,6 +45,8 @@ export type Instrument = {
   sector: string | null;
   industry: string | null;
   tracks_instrument_id: number | null;
+  /** Yearly ongoing charges (TER) in percent, e.g. "0.3500" (ADR 0027). */
+  ongoing_charges_pct?: Dec;
 };
 
 export type SymbolMatch = { symbol: string; name: string; exchange: string; kind: string };
@@ -323,3 +327,56 @@ export const cashKindLabels: Record<CashMovementKind, string> = {
 };
 /** Accounts with a cash ledger (bank accounts and pockets). */
 export const CASH_ACCOUNT_KINDS: AccountKind[] = ["current", "savings", "pocket"];
+
+/** GET /api/income: dividends received, expected and per holding (ADR 0027). */
+export type IncomeHolding = {
+  account_id: number; instrument_id: number; symbol: string; name: string; account: string | null;
+  invested: Dec; value: Dec; year_net: Dec; last_12m_net: Dec; next_12m_net: Dec; yield_on_cost_pct: Dec; yield_pct: Dec;
+};
+export type Income = {
+  year: number;
+  received: { net: Dec; gross: Dec; withholding: Dec; reinvested: Dec; count: number };
+  last_12m_net: Dec; next_12m_net: Dec;
+  months: { month: string; net: Dec; gross: Dec }[];
+  holdings: IncomeHolding[];
+  expected: { date: string; account_id: number; instrument_id: number; symbol: string; name: string; net: Dec }[];
+  upcoming_events: { date: string; kind: string; instrument_id: number; symbol: string; name: string }[];
+  payments: { date: string; account_id: number; instrument_id: number; symbol: string; name: string; gross: Dec; tax: Dec; net: Dec; reinvested: boolean }[];
+};
+
+export type FeeKind = "brokerage" | "transaction_tax" | "withholding" | "account_fees" | "bank_fees";
+export const feeLabels: Record<FeeKind, string> = {
+  brokerage: "Courtage",
+  transaction_tax: "Taxe sur les transactions",
+  withholding: "Retenues à la source",
+  account_fees: "Frais de tenue de compte",
+  bank_fees: "Frais bancaires",
+};
+export type FeeTotals = Record<FeeKind, Dec> & { total: Dec };
+/** GET /api/fees: fees paid in the year and the estimated ongoing charges of funds (ADR 0027). */
+export type Fees = {
+  year: number;
+  paid: FeeTotals;
+  accounts: (FeeTotals & { account_id: number; name: string | null })[];
+  funds: { instrument_id: number; symbol: string; name: string; ongoing_charges_pct: Dec; value: Dec; yearly: Dec; incomplete: boolean }[];
+  ongoing_charges_yearly: Dec;
+  missing_charges: number[];
+  ongoing_charges_horizon: { years: number; amount: Dec };
+};
+
+/** GET /api/portfolio/allocation: current split of net worth vs the groups' targets (ADR 0027). */
+export type Allocation = {
+  as_of: string; total: Dec; contribution: Dec; target_sum_pct: Dec; unallocated: Dec; incomplete: boolean;
+  groups: { group_id: number; name: string; amount: Dec; current_pct: Dec; target_pct: Dec; gap_pct: Dec; rebalance: Dec; contribution: Dec; incomplete: boolean }[];
+};
+
+/** GET /api/reports/monthly: the month in one page (ADR 0027). */
+export type MonthlyReport = {
+  month: string; label: string; start: string; end: string;
+  net_worth: { start: Dec; end: Dec; change: Dec; incomplete: boolean; manual_balances: boolean };
+  securities: { start: Dec; end: Dec; net_invested: Dec; market_change: Dec };
+  dividends: { net: Dec; count: number; lines: { date: string; symbol: string | null; net: Dec }[] };
+  fees: FeeTotals;
+  cash: { income: Dec; spending: Dec; saved: Dec; savings_rate_pct: Dec; top_spending: { name: string; amount: Dec; count: number }[] };
+  movers: { up: { instrument_id: number; symbol: string; name: string; change_pct: Dec }[]; down: { instrument_id: number; symbol: string; name: string; change_pct: Dec }[] };
+};

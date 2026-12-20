@@ -35,6 +35,7 @@ operational prerequisite is in place.
 | [0024](0024-import-and-job-run-history.md) | Keep a history of imports and job runs | Accepted and implemented. Import journal with per-row issues and revert, file hash only (no raw files), `job_execution` and `bank_sync_run` per run, 24-month retention. |
 | [0025](0025-automatic-runs-and-daily-ease.md) | Run everything on its own and remove daily chores | Accepted and implemented. Scheduler in the API with catch-up, refresh after each change, to-do list, Web Push, import auto-detection with remembered accounts, spending categories, daily backup without cron. |
 | [0026](0026-security-and-quality-gates-in-ci.md) | Security and quality gates in CI/CD | Proposed and implemented. Trivy (repository and images), Gitleaks, CodeQL, Bandit, pip-audit, npm audit, zizmor, dependency review, SonarQube Cloud, Scorecard; actions and images pinned; images signed with SBOM and provenance. |
+| [0027](0027-income-fees-allocation-monthly-report.md) | Dividends, fees, target allocation and the monthly report | Accepted and implemented. `GET /api/income`, `/api/fees`, `/api/portfolio/allocation`, `/api/reports/monthly`; group targets and fund ongoing charges (revision `20261220_0011`); tabs Revenus et frais and Bilan; monthly push. |
 
 ## Status and follow-ups
 

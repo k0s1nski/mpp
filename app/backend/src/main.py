@@ -21,6 +21,7 @@ from api.history import imports_router as history_imports_router
 from api.history import runs_router
 from api.holdings import router as holdings_router
 from api.instruments import router as instruments_router
+from api.insights import router as insights_router
 from api.news import router as news_router
 from api.portfolio import router as portfolio_router
 from api.settings import router as settings_router
@@ -73,7 +74,7 @@ app.include_router(banking_callback_router)
 _signed_in = [Depends(require_user)]
 for _router in (users_router, settings_router, collection_router, accounts_router, groups_router, instruments_router,
                 transactions_router, portfolio_router, holdings_router, signals_router, news_router, history_imports_router, imports_router,
-                banking_router, cash_router, categories_router, runs_router, todo_router, push_router):
+                banking_router, cash_router, categories_router, runs_router, todo_router, push_router, insights_router):
     app.include_router(_router, dependencies=_signed_in)
 
 

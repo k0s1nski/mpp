@@ -1,4 +1,17 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { test as base, expect, type Page, type Route } from "@playwright/test";
+
+/** Where E2E_COVERAGE=1 runs leave each test's Istanbul counters (merged by e2e/coverage-report.ts). */
+export const COVERAGE_DIR = "coverage/.e2e";
+
+async function saveCoverage(page: Page) {
+  if (!process.env.E2E_COVERAGE || page.isClosed()) return;
+  const coverage = await page.evaluate(() => (window as unknown as { __coverage__?: unknown }).__coverage__).catch(() => undefined);
+  if (!coverage) return;
+  mkdirSync(COVERAGE_DIR, { recursive: true });
+  writeFileSync(`${COVERAGE_DIR}/${randomUUID()}.json`, JSON.stringify(coverage));
+}
 
 /** Every test runs on Friday 27 November 2026, 10:00 Paris time. */
 export const TODAY = "2026-11-27";
@@ -15,11 +28,11 @@ export const bankAccounts = [
 ];
 
 export const seededGroups = [
-  { id: 1, name: "Liquidités", role: "cash", in_net_worth: true, position: 1, color: null },
-  { id: 2, name: "Épargne", role: "savings", in_net_worth: true, position: 2, color: null },
-  { id: 3, name: "Bourse", role: "investment", in_net_worth: true, position: 3, color: null },
-  { id: 4, name: "Épargne salariale", role: "investment", in_net_worth: true, position: 4, color: null },
-  { id: 5, name: "Retraite", role: "retirement", in_net_worth: true, position: 5, color: null },
+  { id: 1, name: "Liquidités", role: "cash", in_net_worth: true, position: 1, color: null, target_pct: null as string | null },
+  { id: 2, name: "Épargne", role: "savings", in_net_worth: true, position: 2, color: null, target_pct: null as string | null },
+  { id: 3, name: "Bourse", role: "investment", in_net_worth: true, position: 3, color: null, target_pct: null as string | null },
+  { id: 4, name: "Épargne salariale", role: "investment", in_net_worth: true, position: 4, color: null, target_pct: null as string | null },
+  { id: 5, name: "Retraite", role: "retirement", in_net_worth: true, position: 5, color: null, target_pct: null as string | null },
 ];
 
 /** Securities accounts' amounts in the mock (value + cash). */
@@ -203,6 +216,39 @@ export type ApiMock = {
   override: (method: string, path: string | RegExp, handler: (route: Route) => Promise<void> | void) => void;
 };
 
+/** Revenus et frais (ADR 0027): one Airbus dividend in March, Sopra's FCPE without a charges rate. */
+export const income = {
+  year: 2026,
+  received: { net: "18.00", gross: "25.00", withholding: "7.00", reinvested: "0.00", count: 1 },
+  last_12m_net: "18.00", next_12m_net: "18.00",
+  months: Array.from({ length: 12 }, (_, index) => ({ month: `2026-${String(index + 1).padStart(2, "0")}`, net: index === 3 ? "18.00" : "0.00", gross: index === 3 ? "25.00" : "0.00" })),
+  holdings: [{ account_id: 1, instrument_id: 1, symbol: "AIR.PA", name: "Airbus SE", account: "Trade Republic", invested: "1000.00", value: "1100.00",
+    year_net: "18.00", last_12m_net: "18.00", next_12m_net: "18.00", yield_on_cost_pct: "1.80", yield_pct: "1.64" }],
+  expected: [{ date: "2027-04-16", account_id: 1, instrument_id: 1, symbol: "AIR.PA", name: "Airbus SE", net: "18.00" }],
+  upcoming_events: [{ date: "2027-04-14", kind: "ex_dividend", instrument_id: 1, symbol: "AIR.PA", name: "Airbus SE" }],
+  payments: [{ date: "2026-04-16", account_id: 1, instrument_id: 1, symbol: "AIR.PA", name: "Airbus SE", gross: "25.00", tax: "7.00", net: "18.00", reinvested: false }],
+};
+
+const noFees = { brokerage: "0.00", transaction_tax: "0.00", withholding: "0.00", account_fees: "0.00", bank_fees: "0.00", total: "0.00" };
+export const feesReport = {
+  year: 2026,
+  paid: { ...noFees, brokerage: "2.00", withholding: "7.00", total: "9.00" },
+  accounts: [{ account_id: 1, name: "Trade Republic", ...noFees, brokerage: "2.00", withholding: "7.00", total: "9.00" }],
+  funds: [{ instrument_id: 3, symbol: "FCPE-SOPRA", name: "FCPE Sopra Steria Actions", ongoing_charges_pct: null as string | null, value: "1800.00", yearly: null as string | null, incomplete: false }],
+  ongoing_charges_yearly: "0.00", missing_charges: [3], ongoing_charges_horizon: { years: 10, amount: "0.00" },
+};
+
+export const monthlyReport = {
+  month: "2026-10", label: "octobre 2026", start: "2026-10-01", end: "2026-10-31",
+  net_worth: { start: "5000.00", end: "5250.00", change: "250.00", incomplete: false, manual_balances: false },
+  securities: { start: "4000.00", end: "4150.00", net_invested: "100.00", market_change: "50.00" },
+  dividends: { net: "0.00", count: 0, lines: [] },
+  fees: { ...noFees, brokerage: "1.00", total: "1.00" },
+  cash: { income: "2500.00", spending: "-1900.00", saved: "600.00", savings_rate_pct: "24.00",
+    top_spending: [{ name: "Courses", amount: "-450.00", count: 12 }, { name: "Logement", amount: "-900.00", count: 1 }] },
+  movers: { up: [{ instrument_id: 1, symbol: "AIR.PA", name: "Airbus SE", change_pct: "4.20" }], down: [] },
+};
+
 export function json(route: Route, body: unknown, status = 200) {
   return route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 }
@@ -215,6 +261,7 @@ export async function mockApi(page: Page): Promise<ApiMock> {
   const polls: Record<string, number> = {};
   const me = { ...owner };
   const groups = seededGroups.map((group) => ({ ...group }));
+  const fees = structuredClone(feesReport);
   const allAccounts: Record<string, unknown>[] = [
     { ...accounts[0], asset_group_id: 3, parent_account_id: null, balance_source: "computed", manual_balance: null },
     { ...accounts[1], asset_group_id: 4, parent_account_id: null, balance_source: "computed", manual_balance: null },
@@ -329,6 +376,44 @@ export async function mockApi(page: Page): Promise<ApiMock> {
       return json(route, account, 201);
     }
     if (method === "GET" && path === "/api/instruments") return json(route, instruments);
+    const instrumentPath = /^\/api\/instruments\/(\d+)$/.exec(path);
+    if (method === "PATCH" && instrumentPath) {
+      const rate = (request.postDataJSON() as { ongoing_charges_pct: string | null }).ongoing_charges_pct;
+      const fund = fees.funds.find((item) => item.instrument_id === Number(instrumentPath[1]));
+      if (fund) {
+        fund.ongoing_charges_pct = rate;
+        fund.yearly = rate === null ? null : (Number(fund.value) * Number(rate) / 100).toFixed(2);
+        fees.ongoing_charges_yearly = fund.yearly ?? "0.00";
+        fees.ongoing_charges_horizon.amount = (Number(fees.ongoing_charges_yearly) * 10).toFixed(2);
+        fees.missing_charges = rate === null ? [fund.instrument_id] : [];
+      }
+      return json(route, { ...instruments.find((item) => item.id === Number(instrumentPath[1])), ongoing_charges_pct: rate });
+    }
+    if (method === "GET" && path === "/api/income") return json(route, income);
+    if (method === "GET" && path === "/api/fees") return json(route, fees);
+    if (method === "GET" && path === "/api/reports/monthly") return json(route, { ...monthlyReport, month: url.searchParams.get("month") ?? monthlyReport.month });
+    if (method === "GET" && path === "/api/portfolio/allocation") {
+      const contribution = Number(url.searchParams.get("contribution") ?? 0);
+      const totals = groupTotals();
+      const counted = totals.groups.filter((group) => group.in_net_worth && (group.accounts.length > 0 || groups.find((item) => item.id === group.id)?.target_pct != null));
+      const total = Number(totals.net_worth);
+      const after = total + contribution;
+      const lines = counted.map((group) => {
+        const target = groups.find((item) => item.id === group.id)?.target_pct ?? null;
+        const amount = Number(group.amount);
+        const goal = target === null ? null : after * Number(target) / 100;
+        return { group_id: group.id, name: group.name, amount: group.amount, current_pct: total ? (amount * 100 / total).toFixed(2) : null,
+          target_pct: target, gap_pct: target === null || !total ? null : (amount * 100 / total - Number(target)).toFixed(2),
+          rebalance: goal === null ? null : (goal - amount).toFixed(2), missing: goal === null ? 0 : Math.max(goal - amount, 0), incomplete: false };
+      });
+      const missing = lines.reduce((sum, line) => sum + line.missing, 0);
+      const share = contribution > 0 && missing > 0 ? Math.min(contribution / missing, 1) : 0;
+      const shaped = lines.map(({ missing: gap, ...line }) => ({ ...line, contribution: (gap * share).toFixed(2) }));
+      const spent = shaped.reduce((sum, line) => sum + Number(line.contribution), 0);
+      const targetSum = shaped.reduce((sum, line) => sum + Number(line.target_pct ?? 0), 0);
+      return json(route, { as_of: TODAY, total: total.toFixed(2), contribution: contribution.toFixed(2), target_sum_pct: targetSum.toFixed(2),
+        unallocated: (contribution - spent).toFixed(2), incomplete: false, groups: shaped });
+    }
     if (method === "GET" && path === "/api/instruments/search") return json(route, [{ symbol: "SAN.PA", name: "Sanofi", exchange: "PAR", kind: "share" }]);
     if (method === "POST" && path === "/api/instruments") return json(route, { id: 7, isin: null, sector: null, industry: null, tracks_instrument_id: null, ...request.postDataJSON() }, 201);
     if (method === "GET" && /^\/api\/instruments\/\d+\/nav$/.test(path)) return json(route, [{ date: "2026-11-02", nav: "44.10" }]);
@@ -397,6 +482,7 @@ export const test = base.extend<{ api: ApiMock }>({
     await use(api);
     // Any request the mocks did not know about is a test bug or a contract drift.
     expect(api.unmocked).toEqual([]);
+    await saveCoverage(page);
   }, { auto: true }],
 });
 

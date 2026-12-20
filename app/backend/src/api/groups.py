@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -32,11 +33,14 @@ class GroupPatch(BaseModel):
     in_net_worth: bool | None = None
     position: int | None = None
     color: str | None = Field(default=None, max_length=16)
+    # Share of net worth the owner aims for, 0 to 100; null removes the target (ADR 0027).
+    target_pct: Decimal | None = Field(default=None, ge=0, le=100, max_digits=5, decimal_places=2)
 
 
 def serialize_group(group: AssetGroup) -> dict:
     return {"id": group.id, "name": group.name, "role": group.role, "in_net_worth": group.in_net_worth,
-            "position": group.position, "color": group.color}
+            "position": group.position, "color": group.color,
+            "target_pct": None if group.target_pct is None else str(Decimal(group.target_pct).quantize(Decimal("0.01")))}
 
 
 def _name_taken(db: Session, name: str, exclude_id: int | None = None) -> bool:
@@ -77,8 +81,12 @@ def update_group(group_id: int, payload: GroupPatch, db: Session = Depends(get_s
         changes["name"] = changes["name"].strip()
         if _name_taken(db, changes["name"], exclude_id=group_id):
             raise HTTPException(status_code=409, detail="Un regroupement porte déjà ce nom.")
+    if changes.get("target_pct") is not None:
+        others = db.scalar(select(func.coalesce(func.sum(AssetGroup.target_pct), 0)).where(AssetGroup.id != group_id))
+        if Decimal(str(others)) + changes["target_pct"] > 100:
+            raise HTTPException(status_code=422, detail="Les cibles des regroupements dépassent 100 %.")
     for key, value in changes.items():
-        if value is not None or key == "color":
+        if value is not None or key in ("color", "target_pct"):
             setattr(group, key, value)
     db.commit()
     return serialize_group(group)

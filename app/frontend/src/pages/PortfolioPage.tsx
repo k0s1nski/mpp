@@ -4,6 +4,7 @@ import { describeRegeneration, request, type AccountSummary, type GeneratedText,
 import LineChart from "../components/LineChart";
 import { StatusPill } from "../components/SignalCard";
 import TodoPanel from "../components/TodoPanel";
+import AllocationPanel from "../components/AllocationPanel";
 import { longDay, money, num, quantity, ratio, signedMoney, today, trendClass, weight } from "../format";
 import { useBackgroundTask } from "../hooks/useBackgroundTask";
 import { routeHref } from "../router";
@@ -230,6 +231,8 @@ export default function PortfolioPage({ portfolio, performance, accounts, instru
           </section>
         </div>
       </div>
+
+      <AllocationPanel version={version} />
     </>
   );
 }
