@@ -46,7 +46,8 @@ uvx zizmor --persona=pedantic .github/workflows
   `k0s1nski/mpp` into the `k0s1nski` organization (project key `k0s1nski_mpp`), turn off
   Administration › Analysis Method › Automatic Analysis, generate a token and add it as the
   repository secret `SONAR_TOKEN`. Until then `Code quality` fails on purpose.
-- **Settings › Code security**: private vulnerability reporting, Dependabot alerts and
+- **Settings › Code security**: Dependency graph (the dependency review job fails with
+  `Forbidden` until it is on), private vulnerability reporting, Dependabot alerts and
   security updates, secret scanning and push protection on.
 - **Settings › Rules › Rulesets** for `main`: require a pull request, the status checks
   of `CI`, `Security` and `Code quality`, Code Scanning results (security alerts High or
