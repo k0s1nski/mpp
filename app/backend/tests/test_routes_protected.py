@@ -2,8 +2,8 @@
 
 import re
 
-from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
+from route_walk import http_routes
 
 PUBLIC = {
     ("GET", "/api/health"),
@@ -24,10 +24,9 @@ PUBLIC = {
 def _routes():
     import main
 
-    for route in main.app.routes:
-        if isinstance(route, APIRoute):
-            for method in route.methods - {"HEAD", "OPTIONS"}:
-                yield method, route.path
+    for methods, path in http_routes(main.app):
+        for method in methods - {"HEAD", "OPTIONS"}:
+            yield method, path
 
 
 def test_every_route_requires_auth(app_db):
