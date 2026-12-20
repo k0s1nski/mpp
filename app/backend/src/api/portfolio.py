@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
@@ -9,11 +10,12 @@ from sqlalchemy.orm import Session
 from auth.dependency import AccountScope, account_scope
 from database.init_db import get_session
 from models.schema import Instrument
+from services.allocation import allocation
 from services.accounting import account_summary, exposure_by_group, positions, summarise
 from services.explanations import latest_digest
 from services.groups import net_worth, totals_by_group
 from services.performance import performance
-from services.serialize import money, serialize_position, serialize_totals
+from services.serialize import jsonable, money, serialize_position, serialize_totals
 
 router = APIRouter(prefix="/api/portfolio", tags=["portfolio"])
 
@@ -54,3 +56,11 @@ def read_digest(db: Session = Depends(get_session), scope: AccountScope = Depend
     if scope.readable is not None:
         return None
     return latest_digest(db)
+
+
+@router.get("/allocation")
+def read_allocation(contribution: Decimal = Query(Decimal(0), ge=0, le=Decimal("100000000")),
+                    as_of: date | None = Query(None), db: Session = Depends(get_session),
+                    scope: AccountScope = Depends(account_scope)) -> dict:
+    """Current and target share of each grouping, the full rebalance, and where ``contribution`` should go."""
+    return jsonable(allocation(db, as_of or date.today(), scope.readable, contribution))

@@ -145,6 +145,17 @@ def digest_alert(db: Session) -> int:
                       "Ouvrez l'accueil pour le lire.", "/#/") for user_id in list(admins))
 
 
+def monthly_report_alert(db: Session, today: date) -> int:
+    """Once per user and month, from the first run of the next month; no figure in the text (lock screen)."""
+    from services.monthly_report import month_label, previous_month
+
+    month = previous_month(today)
+    key = month.isoformat()[:7]
+    return sum(notify(db, user.id, "monthly_report", key, f"Votre bilan de {month_label(month)} est prêt",
+                      "Patrimoine, revenus, dépenses et frais du mois.", f"/#/report?mois={key}")
+               for user in _subscribers(db))
+
+
 def after_collection(execution_id: int | None, today: date | None = None) -> int:
     """Everything worth a notification after a scheduled run; failures here never fail the run."""
     from database.init_db import SessionLocal
@@ -154,7 +165,7 @@ def after_collection(execution_id: int | None, today: date | None = None) -> int
     with SessionLocal() as db:
         execution = db.get(JobExecution, execution_id) if execution_id else None
         for step in (lambda: signal_alerts(db, today), lambda: consent_alerts(db), lambda: run_alerts(db, execution),
-                     lambda: digest_alert(db)):
+                     lambda: digest_alert(db), lambda: monthly_report_alert(db, today)):
             try:
                 sent += step()
                 db.commit()
@@ -164,4 +175,4 @@ def after_collection(execution_id: int | None, today: date | None = None) -> int
     return sent
 
 
-__all__ = ["after_collection", "consent_alerts", "deliver", "digest_alert", "notify", "run_alerts", "signal_alerts"]
+__all__ = ["after_collection", "consent_alerts", "deliver", "digest_alert", "monthly_report_alert", "notify", "run_alerts", "signal_alerts"]

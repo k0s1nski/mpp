@@ -73,6 +73,8 @@ class Instrument(Base):
     industry = Column(String, nullable=True)
     kind = Column(String(16), nullable=False, default="share")
     tracks_instrument_id = Column(Integer, ForeignKey("instrument.id"), nullable=True)
+    # Yearly ongoing charges (TER) of a fund or ETF, % of the amount held (fee analysis, ADR 0027).
+    ongoing_charges_pct = Column(Numeric(6, 4), nullable=True)
 
 
 class Institution(Base):
@@ -102,6 +104,8 @@ class AssetGroup(Base):
     color = Column(String(16), nullable=True)
     # Identifies a seeded group across renames, for the default mapping by account kind.
     seed_key = Column(String(24), nullable=True, unique=True)
+    # Target share of net worth, 0 to 100 (allocation and rebalancing, ADR 0027).
+    target_pct = Column(Numeric(5, 2), nullable=True)
 
 
 class Account(Base):

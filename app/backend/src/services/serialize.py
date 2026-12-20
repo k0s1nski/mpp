@@ -36,3 +36,18 @@ def serialize_position(position: Position) -> dict:
 
 def serialize_totals(totals: dict) -> dict:
     return {key: money(value) if isinstance(value, Decimal) else value for key, value in totals.items()}
+
+
+def jsonable(value):
+    """Decimals as 2-decimal strings, dates as ISO strings, recursively (service results for the API)."""
+    from datetime import date
+
+    if isinstance(value, Decimal):
+        return money(value)
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, dict):
+        return {key: jsonable(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [jsonable(item) for item in value]
+    return value
