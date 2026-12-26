@@ -9,7 +9,7 @@ test("home shows net worth per grouping, pockets taken off their parent", async 
 });
 
 test("rename Liquidités, move a Revolut pocket to a new group, home totals update", async ({ page, api }) => {
-  await page.goto("/#/settings");
+  await page.goto("/#/settings?partie=donnees");
   const section = page.getByRole("region", { name: "Regroupements" });
   const name = section.getByLabel("Nom du regroupement Liquidités");
   await name.fill("Trésorerie");
@@ -32,7 +32,7 @@ test("rename Liquidités, move a Revolut pocket to a new group, home totals upda
 });
 
 test("a grouping that still holds accounts cannot be deleted", async ({ page }) => {
-  await page.goto("/#/settings");
+  await page.goto("/#/settings?partie=donnees");
   const section = page.getByRole("region", { name: "Regroupements" });
   await section.getByRole("row", { name: /Liquidités/ }).getByRole("button", { name: "Supprimer" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Supprimer" }).click();
@@ -40,7 +40,7 @@ test("a grouping that still holds accounts cannot be deleted", async ({ page }) 
 });
 
 test("adding a pocket asks for its parent, amount and grouping", async ({ page, api }) => {
-  await page.goto("/#/settings");
+  await page.goto("/#/settings?partie=donnees");
   const section = page.getByRole("region", { name: "Regroupements" });
   await section.getByRole("button", { name: "Ajouter une poche" }).click();
   await section.getByLabel("Nom de la poche").fill("Impôts");

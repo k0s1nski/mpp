@@ -20,6 +20,15 @@ test.describe("Actualités", () => {
     expect(api.calls).toContain("GET /api/news?instrument_id=3");
   });
 
+  test("articles are gathered by holding until one is chosen", async ({ page }) => {
+    await page.goto("/#/news");
+    const articles = page.getByRole("region", { name: "Articles" });
+    await expect(articles.getByRole("heading", { level: 3 })).toHaveCount(2);
+    await expect(page.getByText("du plus récent au plus ancien")).toBeVisible();
+    await page.getByLabel("Valeur").selectOption("3");
+    await expect(articles.getByRole("heading", { level: 3 })).toHaveCount(0);
+  });
+
   test("fits the viewport", async ({ page }) => {
     await page.goto("/#/news");
     await expect(page.getByRole("region", { name: "Articles" })).toBeVisible();

@@ -54,8 +54,8 @@ export default function ReportPage({ version }: { version: number }) {
             <button type="button" className={yearly ? undefined : "active"} aria-pressed={!yearly} onClick={() => setSpan("month")}>Mois</button>
             <button type="button" className={yearly ? "active" : undefined} aria-pressed={yearly} onClick={() => { setYear(Number(month.slice(0, 4))); setSpan("year"); }}>Année</button>
           </div>
-          <button type="button" className="icon-button" onClick={() => move(-1)} aria-label={yearly ? "Année précédente" : "Mois précédent"}>‹</button>
-          <button type="button" className="icon-button" onClick={() => move(1)} disabled={running} aria-label={yearly ? "Année suivante" : "Mois suivant"}>›</button>
+          <button type="button" className="icon-button step" onClick={() => move(-1)} aria-label={yearly ? "Année précédente" : "Mois précédent"}>‹</button>
+          <button type="button" className="icon-button step" onClick={() => move(1)} disabled={running} aria-label={yearly ? "Année suivante" : "Mois suivant"}>›</button>
           <button type="button" className="button button-quiet button-small" onClick={() => window.print()}>Imprimer</button>
         </div>
       </section>

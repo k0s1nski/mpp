@@ -67,7 +67,7 @@ test("the notification link opens the month it names", async ({ page, api }) => 
 });
 
 test("group targets drive the allocation panel and split a contribution", async ({ page, api }) => {
-  await page.goto("/#/settings");
+  await page.goto("/#/settings?partie=donnees");
   const section = page.getByRole("region", { name: "Regroupements" });
   const cash = section.getByLabel("Cible de Liquidités en pourcentage du patrimoine");
   await cash.fill("cent dix");
@@ -134,7 +134,7 @@ test("an empty month and a failing report are explained", async ({ page, api }) 
 });
 
 test("a contribution larger than the gaps leaves an unallocated rest, and bad amounts are refused", async ({ page, api }) => {
-  await page.goto("/#/settings");
+  await page.goto("/#/settings?partie=donnees");
   const target = page.getByRole("region", { name: "Regroupements" }).getByLabel("Cible de Bourse en pourcentage du patrimoine");
   await target.fill("50");
   await target.press("Enter");

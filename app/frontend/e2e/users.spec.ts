@@ -5,7 +5,7 @@ test.describe("Utilisateurs", () => {
     api.override("POST", "/api/users", (route) => route.fulfill({ status: 201, json: {
       user: { ...users[1], id: 3, username: "camille", display_name: "Camille", role: "viewer", totp_enrolled: false },
       invitation_token: "tok-xyz" } }));
-    await page.goto("/#/settings");
+    await page.goto("/#/settings?partie=utilisateurs");
     const section = page.getByRole("region", { name: "Utilisateurs" });
     await section.getByRole("button", { name: "Inviter" }).click();
     await section.getByLabel("Identifiant").fill("camille");
@@ -21,7 +21,7 @@ test.describe("Utilisateurs", () => {
 
   test("disabling a user asks for confirmation", async ({ page, api }) => {
     api.override("PATCH", "/api/users/2", (route) => route.fulfill({ json: { ...users[1], disabled: true } }));
-    await page.goto("/#/settings");
+    await page.goto("/#/settings?partie=utilisateurs");
     const section = page.getByRole("region", { name: "Utilisateurs" });
     await section.getByRole("row", { name: /Bob/ }).getByRole("button", { name: "Désactiver" }).click();
     const dialog = page.getByRole("dialog", { name: "Désactiver Bob ?" });
@@ -41,7 +41,7 @@ test.describe("Utilisateurs", () => {
       }
       return route.fulfill({ json: { ...users[1], role: "viewer" } });
     });
-    await page.goto("/#/settings");
+    await page.goto("/#/settings?partie=utilisateurs");
     const section = page.getByRole("region", { name: "Utilisateurs" });
     await section.getByRole("row", { name: /Bob/ }).getByLabel("Rôle de Bob").selectOption({ label: "Lecture seule" });
     const prompt = page.getByRole("dialog", { name: "Confirmer avec votre code" });
@@ -59,7 +59,7 @@ test.describe("Utilisateurs", () => {
     await page.goto("/#/portfolio");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Placements");
     await expect(page.getByRole("button", { name: "Régénérer les analyses IA" })).toHaveCount(0);
-    await page.goto("/#/settings");
+    await page.goto("/#/settings?partie=utilisateurs");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Réglages");
     await expect(page.getByRole("region", { name: "Utilisateurs" })).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Apparence" })).toBeVisible();
@@ -67,7 +67,7 @@ test.describe("Utilisateurs", () => {
   });
 
   test("sessions and devices can be revoked", async ({ page, api }) => {
-    await page.goto("/#/settings");
+    await page.goto("/#/settings?partie=compte");
     const security = page.getByRole("region", { name: "Sécurité" });
     await expect(security.getByText("Firefox")).toBeVisible();
     await security.getByRole("row", { name: /Pixel 9/ }).getByRole("button", { name: "Révoquer" }).click();

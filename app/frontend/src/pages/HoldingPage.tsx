@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { AppState } from "../App";
 import { describeRegeneration, errorMessage, eventLabels, request, transactionLabels, type HoldingDetail, type HoldingRule, type NewsArticle, type Transaction } from "../api";
+import CardTable from "../components/CardTable";
 import ArticleList from "../components/ArticleList";
 import LineChart from "../components/LineChart";
 import PeriodPicker, { type Period } from "../components/PeriodPicker";
 import SignalCard from "../components/SignalCard";
-import { daysBetween, money, num, quantity, ratio, shortDay, signedMoney, trendClass } from "../format";
+import { daysBetween, frenchDates, money, num, quantity, ratio, shortDay, signedMoney, tradeAmount, trendClass } from "../format";
 import { useBackgroundTask } from "../hooks/useBackgroundTask";
 import { routeHref } from "../router";
 import { priceNote } from "./PortfolioPage";
@@ -130,7 +131,7 @@ export default function HoldingPage({ accounts, version, instrumentId, openDialo
           )}
           {detail.fundamentals_latest && (
             <dl className="returns">
-              <div><dt>PER</dt><dd>{detail.fundamentals_latest.pe?.toFixed(1) ?? "—"}</dd></div>
+              <div><dt>PER</dt><dd>{detail.fundamentals_latest.pe?.toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) ?? "—"}</dd></div>
               <div><dt>Rendement</dt><dd>{ratio(detail.fundamentals_latest.dividend_yield).replace("+", "")}</dd></div>
               <div><dt>Plus haut 1 an</dt><dd>{money(detail.fundamentals_latest.high_52w)}</dd></div>
             </dl>
@@ -157,8 +158,8 @@ export default function HoldingPage({ accounts, version, instrumentId, openDialo
             )}
             {detail.explanation ? (
               <>
-                <p>{detail.explanation.text}</p>
-                <small className="muted-line">Le {detail.explanation.date}, d'après les chiffres et les actualités ci-dessous ({detail.explanation.model}).</small>
+                <p>{frenchDates(detail.explanation.text)}</p>
+                <small className="muted-line">Le {shortDay(detail.explanation.date)}, d'après les chiffres et les actualités ci-dessous ({detail.explanation.model}).</small>
               </>
             ) : <p className="muted-line">Pas encore d'explication : elle est rédigée lors de la collecte du soir, ou maintenant avec « Rédiger maintenant », si un modèle de langage est configuré.</p>}
           </section>
@@ -191,7 +192,7 @@ export default function HoldingPage({ accounts, version, instrumentId, openDialo
           {detail.events_upcoming.length === 0 ? <p className="muted-line">Aucun événement annoncé.</p> : (
             <ul className="run-list">
               {detail.events_upcoming.map((event) => (
-                <li key={`${event.kind}-${event.date}`}><strong>{eventLabels[event.kind] ?? event.kind}</strong><span>{event.date}{event.amount ? ` · ${money(event.amount)}` : ""}</span></li>
+                <li key={`${event.kind}-${event.date}`}><strong>{eventLabels[event.kind] ?? event.kind}</strong><span>{shortDay(event.date)}{event.amount ? ` · ${money(event.amount)}` : ""}</span></li>
               ))}
             </ul>
           )}
@@ -207,17 +208,17 @@ export default function HoldingPage({ accounts, version, instrumentId, openDialo
         <div className="panel-heading holdings-heading"><h2 id="holding-transactions">Opérations</h2></div>
         {transactions.length === 0 ? <p className="muted-line">Aucune opération sur cette valeur.</p> : (
           <div className="table-scroll" tabIndex={0} role="region" aria-label="Historique de la valeur (défilement)">
-            <table>
+            <CardTable>
               <thead><tr><th scope="col">Date</th><th scope="col">Compte</th><th scope="col">Type</th><th scope="col">Quantité</th><th scope="col">Prix</th><th scope="col">Montant</th></tr></thead>
               <tbody>
                 {transactions.map((tx) => (
                   <tr key={tx.id}>
-                    <td>{tx.date}</td><td>{accountName(tx.account_id)}</td><td>{transactionLabels[tx.kind]}</td>
-                    <td>{tx.quantity ? quantity(tx.quantity) : "—"}</td><td>{tx.unit_price ? money(tx.unit_price) : "—"}</td><td>{tx.amount ? money(tx.amount) : "—"}</td>
+                    <td>{shortDay(tx.date)}</td><td>{accountName(tx.account_id)}</td><td>{transactionLabels[tx.kind]}</td>
+                    <td>{tx.quantity ? quantity(tx.quantity) : "—"}</td><td>{tx.unit_price ? money(tx.unit_price) : "—"}</td><td>{money(tradeAmount(tx))}</td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </CardTable>
           </div>
         )}
       </section>
@@ -230,7 +231,9 @@ function RuleEditor({ instrumentId, rule, onSaved }: { instrumentId: number; rul
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
-  useEffect(() => setForm(toForm(rule)), [rule]);
+  // By content: the same levels loaded again must not wipe what is being typed.
+  const saved = JSON.stringify(toForm(rule));
+  useEffect(() => setForm(JSON.parse(saved) as RuleForm), [saved]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

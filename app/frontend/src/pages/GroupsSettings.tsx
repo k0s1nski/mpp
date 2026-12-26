@@ -10,6 +10,7 @@ import {
   type AssetGroup,
   type GroupRole,
 } from "../api";
+import CardTable from "../components/CardTable";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { parseAmount } from "../format";
 
@@ -169,7 +170,7 @@ export default function GroupsSettings({ onChanged }: { onChanged?: () => void }
       )}
 
       <div className="table-scroll flat">
-        <table className="users-table">
+        <CardTable className="users-table">
           <thead><tr><th>Regroupement</th><th>Nature</th><th>Dans le patrimoine</th><th>Cible</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {groups.map((group) => (
@@ -206,7 +207,7 @@ export default function GroupsSettings({ onChanged }: { onChanged?: () => void }
               </tr>
             ))}
           </tbody>
-        </table>
+        </CardTable>
       </div>
 
       <div className="panel-heading subheading">
@@ -239,7 +240,7 @@ export default function GroupsSettings({ onChanged }: { onChanged?: () => void }
       )}
 
       <div className="table-scroll flat">
-        <table className="users-table">
+        <CardTable className="users-table">
           <thead><tr><th>Compte</th><th>Regroupement</th><th>Solde saisi</th></tr></thead>
           <tbody>
             {accounts.map((account) => {
@@ -270,7 +271,7 @@ export default function GroupsSettings({ onChanged }: { onChanged?: () => void }
               );
             })}
           </tbody>
-        </table>
+        </CardTable>
       </div>
 
       {toDelete && (

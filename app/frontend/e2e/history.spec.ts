@@ -61,7 +61,7 @@ test.describe("Import history", () => {
 
 test.describe("Run history", () => {
   test("Journal des exécutions expands a failed bank sync", async ({ page }) => {
-    await page.goto("/#/settings");
+    await page.goto("/#/settings?partie=donnees");
     const panel = page.locator("section[aria-labelledby='runs-title']");
     await expect(panel.getByRole("heading", { name: "Journal des exécutions" })).toBeVisible();
     const failed = panel.getByRole("row").filter({ hasText: "Partielle" });

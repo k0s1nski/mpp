@@ -130,7 +130,7 @@ def run_alerts(db: Session, execution: JobExecution | None) -> int:
         return 0
     admins = db.scalars(select(AppUser.id).where(AppUser.role == "admin", AppUser.disabled_at.is_(None)))
     return sum(notify(db, user_id, "run_failed", str(execution.id), "La collecte a échoué",
-                      "Aucune étape n'a abouti. Consultez le journal des exécutions.", "/#/settings")
+                      "Aucune étape n'a abouti. Consultez le journal des exécutions.", "/#/settings?partie=donnees")
                for user_id in list(admins))
 
 

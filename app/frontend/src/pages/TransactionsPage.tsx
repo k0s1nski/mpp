@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import type { AppState } from "../App";
 import { errorMessage, request, transactionLabels, type Instrument, type JobRun, type Transaction } from "../api";
+import CardTable from "../components/CardTable";
 import NavDialog from "../components/NavDialog";
-import { dateTime, money, quantity } from "../format";
+import { dateTime, money, quantity, shortDay, tradeAmount } from "../format";
 import { useBackgroundTask } from "../hooks/useBackgroundTask";
 import { useCanEdit } from "../auth/currentUser";
 import { askedAccount } from "../router";
@@ -40,7 +41,7 @@ export default function TransactionsPage({ accounts, instruments, version, reloa
   const funds = instruments.filter((item) => item.kind === "fund");
 
   async function remove(tx: Transaction) {
-    if (!window.confirm(`Supprimer l'opération du ${tx.date} ?`)) return;
+    if (!window.confirm(`Supprimer l'opération du ${shortDay(tx.date)} ?`)) return;
     try {
       await request(`/api/transactions/${tx.id}`, { method: "DELETE" });
       await reload();
@@ -54,9 +55,9 @@ export default function TransactionsPage({ accounts, instruments, version, reloa
       <section className="page-heading">
         <div>
           <h1>Opérations</h1>
-          <p className="subtitle">Achats, ventes, dividendes et frais, saisis à la main.</p>
+          <p className="subtitle">Achats, ventes, dividendes et frais, saisis ou importés.</p>
         </div>
-        {canEdit && <button className="button button-primary" onClick={() => openDialog({ mode: "create" })}>Ajouter une opération</button>}
+        {canEdit && <button type="button" className="button button-primary" onClick={() => openDialog({ mode: "create" })}>Ajouter une opération</button>}
       </section>
 
       <section className="panel holdings-panel" aria-labelledby="history-title">
@@ -77,31 +78,31 @@ export default function TransactionsPage({ accounts, instruments, version, reloa
             <p>Saisissez vos achats passés : la date, le prix et la quantité suffisent.</p>
           </div>
         ) : (
-          <div className="table-scroll">
-            <table>
+          <div className="table-scroll" tabIndex={0} role="region" aria-label="Opérations (défilement)">
+            <CardTable>
               <thead>
                 <tr><th scope="col">Date</th><th scope="col">Compte</th><th scope="col">Type</th><th scope="col">Valeur</th><th scope="col">Quantité</th><th scope="col">Prix</th><th scope="col">Montant</th><th scope="col"><span className="sr-only">Actions</span></th></tr>
               </thead>
               <tbody>
                 {transactions.map((tx) => (
                   <tr key={tx.id}>
-                    <td>{tx.date}{tx.unlock_date && <small className="cell-sub">déblocage {tx.unlock_date}</small>}</td>
+                    <td>{shortDay(tx.date)}{tx.unlock_date && <small className="cell-sub">déblocage {shortDay(tx.unlock_date)}</small>}</td>
                     <td>{accountName(tx.account_id)}</td>
                     <td>{transactionLabels[tx.kind]}</td>
                     <td>{instrument(tx.instrument_id)?.symbol ?? "—"}</td>
                     <td>{tx.quantity ? quantity(tx.quantity) : "—"}</td>
                     <td>{tx.unit_price ? money(tx.unit_price) : "—"}</td>
-                    <td>{tx.amount ? money(tx.amount) : "—"}{tx.fees && Number(tx.fees) > 0 && <small className="cell-sub">frais {money(tx.fees)}</small>}</td>
+                    <td>{money(tradeAmount(tx))}{tx.fees && Number(tx.fees) > 0 && <small className="cell-sub">frais {money(tx.fees)}</small>}</td>
                     <td className="row-actions">
                       {canEdit && <>
-                      <button className="button button-quiet button-small" aria-label={`Modifier l'opération du ${tx.date}`} onClick={() => openDialog({ mode: "edit", transaction: tx })}>Modifier</button>
-                      <button className="button button-quiet button-small" aria-label={`Supprimer l'opération du ${tx.date}`} onClick={() => void remove(tx)}>Supprimer</button>
+                      <button className="button button-quiet button-small" aria-label={`Modifier l'opération du ${shortDay(tx.date)}`} onClick={() => openDialog({ mode: "edit", transaction: tx })}>Modifier</button>
+                      <button className="button button-quiet button-small" aria-label={`Supprimer l'opération du ${shortDay(tx.date)}`} onClick={() => void remove(tx)}>Supprimer</button>
                       </>}
                     </td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </CardTable>
           </div>
         )}
       </section>

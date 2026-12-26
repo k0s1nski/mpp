@@ -57,7 +57,7 @@ test.describe("Valeur", () => {
   test("labels FCPE value as an estimate and explains locked units", async ({ page }) => {
     await page.goto("/#/holding/3");
     await expect(page.getByText(/estimation au/)).toBeVisible();
-    await expect(page.getByRole("region", { name: "Signal" }).getByText("Parts bloquées jusqu'au 2029-06-01")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Signal" }).getByText("Parts bloquées jusqu'au 1 juin 2029")).toBeVisible();
     await expect(page.getByText("Cours suivi : SOP.PA")).toBeVisible();
   });
 

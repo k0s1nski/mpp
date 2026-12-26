@@ -16,12 +16,16 @@ export default function NewsPage({ instruments, portfolio, version, setError }: 
       .catch((failure) => { setArticles([]); setError(errorMessage(failure, "Les actualités n'ont pas pu être chargées.")); });
   }, [instrumentId, version, setError]);
 
+  // Newest first, so a holding's place is that of its latest article.
+  const symbols = [...new Set((articles ?? []).map((article) => article.symbol))];
+  const grouped = !instrumentId && symbols.length > 1;
+
   return (
     <>
       <section className="page-heading">
         <div>
           <h1>Actualités</h1>
-          <p className="subtitle">Articles des 7 derniers jours sur vos valeurs, triés par pertinence.</p>
+          <p className="subtitle">Articles des 7 derniers jours sur vos valeurs, du plus récent au plus ancien.</p>
         </div>
         <div className="inline-filter">
           <label htmlFor="news-instrument">Valeur</label>
@@ -33,7 +37,12 @@ export default function NewsPage({ instruments, portfolio, version, setError }: 
       </section>
       <section className="panel" aria-labelledby="articles-title">
         <div className="panel-heading"><h2 id="articles-title">Articles</h2></div>
-        {articles === null ? <p className="muted-line">Chargement…</p> : <ArticleList articles={articles} empty="Aucun article pertinent cette semaine." />}
+        {articles === null ? <p className="muted-line">Chargement…</p> : grouped ? symbols.map((symbol) => (
+          <div className="news-group" key={symbol}>
+            <h3>{instruments.find((item) => item.symbol === symbol)?.name ?? symbol}</h3>
+            <ArticleList articles={articles.filter((article) => article.symbol === symbol)} empty="" />
+          </div>
+        )) : <ArticleList articles={articles} empty="Aucun article pertinent cette semaine." />}
       </section>
     </>
   );

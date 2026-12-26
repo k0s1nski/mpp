@@ -617,3 +617,52 @@ a.article-title:hover { color: var(--accent); }
   .movement-filters { padding: 0 15px 14px; }
   .month-name { font-size: 9px; }
 }
+
+/* Finishing touches (ADR 0029, lot 4). :where() keeps these defaults weaker than any page's own rule. */
+:where(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea) { min-height: 38px; padding: 7px 12px; border: 1px solid var(--border); color: var(--text); background: var(--panel-muted); font-size: 14px; }
+:where(input[type="checkbox"]) { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+:where(.inline-filter, .history-filters) { font-size: 13px; }
+.icon-button.step { font-family: system-ui, sans-serif; font-size: 26px; font-weight: 400; line-height: .8; }
+.panel .icon-button.step { background: var(--panel-muted); }
+/* Text of a full-width table lines up with the panel's title. */
+.holdings-panel :is(th, td):first-child { padding-left: 24px; }
+.holdings-panel :is(th, td):last-child { padding-right: 24px; }
+.holdings-panel > .muted-line { padding: 0 24px 22px; }
+.settings-page > .section-tabs { padding-top: 0; }
+.row-actions .button + .button { margin-left: 6px; }
+.muted-line + :is(.button, .run-list) { margin-top: 12px; }
+.news-group + .news-group { margin-top: 22px; }
+.news-group h3 { margin: 0 0 4px; font-size: 15px; }
+.field { display: grid; align-content: start; justify-items: start; gap: 7px; font-size: 13px; font-weight: 600; }
+.field :is(input, select) { width: 100%; max-width: 420px; font-weight: 400; }
+.import-format summary { width: fit-content; color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer; }
+.import-format .field { margin-top: 12px; }
+.import-form > .button { justify-self: start; }
+
+/* Tables on a phone: a card per row, each value beside its column's title (CardTable.tsx). */
+@media (max-width: 560px) {
+  .card-table.card-table { display: block; min-width: 0; }
+  .card-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .card-table tbody { display: block; }
+  .card-table tr { display: block; padding: 12px 15px; border-top: 1px solid var(--border); }
+  .card-table tbody tr:first-child { border-top: 0; }
+  .card-table :is(td, tbody th) { display: flow-root; padding: 5px 0; border: 0; text-align: right; white-space: normal; overflow-wrap: anywhere; }
+  .card-table :is(td, th)[data-label]::before { content: attr(data-label); float: left; max-width: 48%; margin-right: 12px; color: var(--muted); font-size: 12px; font-weight: 400; text-align: left; }
+  .card-table :is(td, th):is([data-label=""], tbody th)::before { content: none; }
+  .card-table tbody th { text-align: left; }
+  .card-table td:empty { display: none; }
+  .card-table td :is(input:not([type="checkbox"]), select) { max-width: 60%; }
+  /* Many short rows: two lines each, the wording and the amount first. */
+  .card-table.movements-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; }
+  .card-table.movements-table td { padding: 0; color: var(--muted); font-size: 12px; text-align: left; }
+  .card-table.movements-table td[data-label]::before { content: none; }
+  .card-table.movements-table td:nth-child(1) { order: 3; }
+  .card-table.movements-table td:nth-child(2) { order: 4; text-align: right; }
+  .card-table.movements-table td:nth-child(3) { order: 1; color: var(--text); font-size: 14px; }
+  .card-table.movements-table td:nth-child(4) { order: 6; text-align: right; }
+  .card-table.movements-table td:nth-child(5) { order: 5; }
+  .card-table.movements-table td:nth-child(5) select { max-width: 100%; }
+  .card-table.movements-table td:nth-child(6) { order: 2; color: var(--text); font-size: 14px; font-weight: 700; text-align: right; }
+  .holdings-panel .card-table :is(td, th) { padding-right: 0; padding-left: 0; }
+  .holdings-panel > .muted-line { padding: 0 15px 15px; }
+}

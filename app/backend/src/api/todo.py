@@ -144,12 +144,12 @@ def todo(db: Session = Depends(get_session), scope: AccountScope = Depends(accou
                            .order_by(JobExecution.started_at.desc()).limit(1))
         if latest is not None and latest.status == "failed":
             items.append({"code": "collection_failed", "severity": "alert", "title": "La dernière collecte a échoué",
-                          "detail": "Le journal des exécutions dit quelle étape.", "href": "#/settings",
+                          "detail": "Le journal des exécutions dit quelle étape.", "href": "#/settings?partie=donnees",
                           "action": "Voir le journal"})
         elif fresh["stale"] and not fresh["running"] and latest is not None:
             items.append({"code": "collection_late", "severity": "warn", "title": "Données en retard",
                           "detail": "La collecte du soir n'a pas tourné ; elle sera rattrapée au prochain passage.",
-                          "href": "#/settings", "action": "Voir le journal"})
+                          "href": "#/settings?partie=donnees", "action": "Voir le journal"})
     items += _signal_items(db, scope, today)
     order = {"alert": 0, "warn": 1, "info": 2}
     items.sort(key=lambda item: order[item["severity"]])
