@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime
 import ipaddress
+from typing import Callable
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
@@ -18,7 +19,7 @@ import config
 from auth import clock
 from auth.gateway import in_networks, parse_address
 from auth.service import _aware
-from models.auth import AddressWatch, AppUser, Intrusion
+from models.auth import AddressWatch, Intrusion
 from utils.logger import get_logger
 
 logger = get_logger("intrusion")
@@ -39,6 +40,7 @@ KIND_TEXT = {
     "console_refused": "Appairage tenté hors de l'adresse interne",
     "login_failed": "Connexion web refusée",
 }
+_listener: Callable[[str, str, bool, datetime.datetime], object] | None = None
 
 
 def watch_key(address: str | None) -> str:
@@ -111,29 +113,15 @@ def record(session, address: str | None, kind: str, zone: str) -> bool:
     session.commit()
     # Fixed words and a parsed address only: a line an outside fail2ban can read and nobody can forge.
     logger.warning("intrusion kind=%s zone=%s address=%s banned=%s", kind, zone, key, str(banned).lower())
-    _alert(key, kind, banned, now)
+    if _listener is not None:
+        _listener(key, kind, banned, now)
     return banned
 
 
-def _alert(key: str, kind: str, banned: bool, now: datetime.datetime) -> None:
-    from jobs import background
-
-    background.submit(f"intrusion:{key}:{kind}", lambda: notify_admins(key, kind, banned, now))
-
-
-def notify_admins(key: str, kind: str, banned: bool, now: datetime.datetime) -> int:
-    """Web Push to the admins, at most once per address, kind and day (and once more for a ban)."""
-    from database.init_db import SessionLocal
-    from services.notifications import notify
-
-    title = "Adresse bannie" if banned else "Tentative d'accès refusée"
-    dedupe = f"{key}:{kind}:{now.date().isoformat()}:{'ban' if banned else 'try'}"
-    with SessionLocal() as session:
-        admins = list(session.scalars(select(AppUser.id).where(AppUser.role == "admin", AppUser.disabled_at.is_(None))))
-        sent = sum(notify(session, user_id, "intrusion", dedupe, title, KIND_TEXT[kind], "/#/settings?partie=compte")
-                   for user_id in admins)
-        session.commit()
-    return sent
+def on_attempt(listener: Callable[[str, str, bool, datetime.datetime], object]) -> None:
+    """Who to tell about a refused attempt: the API plugs the notifications in (jobs/intrusion_alerts.py)."""
+    global _listener
+    _listener = listener
 
 
 def lift(session, address: str) -> bool:

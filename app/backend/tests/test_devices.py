@@ -262,7 +262,8 @@ def test_a_revoked_phone_is_out_at_once(app, owner, app_db):
     web, codes = owner
     phone = pair(app, web, codes)
     phone.unlock()
-    assert web.delete(f"/api/auth/devices/{phone.device_id}", headers=codes()).status_code == 204
+    revoked = web.delete(f"/api/auth/devices/{phone.device_id}", headers=codes())
+    assert revoked.status_code == 204
     assert phone.client().get("/api/v1/auth/me").status_code == 401
     assert phone.client().post("/api/v1/device/challenge").status_code == 401
     assert phone.client("edge", OUTSIDE).get("/internal/gate").status_code == 403
@@ -404,11 +405,12 @@ def test_a_locked_phone_still_gets_the_alerts(app, owner, background_jobs):
     _gate(app)
     items = phone.client().get("/api/v1/device/alerts").json()["items"]
     assert [(item["kind"], item["address"]) for item in items] == [("no_certificate", OUTSIDE)]
-    assert f"intrusion:{OUTSIDE}:no_certificate" in background_jobs
+    assert f"intrusion:{OUTSIDE}:no_certificate:False" in background_jobs
 
 
 def test_push_goes_once_a_day_per_address_and_kind(app, owner, app_db, monkeypatch, frozen):
-    from services import intrusion, notifications
+    from jobs import intrusion_alerts
+    from services import notifications
 
     sent = []
     monkeypatch.setattr(notifications, "deliver", lambda db, user_id, title, body, url="/": sent.append(title) or 1)
@@ -419,7 +421,7 @@ def test_push_goes_once_a_day_per_address_and_kind(app, owner, app_db, monkeypat
                                 endpoint_hash="i" * 64, p256dh="p", auth="a"))
         db.commit()
     for banned in (False, False, True):
-        intrusion.notify_admins(OUTSIDE, "no_certificate", banned, frozen["now"])
+        intrusion_alerts.notify_admins(OUTSIDE, "no_certificate", banned, frozen["now"])
     assert sent == ["Tentative d'accès refusée", "Adresse bannie"]
 
 

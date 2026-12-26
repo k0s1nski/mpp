@@ -37,6 +37,7 @@ from auth.dependency import require_user
 from auth.mobile_door import MobileDoorMiddleware
 from config import TRUSTED_PROXIES, WEBSOCKET_HOST, WEBSOCKET_PORT
 from database.init_db import init_database
+from jobs import intrusion_alerts
 from utils.logger import get_logger
 
 logger = get_logger("main")
@@ -62,6 +63,9 @@ async def lifespan(_app: FastAPI):
     if scheduler is not None:
         scheduler.stop()
 
+
+# Before the first request: a refused attempt must never go unannounced (ADR 0031).
+intrusion_alerts.install()
 
 app = FastAPI(
     title="Trading Back",

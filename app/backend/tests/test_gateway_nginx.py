@@ -60,6 +60,7 @@ class Gateway:
 
     def client_context(self, phone: Phone | None = None, certificate: str | None = None, key=None) -> ssl.SSLContext:
         context = ssl.create_default_context(cafile=str(self.folder / "server.crt"))
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
         context.verify_flags &= ~ssl.VERIFY_X509_STRICT
         if phone is not None or certificate:
             own = self.folder / f"client-{time.monotonic_ns()}.pem"
@@ -286,6 +287,7 @@ def test_a_relay_that_opens_the_tunnel_is_detected(gateway, tmp_path):
     """The app trusts one authority: a proxy ending TLS with any other certificate fails the handshake."""
     make_authority(tmp_path, "relay")
     context = ssl.create_default_context(cafile=str(tmp_path / "relay.crt"))
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     raw = socket.create_connection(("127.0.0.1", gateway.ports["lan"]), timeout=10)
     with raw, pytest.raises(ssl.SSLCertVerificationError):
         context.wrap_socket(raw, server_hostname="gateway.mpp.internal")

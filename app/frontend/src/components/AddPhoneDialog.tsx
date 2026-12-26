@@ -92,7 +92,7 @@ export default function AddPhoneDialog({ onClose, onAdded }: Props) {
             {codeField}
             <div className="modal-actions">
               <button type="button" className="button button-quiet" onClick={leave}>Annuler</button>
-              <button className="button button-primary" disabled={busy}>Afficher le QR code</button>
+              <button type="submit" className="button button-primary" disabled={busy}>Afficher le QR code</button>
             </div>
           </form>
         )}
@@ -112,7 +112,7 @@ export default function AddPhoneDialog({ onClose, onAdded }: Props) {
             {codeField}
             <div className="modal-actions">
               <button type="button" className="button button-danger" onClick={leave}>Refuser</button>
-              <button className="button button-primary" disabled={busy}>Accepter ce téléphone</button>
+              <button type="submit" className="button button-primary" disabled={busy}>Accepter ce téléphone</button>
             </div>
           </form>
         )}
