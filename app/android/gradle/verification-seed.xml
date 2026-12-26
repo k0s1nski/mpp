@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<verification-metadata xmlns="https://schema.gradle.org/dependency-verification" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="https://schema.gradle.org/dependency-verification https://schema.gradle.org/dependency-verification/dependency-verification-1.4.xsd">
+   <configuration>
+      <!-- Every file that runs or goes into the APK is checked. The descriptions (.pom, .module) are not: Gradle leaves
+           some out when it records them, and one that named another file would still be stopped by that file's checksum. -->
+      <verify-metadata>false</verify-metadata>
+      <verify-signatures>false</verify-signatures>
+   </configuration>
+   <components/>
+</verification-metadata>

@@ -36,6 +36,18 @@ updates:
     cooldown:
       default-days: 7
 
+  # The checksums (gradle/verification-metadata.xml) are recorded by hand on the branch: make android-lock.
+  - package-ecosystem: gradle
+    directory: /app/android
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      android:
+        patterns: ["*"]
+    cooldown:
+      default-days: 7
+
   - package-ecosystem: docker
     directories:
       - /app/backend

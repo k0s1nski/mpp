@@ -1,6 +1,7 @@
 {{- $ctx := dict "root" . "component" "frontend" }}
 {{- $name := include "trading-back.componentName" $ctx }}
 {{- $authority := include "trading-back.authoritySecret" . }}
+{{- $https := and .Values.ingress.enabled .Values.ingress.tls.enabled }}
 {{- $backend := include "trading-back.componentName" (dict "root" . "component" "backend") }}
 apiVersion: v1
 kind: ConfigMap
@@ -15,12 +16,29 @@ data:
         default $http_x_forwarded_proto;
         ""      $scheme;
     }
+    {{- if $https }}
+
+    # The ingress says how the browser came. Plain HTTP only gives the authority's certificate (ADR 0032).
+    map "$http_x_forwarded_proto $uri" $mpp_to_https {
+        default              "";
+        "http /autorite.crt" "";
+        "~^http "            1;
+    }
+    {{- end }}
 
     server {
         listen {{ .Values.frontend.port }};
         server_name _;
         root /usr/share/nginx/html;
         index index.html;
+        {{- if $https }}
+
+        # A fixed name, never the one the client sent.
+        if ($mpp_to_https) {
+            return 308 https://{{ .Values.ingress.host }}$request_uri;
+        }
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        {{- end }}
 
         add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" always;
         add_header X-Content-Type-Options "nosniff" always;
@@ -101,7 +119,7 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
       annotations:
-        checksum/nginx: {{ .Values.frontend | toJson | sha256sum }}-{{ .Values.backend.service.port }}-authority
+        checksum/nginx: {{ list .Values.frontend .Values.backend.service.port .Values.ingress | toJson | sha256sum }}-https
         {{- with .Values.frontend.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}

@@ -30,6 +30,8 @@ Let's Encrypt does not sign names like `home.lan`.
 - **The gateway** serves the internal address with TLS 1.3 only and HSTS, with a certificate for
   `mobile.consoleHost` (`mobile.tls`, on by default with the gateway). Port 80 redirects to
   that fixed name, whatever `Host` says, and never forwards anything to the API.
+- **With an ingress** instead of the gateway, the pages redirect plain HTTP the same way, from
+  the scheme that the ingress reports.
 - The gateway reloads nginx when Kubernetes updates the certificate, without a restart.
 - **The authority's certificate is downloadable** at `http://<internal name>/autorite.crt`.
   It is public, but a download over HTTP can be replaced on the way, so the owner compares

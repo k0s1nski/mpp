@@ -8,7 +8,7 @@ HOST ?= 127.0.0.1
 PORT ?= 8000
 DEBUG_PORT ?= 5678
 
-.PHONY: run mcp setup-admin test coverage lint security security-sast security-deps security-secrets frontend-e2e build sync debug frontend-install frontend-build docker-build db-upgrade compose-up compose-down compose-logs compose-collector compose-setup-admin openapi openapi-check compose-backup compose-restore-check
+.PHONY: run mcp setup-admin test coverage lint security security-sast security-deps security-secrets frontend-e2e build sync debug frontend-install frontend-build docker-build db-upgrade compose-up compose-down compose-logs compose-collector compose-setup-admin openapi openapi-check android-test android-link-test android-device-test android-smoke android-lock compose-backup compose-restore-check
 
 run:
 	@echo "Starting Trading Back..."
@@ -59,6 +59,36 @@ openapi:
 
 openapi-check:
 	PYTHONPATH=app/backend/src $(UV) run --project app/backend -- python -m api_contract check
+
+# Android app (ADR 0031). The Android SDK is needed for everything but android-link-test.
+GRADLE = app/android/gradlew -p app/android --console=plain
+ANDROID_HARNESS = PYTHONPATH=app/backend/src:app/backend/tests $(UV) run --project app/backend -- python app/backend/tests/android_harness.py
+
+android-test:
+	@# Android lint and JVM tests of the app, with coverage for SonarQube Cloud.
+	$(GRADLE) :link:test :app:lintRelease :app:testDebugUnitTest koverXmlReport
+
+android-link-test:
+	@# The app's link code against the chart's nginx and the real API: pairing, unlock, reads, renewal, revocation.
+	PECULE_ANDROID_TEST="./gradlew --console=plain :link:test --tests *RealGatewayTest" $(ANDROID_HARNESS)
+
+ANDROID_LOCK_HOME ?= $(CURDIR)/app/android/build/lock-home
+android-lock:
+	@# After changing a version: records the exact versions in the APK and the checksum of every build dependency.
+	@# An empty Gradle home: a file that Gradle already knows would be left out, and refused on another computer.
+	rm -rf $(ANDROID_LOCK_HOME)/caches app/android/gradle/verification-metadata.xml
+	GRADLE_USER_HOME=$(ANDROID_LOCK_HOME) $(GRADLE) --no-daemon :app:dependencies --write-locks -q > /dev/null
+	cp app/android/gradle/verification-seed.xml app/android/gradle/verification-metadata.xml
+	GRADLE_USER_HOME=$(ANDROID_LOCK_HOME) $(GRADLE) --no-daemon --write-verification-metadata sha256 --no-build-cache --rerun-tasks :link:test :app:lintRelease :app:testDebugUnitTest :app:assembleRelease :app:assembleDebugAndroidTest koverXmlReport
+
+android-smoke:
+	@# The release build, shrunk as the owner installs it, starts on the connected virtual phone.
+	app/android/smoke.sh
+
+android-device-test:
+	@# The app on the connected virtual phone (10.0.2.2 is this computer), against the same nginx and API.
+	PECULE_PHONE_HOST=10.0.2.2 PECULE_CONTROL_PORT=8765 \
+	PECULE_ANDROID_TEST="./gradlew --console=plain :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.harness=10.0.2.2:8765" $(ANDROID_HARNESS)
 
 lint:
 	$(UV) run --project app/backend -- ruff check app/backend/src app/backend/tests app/backend/migrations

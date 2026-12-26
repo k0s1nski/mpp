@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Pti\'Pécule</string>
+
+    <string name="nav_home">Accueil</string>
+    <string name="nav_accounts">Comptes</string>
+    <string name="nav_movements">Mouvements</string>
+    <string name="nav_placements">Placements</string>
+    <string name="nav_security">Sécurité</string>
+    <string name="retry">Réessayer</string>
+    <string name="cancel">Annuler</string>
+    <string name="lock">Verrouiller</string>
+
+    <string name="link_title">Relier ce téléphone</string>
+    <string name="link_steps">Sur le Wi-Fi de la maison, ouvrez l\'application web à son adresse interne, puis Réglages › Compte › Sécurité › Ajouter un téléphone. Scannez ensuite le QR code affiché.</string>
+    <string name="link_scan">Scanner le QR code</string>
+    <string name="link_camera">L\'appareil photo sert uniquement à lire le QR code. Autorisez-le dans les réglages du téléphone.</string>
+    <string name="link_scan_help">Placez le QR code dans le cadre.</string>
+    <string name="link_wrong_qr">Ce QR code ne vient pas de votre serveur.</string>
+    <string name="link_prompt">Créer la clé de ce téléphone</string>
+    <string name="link_sending">Présentation au serveur…</string>
+    <string name="link_compare_title">Comparez les deux écrans</string>
+    <string name="link_compare">La page doit afficher exactement ce numéro. S\'il est différent, refusez.</string>
+    <string name="link_waiting">En attente de votre accord sur la page…</string>
+    <string name="link_number">Numéro à comparer : %1$s</string>
+    <string name="link_no_biometrics">Ajoutez d\'abord une empreinte ou un visage dans les réglages du téléphone : ils ouvrent l\'application.</string>
+    <string name="link_no_vault">Ce téléphone n\'a pas de coffre matériel pour les clés : il ne peut pas être relié.</string>
+    <string name="link_ended">Cet appairage est terminé ou a été refusé. Demandez un nouveau QR code.</string>
+
+    <string name="unlock_title">Application verrouillée</string>
+    <string name="unlock_action">Déverrouiller</string>
+    <string name="unlock_prompt">Ouvrir mon pécule</string>
+    <string name="unlock_keys_changed">Les empreintes ou visages de ce téléphone ont changé. Par sécurité, reliez-le à nouveau.</string>
+    <string name="unlock_refused">Le serveur a refusé ce déverrouillage.</string>
+    <string name="biometrics_failed">Le téléphone n\'a pas pu vérifier votre empreinte ou votre visage.</string>
+
+    <string name="trouble_unreachable">Le serveur ne répond pas. Vérifiez votre connexion.</string>
+    <string name="trouble_impostor">Un autre serveur a répondu à la place du vôtre. Rien ne lui a été envoyé. Méfiez-vous de ce réseau.</string>
+    <string name="trouble_refused">Le serveur a fermé la porte : ce téléphone n\'est peut-être plus accepté.</string>
+    <string name="trouble_other">Le serveur a répondu par une erreur.</string>
+
+    <string name="net_worth">Patrimoine net</string>
+    <string name="partial">Montant partiel : une valeur manque.</string>
+    <string name="over_90_days">%1$s en 90 jours</string>
+    <string name="chart_description">Évolution du patrimoine sur 90 jours</string>
+    <string name="updated">Données du %1$s</string>
+    <string name="updated_late">Données en retard, dernières du %1$s</string>
+    <string name="never_updated">Aucune collecte pour le moment</string>
+    <string name="todo">À faire</string>
+    <string name="todo_none">Rien à faire pour le moment.</string>
+    <string name="ungrouped">Autres comptes</string>
+    <string name="accounts_none">Aucun compte pour le moment.</string>
+    <string name="unknown_amount">Montant inconnu</string>
+    <string name="reported_on">Solde du %1$s</string>
+    <string name="previous_month">Mois précédent</string>
+    <string name="next_month">Mois suivant</string>
+    <string name="income">Revenus</string>
+    <string name="spending">Dépenses</string>
+    <string name="movements_none">Aucun mouvement ce mois-ci.</string>
+    <string name="movements_cut">Seuls les 1 000 derniers mouvements sont affichés.</string>
+    <string name="placements_value">Valeur des placements</string>
+    <string name="unrealised">%1$s de plus-value latente</string>
+    <string name="unrealised_loss">%1$s de moins-value latente</string>
+    <string name="placements_none">Aucun placement pour le moment.</string>
+    <string name="position_line">%1$s × %2$s</string>
+    <string name="position_estimate">estimation</string>
+    <string name="position_missing">Cours attendu</string>
+
+    <string name="attempts">Tentatives refusées</string>
+    <string name="attempts_period">Sur les sept derniers jours.</string>
+    <string name="attempts_none">Personne n\'a essayé d\'entrer.</string>
+    <string name="attempt_line">%1$s · %2$s</string>
+    <plurals name="attempt_count">
+        <item quantity="one">%1$d essai</item>
+        <item quantity="many">%1$d essais</item>
+        <item quantity="other">%1$d essais</item>
+    </plurals>
+    <string name="notifications_off">Les alertes sont coupées dans les réglages du téléphone.</string>
+    <string name="notifications_allow">Autoriser les alertes</string>
+    <string name="this_phone">Ce téléphone</string>
+    <string name="this_phone_until">Certificat valable jusqu\'au %1$s, renouvelé tout seul.</string>
+    <string name="this_phone_lost">Téléphone perdu ? Sur la page interne : Réglages › Compte › Sécurité › Révoquer.</string>
+    <string name="forget">Oublier ce serveur</string>
+    <string name="forget_title">Oublier ce serveur ?</string>
+    <string name="forget_text">Les clés de ce téléphone seront effacées. Il faudra un nouveau QR code pour le relier. Pensez aussi à le révoquer sur la page interne.</string>
+    <string name="forget_confirm">Effacer les clés</string>
+
+    <string name="channel_attempts">Tentatives d\'accès</string>
+    <string name="channel_attempts_text">Quand quelqu\'un essaie d\'entrer sur votre serveur.</string>
+    <string name="notification_title">Tentative d\'accès refusée</string>
+    <string name="notification_hidden">Ouvrez l\'application pour voir le détail.</string>
+    <string name="notification_text">%1$s : %2$s</string>
+    <plurals name="notification_more">
+        <item quantity="one">%1$s : %2$s, et %3$d autre</item>
+        <item quantity="many">%1$s : %2$s, et %3$d autres</item>
+        <item quantity="other">%1$s : %2$s, et %3$d autres</item>
+    </plurals>
+</resources>
