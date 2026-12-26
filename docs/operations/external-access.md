@@ -1,5 +1,8 @@
 # Edge nginx: exposing Mon Pti'Pécule outside the private network
 
+> The Android app does not need this page: it uses an encrypted tunnel to the cluster
+> ([android.md](android.md)). Publishing the web pages as below is optional, and safer left out.
+
 ADR 0021. The app runs in plain HTTP on the private network (Compose or Helm).
 An nginx on the edge of that network, owned by you, is the only thing reachable
 from the internet: it terminates TLS with a Let's Encrypt certificate and
@@ -42,7 +45,7 @@ Copy both files from the end of this page.
 ## What it enforces
 
 - HTTPS only, HSTS one year (no `preload`, so you can still change your mind).
-- 5 requests a minute per address on `login`, `token`, `refresh`,
+- 5 requests a minute per address on `login`,
   `invitations` and `totp` (burst 5), on top of the account lockout in the API
   (5 failures in 15 minutes).
 - Uploads up to 10 MB (statement imports).
@@ -62,7 +65,7 @@ Validate a change with `nginx -t` before reloading.
 # TLS ends here (Let's Encrypt via certbot); the app stays plain HTTP on the private network.
 # Replace mpp.example.com and the upstream address, then: nginx -t && systemctl reload nginx.
 
-# Login, token, refresh, invitation and TOTP enrolment: 5 requests a minute per address.
+# Login, invitation and TOTP enrolment: 5 requests a minute per address.
 limit_req_zone $binary_remote_addr zone=mpp_auth:10m rate=5r/m;
 limit_req_status 429;
 
@@ -112,7 +115,7 @@ server {
         return 404;
     }
 
-    location ~ ^/api/auth/(login|token|refresh|invitations|totp) {
+    location ~ ^/api/auth/(login|invitations|totp) {
         limit_req zone=mpp_auth burst=5 nodelay;
         proxy_pass http://mpp_frontend;
         include /etc/nginx/conf.d/mpp-proxy.inc;

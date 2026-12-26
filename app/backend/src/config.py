@@ -88,3 +88,23 @@ TRUSTED_PROXIES = tuple(
     for address in os.getenv("TRUSTED_PROXIES", "127.0.0.1").split(",")
     if address.strip()
 )
+
+
+def _addresses(name: str) -> tuple[str, ...]:
+    return tuple(item.strip() for item in os.getenv(name, "").split(",") if item.strip())
+
+
+# Mobile gateway (ADR 0031). Its headers are believed only with this shared secret; without it, or without
+# a console host and home networks, no phone can be paired.
+GATEWAY_SECRET = _read_secret("GATEWAY_SECRET", "GATEWAY_SECRET_FILE") or ""
+# Host names on which a phone may be accepted: the internal address served by the gateway itself.
+CONSOLE_HOSTS = _addresses("CONSOLE_HOSTS")
+# Networks (CIDR) the owner's own machines are on, and the addresses of the edge proxy.
+HOME_NETWORKS = _addresses("HOME_NETWORKS")
+EDGE_ADDRESSES = _addresses("EDGE_ADDRESSES")
+# Where the app reaches the gateway, home address first, written in the pairing QR code.
+MOBILE_URLS = _addresses("MOBILE_URLS")
+# Authority that signs the phones' certificates, and the certificate of the one that signed the gateway's.
+DEVICE_CA_CERT_FILE = os.getenv("DEVICE_CA_CERT_FILE", "")
+DEVICE_CA_KEY_FILE = os.getenv("DEVICE_CA_KEY_FILE", "")
+SERVER_CA_CERT_FILE = os.getenv("SERVER_CA_CERT_FILE", "")

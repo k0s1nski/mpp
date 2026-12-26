@@ -59,7 +59,7 @@ flowchart LR
 | Collector | New `banks` stage before `signals`: Enable Banking balances and transactions; consent expiry check. |
 | PostgreSQL | Only production database; new tables from ADR 0020 and ADR 0021. |
 | MCP server | Unchanged, local only; gains read tools for accounts and cash. |
-| Android | Phase 1 PWA; phase 2 Kotlin/Compose with Keystore-held refresh token. |
+| Android | PWA, then a Kotlin/Compose app linked by hardware keys through a mutual-TLS gateway (ADR 0031). |
 
 ## Data sources
 
@@ -102,7 +102,7 @@ SQLite stays for tests and quick local runs only.
 | One user sees another's accounts | Roles (`admin`, `member`, `viewer`), explicit sharing per account (`account_access`), one query helper that filters every account read. |
 | Brute force | Edge `limit_req`, account lockout, `auth_event` audit. |
 | Session theft (web) | `HttpOnly; Secure; SameSite=Strict` cookie, idle and absolute expiry, CSRF Origin check. |
-| Stolen phone | Short access tokens, rotating refresh tokens in the Keystore behind biometrics, revoke a device from Réglages. |
+| Stolen phone | Keys that never leave the phone, a biometric check per unlock, 15-minute tokens tied to its certificate, revoke it from Réglages (ADR 0031). |
 | Database or backup leak | Encrypted disk and backups; sensitive columns encrypted in the backend with keys kept outside the database; masked IBANs for display. |
 | Leaked API keys or bank sessions | Never returned by the API or logged; rotate with the existing key-rotation command. |
 | Personal sample files in git | `/samples/` ignored by git; parser tests use anonymised fixtures. |

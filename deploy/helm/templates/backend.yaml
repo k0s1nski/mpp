@@ -73,6 +73,24 @@ spec:
               value: {{ .Values.backend.scheduler.bankSyncTimes | quote }}
             - name: SCHEDULER_TIMEZONE
               value: {{ .Values.backend.scheduler.timeZone | quote }}
+            {{- if .Values.mobile.enabled }}
+            - name: GATEWAY_SECRET_FILE
+              value: /run/mobile/gateway-secret
+            - name: SERVER_CA_CERT_FILE
+              value: /run/mobile/server-ca.crt
+            - name: DEVICE_CA_CERT_FILE
+              value: /run/mobile/device-ca.crt
+            - name: DEVICE_CA_KEY_FILE
+              value: /run/mobile/device-ca.key
+            - name: CONSOLE_HOSTS
+              value: {{ required "mobile.consoleHost is required when mobile.enabled=true" .Values.mobile.consoleHost | quote }}
+            - name: HOME_NETWORKS
+              value: {{ required "mobile.homeNetworks is required when mobile.enabled=true" (join "," .Values.mobile.homeNetworks) | quote }}
+            - name: EDGE_ADDRESSES
+              value: {{ join "," .Values.mobile.edgeAddresses | quote }}
+            - name: MOBILE_URLS
+              value: {{ required "mobile.urls is required when mobile.enabled=true" (join "," .Values.mobile.urls) | quote }}
+            {{- end }}
           ports:
             - name: http
               containerPort: {{ .Values.backend.port }}
@@ -101,10 +119,26 @@ spec:
             - name: app-secrets
               mountPath: /run/secrets
               readOnly: true
+            {{- if .Values.mobile.enabled }}
+            - name: mobile
+              mountPath: /run/mobile
+              readOnly: true
+            {{- end }}
             - name: tmp
               mountPath: /tmp
       volumes:
         {{- include "trading-back.secretVolume" . | nindent 8 }}
+        {{- if .Values.mobile.enabled }}
+        - name: mobile
+          secret:
+            secretName: {{ include "trading-back.mobileSecretName" . }}
+            defaultMode: 0440
+            items:
+              {{- range list "gateway-secret" "server-ca.crt" "device-ca.crt" "device-ca.key" }}
+              - key: {{ . }}
+                path: {{ . }}
+              {{- end }}
+        {{- end }}
         - name: tmp
           emptyDir: {}
       {{- with .Values.backend.nodeSelector }}

@@ -10,6 +10,7 @@ One `helm install` deploys the whole Trading Back (MPP) stack:
 | Daily collector | API built-in scheduler (ADR 0025); optional CronJob | Collection at 18:45 Paris, banks at 07:00 and 13:00, catch-up after downtime |
 | Ollama | Deployment + Service + PVC | Optional local LLM, off by default |
 | Ingress | Ingress | Optional, with optional cert-manager TLS |
+| Mobile gateway (nginx) | Deployment + Service (LoadBalancer) + ConfigMap + Secret | Optional, for the Android app |
 | Secrets | Secret | PostgreSQL password and Fernet settings key generated for you |
 
 Requirements: Kubernetes 1.27+, Helm 3, a default StorageClass (or set
@@ -151,6 +152,10 @@ helm upgrade --install mpp deploy/helm -n mpp -f my-values.yaml
 | `ingress.tls.enabled` | `false` | HTTPS through cert-manager |
 | `ingress.tls.clusterIssuer` | `letsencrypt-prod` | ClusterIssuer name |
 | `ingress.tls.secretName` | `<release>-trading-back-tls` | Certificate Secret |
+| `mobile.enabled` | `false` | Gateway for the Android app, with its own load-balancer address (ADR 0031, `docs/operations/android.md`) |
+| `mobile.consoleHost`, `mobile.homeNetworks`, `mobile.urls` | empty | Internal name, home networks and addresses given to the app; required when enabled |
+| `mobile.edgeAddresses` | `[]` | Your internet proxy; empty means no outside listener |
+| `mobile.service.loadBalancerIP` / `.annotations` | empty | Address asked from the load balancer |
 | `podSecurityContext`, `containerSecurityContext` | non-root 10001, read-only root fs | App container security |
 
 Each component also accepts `nodeSelector`, `tolerations` and `affinity`.

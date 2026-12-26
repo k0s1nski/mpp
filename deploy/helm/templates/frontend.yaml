@@ -34,6 +34,8 @@ data:
             proxy_set_header X-Real-IP $remote_addr;
             proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
             proxy_set_header X-Forwarded-Proto $mpp_forwarded_proto;
+            # Only the mobile gateway may say who a phone is (ADR 0031).
+            proxy_set_header X-Mpp-Gateway "";
         }
 
         # The service worker and manifest must be revalidated so a new release reaches installed apps.
