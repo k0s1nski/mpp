@@ -51,6 +51,9 @@ jobs:
       - name: Install locked Python dependencies
         run: make sync
 
+      - name: Install nginx for the gateway tests
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends nginx-core
+
       - name: Backend tests with coverage
         run: make coverage
 

@@ -1,6 +1,6 @@
-"""Login, logout, mobile tokens, invitations and TOTP enrolment (ADR 0021).
+"""Login, logout, invitations, TOTP enrolment and the caller's phones (ADR 0021, 0031).
 
-Public routes: login, token, refresh, invitations, totp/start and totp/confirm.
+Public routes: login, invitations, totp/start and totp/confirm. Phones sign in elsewhere (api/devices.py).
 Every other route here needs a signed-in user.
 """
 
@@ -14,11 +14,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from api.settings import require_same_origin
-from auth import service, sessions, tokens
+from auth import devices, gateway, service, sessions
 from auth.dependency import client_ip, is_https, raise_auth, require_recent_totp, require_user
 from auth.users import public_view
 from database.init_db import get_session
 from models.auth import AppUser, Device
+from services import intrusion
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -27,14 +28,6 @@ class LoginIn(BaseModel):
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=256)
     code: str = Field(min_length=1, max_length=32)
-
-
-class TokenIn(LoginIn):
-    device_name: str = Field(min_length=1, max_length=128)
-
-
-class RefreshIn(BaseModel):
-    refresh_token: str = Field(min_length=1, max_length=256)
 
 
 class PasswordIn(BaseModel):
@@ -55,6 +48,8 @@ def login(payload: LoginIn, request: Request, response: Response, db: Session = 
     try:
         user = service.authenticate(db, payload.username, payload.password, payload.code, client_ip(request))
     except service.AuthError as error:
+        if error.code in ("invalid", "locked"):
+            intrusion.record(db, client_ip(request), "login_failed", gateway.door(request).zone)
         raise_auth(error)
     value = sessions.create(db, user, request.headers.get("user-agent"))
     response.set_cookie(sessions.COOKIE_NAME, value, httponly=True, samesite="strict", secure=is_https(request),
@@ -90,35 +85,21 @@ def update_me(payload: MePatch, user: AppUser = Depends(require_user), db: Sessi
     return public_view(user)
 
 
-@router.post("/token")
-def issue_token(payload: TokenIn, request: Request, db: Session = Depends(get_session)) -> dict:
-    try:
-        user = service.authenticate(db, payload.username, payload.password, payload.code, client_ip(request))
-    except service.AuthError as error:
-        raise_auth(error)
-    return tokens.issue(db, user, payload.device_name, client_ip(request))
-
-
-@router.post("/refresh")
-def refresh_token(payload: RefreshIn, request: Request, db: Session = Depends(get_session)) -> dict:
-    try:
-        return tokens.refresh(db, payload.refresh_token, client_ip(request))
-    except service.AuthError as error:
-        raise_auth(error)
-
-
 @router.get("/sessions")
 def list_sessions(request: Request, user: AppUser = Depends(require_user), db: Session = Depends(get_session)) -> dict:
     current = getattr(request.state, "web_session", None)
-    devices = db.scalars(select(Device).where(Device.user_id == user.id, Device.revoked_at.is_(None))
+    phones = db.scalars(select(Device).where(Device.user_id == user.id, Device.revoked_at.is_(None))
                          .order_by(Device.id))
     return {
         "web_sessions": [{"created_at": row.created_at.isoformat(), "last_seen_at": row.last_seen_at.isoformat(),
                           "user_agent": row.user_agent, "current": current is not None and row.id_hash == current.id_hash}
                          for row in sessions.live_sessions(db, user)],
         "devices": [{"id": device.id, "name": device.name, "created_at": device.created_at.isoformat(),
-                     "last_seen_at": device.last_seen_at.isoformat() if device.last_seen_at else None}
-                    for device in devices],
+                     "last_seen_at": device.last_seen_at.isoformat() if device.last_seen_at else None,
+                     "last_address": device.last_address,
+                     "certificate_expires_at": (device.certificate_expires_at.isoformat()
+                                                if device.certificate_expires_at else None)}
+                    for device in phones],
     }
 
 
@@ -129,7 +110,7 @@ def revoke_device(device_id: int, request: Request, user: AppUser = Depends(requ
     device = db.get(Device, device_id)
     if device is None or (device.user_id != user.id and user.role != "admin"):
         raise HTTPException(status_code=404, detail="Appareil introuvable.")
-    tokens.revoke_device(db, device, user, client_ip(request))
+    devices.revoke_device(db, device, user, client_ip(request))
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

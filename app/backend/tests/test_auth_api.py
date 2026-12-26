@@ -1,4 +1,4 @@
-"""Web sessions, mobile tokens, roles and per-account access over HTTP (ADR 0021)."""
+"""Web sessions, roles and per-account access over HTTP (ADR 0021)."""
 
 import re
 from datetime import date, datetime, timedelta, timezone
@@ -92,64 +92,6 @@ def test_session_absolute_expiry(app, app_db, frozen):
     assert client.get("/api/auth/me").status_code == 401
 
 
-def _token(app, secret, username="owner"):
-    response = TestClient(app).post("/api/auth/token", json={
-        "username": username, "password": PASSWORD, "code": pyotp.TOTP(secret).now(), "device_name": "Pixel 9"})
-    assert response.status_code == 200, response.text
-    return response.json()
-
-
-def test_refresh_rotates_and_reuse_revokes_family(app, app_db):
-    secret = make_user(app_db, "owner")
-    first = _token(app, secret)
-    assert first["expires_in"] == 900
-    bearer = TestClient(app, headers={"Authorization": f"Bearer {first['access_token']}"})
-    assert bearer.get("/api/auth/me").json()["username"] == "owner"
-
-    plain = TestClient(app)
-    second = plain.post("/api/auth/refresh", json={"refresh_token": first["refresh_token"]})
-    assert second.status_code == 200
-    second = second.json()
-    assert second["refresh_token"] != first["refresh_token"]
-    assert TestClient(app, headers={"Authorization": f"Bearer {first['access_token']}"}).get("/api/auth/me").status_code == 401
-
-    reuse = plain.post("/api/auth/refresh", json={"refresh_token": first["refresh_token"]})
-    assert reuse.status_code == 401
-    assert plain.post("/api/auth/refresh", json={"refresh_token": second["refresh_token"]}).status_code == 401
-    assert TestClient(app, headers={"Authorization": f"Bearer {second['access_token']}"}).get("/api/auth/me").status_code == 401
-
-
-def test_access_token_expires_after_15_minutes(app, app_db, frozen):
-    secret = make_user(app_db, "owner", now=NOW)
-    response = TestClient(app).post("/api/auth/token", json={
-        "username": "owner", "password": PASSWORD, "code": pyotp.TOTP(secret).at(NOW), "device_name": "Pixel"})
-    bearer = TestClient(app, headers={"Authorization": f"Bearer {response.json()['access_token']}"})
-    frozen["now"] = NOW + timedelta(minutes=14)
-    assert bearer.get("/api/auth/me").status_code == 200
-    frozen["now"] = NOW + timedelta(minutes=16)
-    assert bearer.get("/api/auth/me").status_code == 401
-
-
-def test_revoked_device_loses_access(app, app_db):
-    secret = make_user(app_db, "owner")
-    tokens = _token(app, secret)
-    web = _client(app)
-    login(web, "owner", secret)
-    sessions = web.get("/api/auth/sessions").json()
-    device_id = sessions["devices"][0]["id"]
-    assert web.delete(f"/api/auth/devices/{device_id}", headers={"X-TOTP-Code": pyotp.TOTP(secret).now()}).status_code == 204
-    assert TestClient(app, headers={"Authorization": f"Bearer {tokens['access_token']}"}).get("/api/auth/me").status_code == 401
-    assert TestClient(app).post("/api/auth/refresh", json={"refresh_token": tokens["refresh_token"]}).status_code == 401
-
-
-def test_bearer_mutation_needs_no_origin(app, app_db):
-    secret = make_user(app_db, "owner")
-    tokens = _token(app, secret)
-    client = TestClient(app, headers={"Authorization": f"Bearer {tokens['access_token']}"})
-    response = client.post("/api/accounts", json={"name": "CTO", "kind": "cto", "broker": "Broker"})
-    assert response.status_code == 201, response.text
-
-
 def test_cookie_mutation_needs_origin(app, app_db):
     secret = make_user(app_db, "owner")
     client = TestClient(app)
@@ -162,12 +104,14 @@ def test_cookie_mutation_needs_origin(app, app_db):
 
 # Viewers may hold their own assistant conversations: its tools only read (ADR 0028).
 # The movement search is a POST that changes nothing (ADR 0030).
+# A phone's own routes know a certificate, not a user: they answer 401 to any browser (test_devices.py).
+PHONE_ROUTES = ("/api/device/", "/api/pairing/enrol", "/api/pairing/collect")
 VIEWER_ALLOWED = ("/api/auth/", "/api/assistant/conversations", "/api/cash-movements/search")
 
 
 def _mutating_routes(app):
     for methods, path in http_routes(app):
-        if not path.startswith(VIEWER_ALLOWED):
+        if not path.startswith(VIEWER_ALLOWED + PHONE_ROUTES):
             for method in methods & {"POST", "PUT", "PATCH", "DELETE"}:
                 yield method, path
 

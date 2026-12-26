@@ -24,9 +24,21 @@ def provisioning_uri(secret: str, username: str) -> str:
 
 def verify_code(secret: str | None, code: str, now: datetime.datetime) -> bool:
     """Accept the current 30-second step and one step either side."""
-    if not secret or not code or not code.strip().isdigit():
+    if not secret or not code or not (code.isascii() and code.strip().isdigit()):
         return False
     return pyotp.TOTP(secret).verify(code.strip(), for_time=now, valid_window=1)
+
+
+def matching_step(secret: str | None, code: str, now: datetime.datetime) -> int | None:
+    """The 30-second step ``code`` belongs to (current, or one either side), None when it is wrong."""
+    code = (code or "").strip()
+    if not secret or not (code.isascii() and code.isdigit()):
+        return None
+    generator, step = pyotp.TOTP(secret), int(now.timestamp()) // 30
+    for candidate in (step, step - 1, step + 1):
+        if secrets.compare_digest(generator.generate_otp(candidate), code):
+            return candidate
+    return None
 
 
 def _normalise_recovery(code: str) -> str:

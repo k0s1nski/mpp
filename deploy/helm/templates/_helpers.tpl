@@ -50,6 +50,10 @@ app.kubernetes.io/component: {{ .component }}
 {{- default (printf "%s-secrets" (include "trading-back.fullname" .)) .Values.secrets.existingSecret }}
 {{- end }}
 
+{{- define "trading-back.mobileSecretName" -}}
+{{- printf "%s-mobile" (include "trading-back.fullname" .) }}
+{{- end }}
+
 {{- define "trading-back.image" -}}
 {{- printf "%s:%s" .image.repository (default .root.Chart.AppVersion (toString .image.tag)) }}
 {{- end }}
@@ -89,6 +93,9 @@ app.kubernetes.io/component: {{ .component }}
 {{- if .Values.ingress.enabled }}
 {{- $scheme := ternary "https" "http" .Values.ingress.tls.enabled }}
 {{- $origins = append $origins (printf "%s://%s" $scheme .Values.ingress.host) }}
+{{- end }}
+{{- if .Values.mobile.enabled }}
+{{- $origins = append $origins (printf "http://%s" .Values.mobile.consoleHost) }}
 {{- end }}
 {{- range .Values.config.extraTrustedOrigins }}
 {{- $origins = append $origins . }}

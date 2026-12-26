@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { errorMessage, request } from "../api";
+import { useIsAdmin } from "../auth/currentUser";
+import AddPhoneDialog from "../components/AddPhoneDialog";
 import CardTable from "../components/CardTable";
 import { useSensitiveAction } from "../auth/useSensitiveAction";
 import ConfirmDialog from "../components/ConfirmDialog";
 
 type WebSession = { created_at: string; last_seen_at: string; user_agent: string | null; current: boolean };
-type Device = { id: number; name: string; created_at: string; last_seen_at: string | null };
+type Device = { id: number; name: string; created_at: string; last_seen_at: string | null; last_address?: string | null };
+/** Whether this page is open on the internal address, the only place that accepts a phone (ADR 0031). */
+type Console = { allowed: boolean; reason: string | null; hosts: string[] };
 type Sessions = { web_sessions: WebSession[]; devices: Device[] };
 export type KeyStatus = { key: string; label: string; configured: boolean; description: string };
 
@@ -17,6 +21,9 @@ export default function SecuritySettings({ statuses = [] }: { statuses?: KeyStat
   const [sessions, setSessions] = useState<Sessions | null>(null);
   const [error, setError] = useState("");
   const [revoking, setRevoking] = useState<Device | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [internal, setInternal] = useState<Console | null>(null);
+  const isAdmin = useIsAdmin();
   const sensitive = useSensitiveAction(setError);
 
   const load = useCallback(async () => {
@@ -28,6 +35,10 @@ export default function SecuritySettings({ statuses = [] }: { statuses?: KeyStat
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    if (isAdmin) request<Console>("/api/pairing/console").then(setInternal).catch(() => setInternal(null));
+  }, [isAdmin]);
 
   async function revoke(device: Device) {
     setRevoking(null);
@@ -43,7 +54,13 @@ export default function SecuritySettings({ statuses = [] }: { statuses?: KeyStat
         <div>
           <h2 id="group-security">Sécurité</h2>
           <p className="panel-note">Connexion par mot de passe et double authentification obligatoire. Une session web expire après 30 minutes d'inactivité et au plus tard après 12 heures.</p>
+          {internal && !internal.allowed && (
+            <p className="panel-note">{internal.reason === "not_configured"
+              ? "L'ajout de téléphones n'est pas configuré sur ce serveur."
+              : `Un téléphone ne s'ajoute que depuis l'adresse interne${internal.hosts[0] ? ` : http://${internal.hosts[0]}` : ""}.`}</p>
+          )}
         </div>
+        {internal?.allowed && <button className="button button-primary" onClick={() => setAdding(true)}>Ajouter un téléphone</button>}
       </div>
       {error && <div className="alert" role="alert"><span>{error}</span></div>}
       {sessions && (
@@ -61,7 +78,7 @@ export default function SecuritySettings({ statuses = [] }: { statuses?: KeyStat
               ))}
               {sessions.devices.map((device) => (
                 <tr key={device.id}>
-                  <td><strong>{device.name}</strong><span className="cell-sub">Application mobile</span></td>
+                  <td><strong>{device.name}</strong><span className="cell-sub">Application Android{device.last_address ? ` · ${device.last_address}` : ""}</span></td>
                   <td>{when(device.created_at)}</td>
                   <td>{when(device.last_seen_at)}</td>
                   <td className="row-actions"><button className="text-button danger" onClick={() => setRevoking(device)}>Révoquer</button></td>
@@ -87,9 +104,10 @@ export default function SecuritySettings({ statuses = [] }: { statuses?: KeyStat
       {revoking && (
         <ConfirmDialog title={`Révoquer ${revoking.name} ?`} confirmLabel="Révoquer" danger
           onConfirm={() => void revoke(revoking)} onClose={() => setRevoking(null)}>
-          <p className="muted-line">L'appareil devra se reconnecter avec mot de passe et code.</p>
+          <p className="muted-line">Il perd l'accès tout de suite. Pour revenir, il devra être ajouté à nouveau depuis l'adresse interne.</p>
         </ConfirmDialog>
       )}
+      {adding && <AddPhoneDialog onAdded={() => void load()} onClose={() => setAdding(false)} />}
       {sensitive.prompt}
     </section>
   );

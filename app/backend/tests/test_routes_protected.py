@@ -10,8 +10,6 @@ PUBLIC = {
     # The bank redirects back without the session cookie; the one-time state authenticates (ADR 0020).
     ("GET", "/api/banking/callback"),
     ("POST", "/api/auth/login"),
-    ("POST", "/api/auth/token"),
-    ("POST", "/api/auth/refresh"),
     ("POST", "/api/auth/invitations/{token}"),
     ("POST", "/api/auth/totp/start"),
     ("POST", "/api/auth/totp/confirm"),

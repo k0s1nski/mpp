@@ -46,6 +46,10 @@ jobs:
       - name: Lint backend
         run: make lint
 
+      # The gateway attack tests run the chart's configuration in a real nginx (ADR 0031).
+      - name: Install nginx
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends nginx-core
+
       - name: Run backend tests with coverage
         run: make coverage
 
@@ -127,3 +131,7 @@ jobs:
             --set postgresql.enabled=false,externalDatabase.host=db.example.com,secrets.existingSecret=mpp-secrets > /dev/null
           helm template mpp deploy/helm \
             --set backup.enabled=true,backup.ageRecipients[0]=age1example > /dev/null
+          helm template mpp deploy/helm \
+            --set mobile.enabled=true,mobile.consoleHost=mpp.home.lan \
+            --set mobile.homeNetworks[0]=192.168.1.0/24,mobile.edgeAddresses[0]=192.168.1.9 \
+            --set mobile.urls[0]=https://192.168.1.242:8443 > /dev/null

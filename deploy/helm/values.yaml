@@ -246,6 +246,30 @@ ingress:
     # Defaults to <release>-trading-back-tls.
     secretName: ""
 
+# ---------------------------------------------------------------------------
+# Android app (ADR 0031, docs/operations/android.md): the gateway phones connect to, and the internal
+# address where a new phone is accepted. It gets its own load-balancer address.
+# ---------------------------------------------------------------------------
+mobile:
+  enabled: false
+  # Internal name of the app; its DNS record must point to the gateway's address, not to the ingress.
+  consoleHost: ""
+  # Networks your own computers and phones are on, for example ["192.168.1.0/24"].
+  homeNetworks: []
+  # Addresses of your internet-facing proxy. Empty: no access from outside.
+  edgeAddresses: []
+  # What the app calls, home first, for example ["https://192.168.1.242:8443", "https://mpp.example.com:8444"].
+  urls: []
+  service:
+    loadBalancerIP: ""
+    annotations: {}
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+
 # Pod security applied to the app containers.
 podSecurityContext:
   runAsNonRoot: true

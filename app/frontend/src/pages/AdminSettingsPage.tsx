@@ -4,6 +4,7 @@ import SettingsNav, { askedSection, settingsHref, type SettingsSection } from ".
 import AppearanceSettings from "../theme/AppearanceSettings";
 import SecretSetting, { type SecretState } from "./SecretSetting";
 import RunHistoryPage from "./RunHistoryPage";
+import IntrusionSettings from "./IntrusionSettings";
 import NotificationSettings from "./NotificationSettings";
 import SecuritySettings from "./SecuritySettings";
 import GroupsSettings from "./GroupsSettings";
@@ -374,7 +375,7 @@ export default function AdminSettingsPage() {
 
       <SettingsNav current={section} />
 
-      {section === "compte" && <><AppearanceSettings /><NotificationSettings /><SecuritySettings statuses={statuses} /></>}
+      {section === "compte" && <><AppearanceSettings /><NotificationSettings /><SecuritySettings statuses={statuses} /><IntrusionSettings /></>}
 
       {groups.map((group) => (
         <section className="panel settings-group" key={group} aria-labelledby={`group-${group}`}>

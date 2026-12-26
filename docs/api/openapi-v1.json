@@ -1,6 +1,20 @@
 {
   "components": {
     "schemas": {
+      "AcceptIn": {
+        "properties": {
+          "code": {
+            "pattern": "^\\d{6}$",
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "AcceptIn",
+        "type": "object"
+      },
       "AccessIn": {
         "properties": {
           "permission": {
@@ -239,6 +253,27 @@
         "title": "CategoryChoice",
         "type": "object"
       },
+      "CollectIn": {
+        "properties": {
+          "pairing_id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Pairing Id",
+            "type": "string"
+          },
+          "proof": {
+            "maxLength": 64,
+            "minLength": 40,
+            "title": "Proof",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pairing_id",
+          "proof"
+        ],
+        "title": "CollectIn",
+        "type": "object"
+      },
       "CollectionRequest": {
         "properties": {
           "instrument_id": {
@@ -348,6 +383,63 @@
           "password"
         ],
         "title": "CredentialsIn",
+        "type": "object"
+      },
+      "EnrolIn": {
+        "properties": {
+          "device_name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[\\w .()+'-]+$",
+            "title": "Device Name",
+            "type": "string"
+          },
+          "pairing_id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Pairing Id",
+            "type": "string"
+          },
+          "proof": {
+            "maxLength": 64,
+            "minLength": 40,
+            "title": "Proof",
+            "type": "string"
+          },
+          "transport_key": {
+            "maxLength": 200,
+            "minLength": 80,
+            "title": "Transport Key",
+            "type": "string"
+          },
+          "transport_signature": {
+            "maxLength": 120,
+            "minLength": 80,
+            "title": "Transport Signature",
+            "type": "string"
+          },
+          "unlock_key": {
+            "maxLength": 200,
+            "minLength": 80,
+            "title": "Unlock Key",
+            "type": "string"
+          },
+          "unlock_signature": {
+            "maxLength": 120,
+            "minLength": 80,
+            "title": "Unlock Signature",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pairing_id",
+          "device_name",
+          "transport_key",
+          "unlock_key",
+          "proof",
+          "transport_signature",
+          "unlock_signature"
+        ],
+        "title": "EnrolIn",
         "type": "object"
       },
       "GroupIn": {
@@ -614,6 +706,21 @@
         "title": "Keys",
         "type": "object"
       },
+      "LiftIn": {
+        "properties": {
+          "address": {
+            "maxLength": 45,
+            "minLength": 2,
+            "title": "Address",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address"
+        ],
+        "title": "LiftIn",
+        "type": "object"
+      },
       "LimitIn": {
         "properties": {
           "amount": {
@@ -742,19 +849,19 @@
         "title": "Question",
         "type": "object"
       },
-      "RefreshIn": {
+      "RenewIn": {
         "properties": {
-          "refresh_token": {
-            "maxLength": 256,
-            "minLength": 1,
-            "title": "Refresh Token",
+          "transport_key": {
+            "maxLength": 200,
+            "minLength": 80,
+            "title": "Transport Key",
             "type": "string"
           }
         },
         "required": [
-          "refresh_token"
+          "transport_key"
         ],
-        "title": "RefreshIn",
+        "title": "RenewIn",
         "type": "object"
       },
       "RuleIn": {
@@ -974,42 +1081,6 @@
           "provider"
         ],
         "title": "TestRequest",
-        "type": "object"
-      },
-      "TokenIn": {
-        "properties": {
-          "code": {
-            "maxLength": 32,
-            "minLength": 1,
-            "title": "Code",
-            "type": "string"
-          },
-          "device_name": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Device Name",
-            "type": "string"
-          },
-          "password": {
-            "maxLength": 256,
-            "minLength": 1,
-            "title": "Password",
-            "type": "string"
-          },
-          "username": {
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Username",
-            "type": "string"
-          }
-        },
-        "required": [
-          "username",
-          "password",
-          "code",
-          "device_name"
-        ],
-        "title": "TokenIn",
         "type": "object"
       },
       "TransactionIn": {
@@ -1272,6 +1343,28 @@
           }
         },
         "title": "TransactionPatch",
+        "type": "object"
+      },
+      "UnlockIn": {
+        "properties": {
+          "challenge": {
+            "maxLength": 64,
+            "minLength": 40,
+            "title": "Challenge",
+            "type": "string"
+          },
+          "signature": {
+            "maxLength": 120,
+            "minLength": 80,
+            "title": "Signature",
+            "type": "string"
+          }
+        },
+        "required": [
+          "challenge",
+          "signature"
+        ],
+        "title": "UnlockIn",
         "type": "object"
       },
       "UserPatch": {
@@ -2231,49 +2324,6 @@
         ]
       }
     },
-    "/api/v1/auth/refresh": {
-      "post": {
-        "operationId": "refresh_token_api_auth_refresh_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RefreshIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Refresh Token Api Auth Refresh Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Refresh Token",
-        "tags": [
-          "auth"
-        ]
-      }
-    },
     "/api/v1/auth/sessions": {
       "get": {
         "operationId": "list_sessions_api_auth_sessions_get",
@@ -2358,49 +2408,6 @@
           }
         },
         "summary": "Create First Owner",
-        "tags": [
-          "auth"
-        ]
-      }
-    },
-    "/api/v1/auth/token": {
-      "post": {
-        "operationId": "issue_token_api_auth_token_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TokenIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Issue Token Api Auth Token Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Issue Token",
         "tags": [
           "auth"
         ]
@@ -3415,6 +3422,153 @@
         "summary": "Latest Runs",
         "tags": [
           "collection"
+        ]
+      }
+    },
+    "/api/v1/device/alerts": {
+      "get": {
+        "description": "Refused attempts of the last week, for an admin's phone still locked: no amount, no account.",
+        "operationId": "alerts_api_device_alerts_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Alerts Api Device Alerts Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Alerts",
+        "tags": [
+          "device"
+        ]
+      }
+    },
+    "/api/v1/device/challenge": {
+      "post": {
+        "operationId": "challenge_api_device_challenge_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Challenge Api Device Challenge Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Challenge",
+        "tags": [
+          "device"
+        ]
+      }
+    },
+    "/api/v1/device/lock": {
+      "post": {
+        "operationId": "lock_api_device_lock_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Lock",
+        "tags": [
+          "device"
+        ]
+      }
+    },
+    "/api/v1/device/renew": {
+      "post": {
+        "operationId": "renew_api_device_renew_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Renew Api Device Renew Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Renew",
+        "tags": [
+          "device"
+        ]
+      }
+    },
+    "/api/v1/device/unlock": {
+      "post": {
+        "operationId": "unlock_api_device_unlock_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnlockIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Unlock Api Device Unlock Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unlock",
+        "tags": [
+          "device"
         ]
       }
     },
@@ -4441,6 +4595,274 @@
         ]
       }
     },
+    "/api/v1/pairing": {
+      "post": {
+        "description": "A QR code valid ten minutes, for one phone. Its content is returned once and never logged.",
+        "operationId": "open_pairing_api_pairing_post",
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Open Pairing Api Pairing Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Open Pairing",
+        "tags": [
+          "pairing"
+        ]
+      }
+    },
+    "/api/v1/pairing/collect": {
+      "post": {
+        "operationId": "collect_api_pairing_collect_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Collect Api Pairing Collect Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Collect",
+        "tags": [
+          "pairing"
+        ]
+      }
+    },
+    "/api/v1/pairing/console": {
+      "get": {
+        "description": "Whether a phone can be added from the address this page was opened on, and where to go otherwise.",
+        "operationId": "console_status_api_pairing_console_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Console Status Api Pairing Console Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Console Status",
+        "tags": [
+          "pairing"
+        ]
+      }
+    },
+    "/api/v1/pairing/enrol": {
+      "post": {
+        "operationId": "enrol_api_pairing_enrol_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnrolIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Enrol Api Pairing Enrol Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Enrol",
+        "tags": [
+          "pairing"
+        ]
+      }
+    },
+    "/api/v1/pairing/{pairing_id}": {
+      "get": {
+        "operationId": "read_pairing_api_pairing__pairing_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pairing_id",
+            "required": true,
+            "schema": {
+              "title": "Pairing Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Read Pairing Api Pairing  Pairing Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Pairing",
+        "tags": [
+          "pairing"
+        ]
+      }
+    },
+    "/api/v1/pairing/{pairing_id}/accept": {
+      "post": {
+        "description": "``code`` is the comparison number the admin saw: another phone taking the place changes it.",
+        "operationId": "accept_pairing_api_pairing__pairing_id__accept_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pairing_id",
+            "required": true,
+            "schema": {
+              "title": "Pairing Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Accept Pairing Api Pairing  Pairing Id  Accept Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Accept Pairing",
+        "tags": [
+          "pairing"
+        ]
+      }
+    },
+    "/api/v1/pairing/{pairing_id}/refuse": {
+      "post": {
+        "operationId": "refuse_pairing_api_pairing__pairing_id__refuse_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pairing_id",
+            "required": true,
+            "schema": {
+              "title": "Pairing Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Refuse Pairing",
+        "tags": [
+          "pairing"
+        ]
+      }
+    },
     "/api/v1/portfolio": {
       "get": {
         "operationId": "read_portfolio_api_portfolio_get",
@@ -5004,6 +5426,63 @@
         "summary": "Run Detail",
         "tags": [
           "runs"
+        ]
+      }
+    },
+    "/api/v1/security/bans/lift": {
+      "post": {
+        "operationId": "lift_ban_api_security_bans_lift_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LiftIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lift Ban",
+        "tags": [
+          "security"
+        ]
+      }
+    },
+    "/api/v1/security/intrusions": {
+      "get": {
+        "operationId": "list_intrusions_api_security_intrusions_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Intrusions Api Security Intrusions Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Intrusions",
+        "tags": [
+          "security"
         ]
       }
     },

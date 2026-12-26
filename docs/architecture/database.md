@@ -42,7 +42,8 @@ erDiagram
   app_user ||--o{ account_access : ""
   account ||--o{ account_access : "shared via"
   app_user ||--o{ invitation : ""
-  device ||--o{ refresh_token : ""
+  device ||--o{ device_session : ""
+  app_user ||--o{ device_pairing : opens
   app_user ||--o{ auth_event : ""
 ```
 
@@ -326,15 +327,19 @@ every account.
 | user_agent | text | |
 | revoked_at | timestamptz null | |
 
-### `device` and `refresh_token` (new)
+### Phones and refused attempts (ADR 0031)
+
+Only public keys and hashes: a copy of the database gives access to nothing.
 
 | Table | Columns |
 |---|---|
-| `device` | id, user_id, name (`Pixel 9`), created_at, last_seen_at, revoked_at |
-| `refresh_token` | id, device_id, token_hash char(64) unique, access_token_hash char(64) unique null, access_expires_at null, family_id uuid, issued_at, expires_at, used_at null, revoked_at null |
+| `device` | id, user_id, name (`Pixel 9`), created_at, last_seen_at, last_address, revoked_at, accepted_by, transport_key_hash char(64) unique (SHA-256 of the connection key), unlock_key (public), certificate_expires_at, challenge_hash, challenge_expires_at |
+| `device_session` | token_hash PK, device_id, created_at, expires_at (15 minutes); one per phone |
+| `device_pairing` | id, created_by, state (`open`, `enrolled`, `accepted`, `refused`, `closed`), secret (encrypted, erased when refused or closed), expires_at, failures, device_name, public keys, address, certificate, device_id; purged after a day |
+| `intrusion` | address (an IPv6 /64), kind, zone, hour, first_at, last_at, count; one row per address, kind, zone and hour; kept a year |
+| `address_watch` | address PK, window_start, failures, bans, banned_until, updated_at |
 
-A refresh token is used once; reuse of a used token revokes its whole
-`family_id`.
+`app_user.last_totp_step` keeps the last TOTP step used, so a code never accepts a phone twice.
 
 ### `auth_event` (new)
 
@@ -426,5 +431,6 @@ appearance choice.
 | `20270101_0006_history` | 2–3 | `import_batch` journal columns, `import_issue`, `job_execution`, `job_run` columns, `bank_sync_run` |
 | `20261220_0012_assistant` | ADR 0028 | `assistant_conversation`, `assistant_message` |
 | `20261220_0013_assistant_actions` | ADR 0028 phase 2 | `assistant_action` |
+| `20261226_0016_devices_and_bans` | ADR 0031 | phones (`device` columns, `device_session`, `device_pairing`), `intrusion`, `address_watch`, `app_user.last_totp_step`; drops `refresh_token` and revokes devices created with a password |
 
 Revision ids are placeholders; their dates follow the day each one is written.

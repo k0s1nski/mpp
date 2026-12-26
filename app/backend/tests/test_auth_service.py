@@ -21,7 +21,7 @@ from auth.service import (
     verify_recent_totp,
 )
 from database.init_db import run_migrations
-from models.auth import AppUser, AuthEvent, Device, RefreshToken, WebSession
+from models.auth import AppUser, AuthEvent, Device, DeviceSession, WebSession
 
 NOW = datetime(2026, 12, 19, 10, 0, tzinfo=timezone.utc)
 PASSWORD = "correct horse battery"
@@ -156,12 +156,12 @@ def test_disable_user_revokes_sessions_and_devices(session):
     device = Device(user_id=user.id, name="Pixel")
     session.add(device)
     session.flush()
-    session.add(RefreshToken(device_id=device.id, token_hash="b" * 64, family_id="f", expires_at=NOW + timedelta(days=90)))
+    session.add(DeviceSession(token_hash="b" * 64, device_id=device.id, expires_at=NOW + timedelta(minutes=15)))
     session.flush()
     disable_user(session, admin, user, now=NOW)
     assert session.query(WebSession).one().revoked_at is not None
     assert session.query(Device).one().revoked_at is not None
-    assert session.query(RefreshToken).one().revoked_at is not None
+    assert session.query(DeviceSession).count() == 0
     with pytest.raises(AuthError) as disabled:
         authenticate(session, "bob", "another long password", "123456", "ip", now=NOW)
     assert disabled.value.code == "disabled"

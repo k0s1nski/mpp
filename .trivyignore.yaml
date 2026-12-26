@@ -11,10 +11,17 @@ misconfigurations:
     paths:
       - deploy/helm/templates/backend.yaml
       - deploy/helm/templates/frontend.yaml
+      - deploy/helm/templates/gateway.yaml
     statement: >-
       Images come from this repository's GitHub Container Registry (ghcr.io/k0s1nski/mpp),
       built, scanned and signed by .github/workflows/images.yml; the check only knows a
       fixed list of registries.
+  - id: KSV-01010
+    paths:
+      - deploy/helm/templates/gateway.yaml
+    statement: >-
+      False positive: the ConfigMap holds the gateway's nginx configuration, which names
+      certificate headers and the path of the mounted secret; the values are in a Secret.
   - id: KSV-01010
     paths:
       - deploy/helm/templates/frontend.yaml

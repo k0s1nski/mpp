@@ -139,3 +139,7 @@ built once, directly in the Océan look.
 - 2026-12-26: `deploy/` reduced to the Helm chart (owner's request): chart moved from `deploy/helm/trading-back/` to
   `deploy/helm/` (chart and resource names unchanged), standalone CronJob removed, edge nginx sample moved to
   `docs/operations/external-access.md`. Default image tags moved from `sha-4cdcc29` (before the login) to `sha-9b40db3`.
+- 2026-12-26: ADR 0031 (owner: a real Android app, phones accepted only from the internal address, fail2ban with alerts,
+  "un véritable bunker"; chose access from everywhere through the encrypted tunnel). Lot 1: device authority, pairing,
+  unlock, gate, bans (revision `20261226_0016`), gateway in the chart, Réglages, attack tests against a real nginx
+  (`tests/test_gateway_nginx.py`). `/api/auth/token` and `/refresh` removed. Next: lot 2, the app in `app/android/`.

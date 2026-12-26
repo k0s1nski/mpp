@@ -227,6 +227,13 @@ export type ApiMock = {
   override: (method: string, path: string | RegExp, handler: (route: Route) => Promise<void> | void) => void;
 };
 
+/** Réglages › Tentatives d'accès (ADR 0031). */
+export const intrusions = {
+  items: [{ id: 1, address: "203.0.113.7", kind: "no_certificate", label: "Connexion sans téléphone accepté", zone: "edge", count: 3,
+    first_at: "2026-11-27T07:00:00+00:00", last_at: "2026-11-27T07:02:00+00:00" }],
+  bans: [{ address: "203.0.113.7", until: "2026-11-28T07:02:00+00:00", times: 2 }],
+};
+
 /** Revenus et frais (ADR 0027): one Airbus dividend in March, Sopra's FCPE without a charges rate. */
 export const income = {
   year: 2026,
@@ -497,6 +504,9 @@ export async function mockApi(page: Page): Promise<ApiMock> {
     if (method === "GET" && path === "/api/auth/setup") return json(route, { needed: false });
     if (method === "POST" && path === "/api/auth/logout") return route.fulfill({ status: 204 });
     if (method === "GET" && path === "/api/auth/sessions") return json(route, authSessions);
+    if (method === "GET" && path === "/api/pairing/console") return json(route, { allowed: true, reason: null, hosts: ["mpp.home.lan"] });
+    if (method === "GET" && path === "/api/security/intrusions") return json(route, intrusions);
+    if (method === "POST" && path === "/api/security/bans/lift") return route.fulfill({ status: 204 });
     if (method === "DELETE" && /^\/api\/auth\/devices\/\d+$/.test(path)) return route.fulfill({ status: 204 });
     if (method === "GET" && path === "/api/users") return json(route, users);
     if (method === "PATCH" && path === "/api/auth/me") return json(route, Object.assign(me, request.postDataJSON()));
