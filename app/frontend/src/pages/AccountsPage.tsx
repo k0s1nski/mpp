@@ -162,7 +162,7 @@ export default function AccountsPage({ onChanged }: { onChanged: () => Promise<v
           <h1>Comptes</h1>
           <p className="subtitle">Banques reliées, comptes-titres et épargne, regroupés comme dans vos réglages.</p>
         </div>
-        {canEdit && <button className="button button-primary" onClick={() => { closeDialog(); setCreated(""); setAdding(true); }}>Ajouter un compte</button>}
+        {canEdit && <button type="button" className="button button-primary" onClick={() => { closeDialog(); setCreated(""); setAdding(true); }}>Ajouter un compte</button>}
       </section>
 
       {notice && <div className={notice.kind} role={notice.kind === "alert" ? "alert" : "status"}><span>{notice.text}</span></div>}
@@ -176,7 +176,7 @@ export default function AccountsPage({ onChanged }: { onChanged: () => Promise<v
               ? `L'accès à ${connection.institution} a expiré : les soldes et mouvements ne sont plus mis à jour.`
               : `L'accès à ${connection.institution} expire dans ${connection.days_left} jour${connection.days_left === 1 ? "" : "s"}.`}
           </span>
-          {canEdit && <button className="button button-primary button-small" onClick={() => connect({ institution_id: connection.institution_id })}>Renouveler l'accès</button>}
+          {canEdit && <button type="button" className="button button-primary button-small" onClick={() => connect({ institution_id: connection.institution_id })}>Renouveler l'accès</button>}
         </div>
       ))}
 
@@ -244,7 +244,7 @@ export default function AccountsPage({ onChanged }: { onChanged: () => Promise<v
         <div className="panel-heading">
           <h2 id="banks-title">Banques reliées</h2>
           {canEdit && linked.some((connection) => connection.status === "active") && (
-            <button className="button button-quiet button-small" disabled={sync.running} onClick={() => void sync.start()}>
+            <button type="button" className="button button-quiet button-small" disabled={sync.running} onClick={() => void sync.start()}>
               {sync.running ? "Synchronisation…" : "Synchroniser"}
             </button>
           )}
@@ -267,7 +267,7 @@ export default function AccountsPage({ onChanged }: { onChanged: () => Promise<v
                   <small className="cell-sub">
                     {connection.status === "active" && connection.valid_until ? `jusqu'au ${shortDay(connection.valid_until)}` : ""}
                   </small>
-                  {canEdit && <button className="text-button danger" aria-label={`Délier ${connection.institution}`} onClick={() => setToUnlink(connection)}>Délier</button>}
+                  {canEdit && <button type="button" className="text-button danger" aria-label={`Délier ${connection.institution}`} onClick={() => setToUnlink(connection)}>Délier</button>}
                 </div>
               </li>
             ))}

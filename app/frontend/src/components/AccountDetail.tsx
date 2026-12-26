@@ -95,7 +95,7 @@ function AccountForm({ account, groups, onSaved }: Omit<Props, "points">) {
           <input inputMode="decimal" placeholder={money(account.manual_balance)} value={balance} onChange={(event) => setBalance(event.target.value)} />
         </label>
       )}
-      <button className="button button-primary button-small" disabled={saving || !changed || !name.trim()}>{saving ? "Enregistrement…" : "Enregistrer"}</button>
+      <button type="submit" className="button button-primary button-small" disabled={saving || !changed || !name.trim()}>{saving ? "Enregistrement…" : "Enregistrer"}</button>
       {message && <p className={message.ok ? "job-feedback success" : "job-feedback error"} role={message.ok ? "status" : "alert"}>{message.text}</p>}
     </form>
   );

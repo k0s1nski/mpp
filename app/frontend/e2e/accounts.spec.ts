@@ -44,6 +44,7 @@ test("a sensitive connect asks for a fresh code first", async ({ page, api }) =>
   await page.goto("/#/accounts");
   await page.getByRole("button", { name: "Ajouter un compte" }).click();
   await page.getByRole("button", { name: /^Relier une banque/ }).click();
+  await expect(page.getByLabel("Pays de la banque")).toBeFocused();
   await page.getByLabel("Pays de la banque").selectOption({ label: "Lituanie" });
   await page.getByLabel("Banque", { exact: true }).selectOption({ label: "Revolut" });
   await page.getByRole("button", { name: "Continuer vers la banque" }).click();
@@ -136,7 +137,9 @@ test("an account is created by hand from the same button", async ({ page, api })
   await page.getByRole("button", { name: "Ajouter un compte" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("link", { name: /Importer un relevé/ })).toHaveAttribute("href", "#/import");
+  await expect(dialog.getByRole("button", { name: /^Relier une banque/ })).toBeFocused();
   await dialog.getByRole("button", { name: /^Créer un compte à la main/ }).click();
+  await expect(dialog.getByLabel("Nom du compte")).toBeFocused();
   await dialog.getByLabel("Nom du compte").fill("Livret A");
   await dialog.getByLabel("Établissement").fill("Banque");
   await dialog.getByLabel("Solde actuel (€)").fill("mille");

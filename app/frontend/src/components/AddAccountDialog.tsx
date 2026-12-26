@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { accountKindLabels, errorMessage, request, SECURITIES_ACCOUNT_KINDS, type AccountKind, type BankList } from "../api";
 import { parseAmount } from "../format";
 import { routeHref } from "../router";
@@ -22,7 +22,13 @@ type Props = {
 /** Comptes › Ajouter un compte: link a bank, create an account by hand, or import a statement. */
 export default function AddAccountDialog({ connectError, onConnect, onCreated, onClose }: Props) {
   const titleId = useId();
+  const dialogRef = useRef<HTMLElement>(null);
   const [step, setStep] = useState<"choice" | "bank" | "manual">("choice");
+
+  // Each step starts on its first choice or field.
+  useEffect(() => {
+    dialogRef.current?.querySelector<HTMLElement>(".choice-list button, form select, form input")?.focus();
+  }, [step]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
@@ -33,14 +39,14 @@ export default function AddAccountDialog({ connectError, onConnect, onCreated, o
   const title = step === "bank" ? "Relier une banque" : step === "manual" ? "Créer un compte à la main" : "Ajouter un compte";
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <section className="position-modal" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <section ref={dialogRef} className="position-modal" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="modal-heading">
           <h2 id={titleId}>{title}</h2>
           <button type="button" className="icon-button" onClick={onClose} aria-label="Fermer">×</button>
         </div>
         {step === "choice" && (
           <div className="choice-list">
-            <button type="button" autoFocus onClick={() => setStep("bank")}>
+            <button type="button" onClick={() => setStep("bank")}>
               <strong>Relier une banque</strong><small>Les soldes et les mouvements se mettent à jour tout seuls.</small>
             </button>
             <button type="button" onClick={() => setStep("manual")}>
@@ -89,7 +95,7 @@ function BankForm({ error, onConnect, onBack }: { error: string; onConnect: Prop
       {shown && <div className="alert" role="alert"><span>{shown}</span></div>}
       <div className="field">
         <label htmlFor="bank-country">Pays de la banque</label>
-        <select id="bank-country" autoFocus value={country} onChange={(event) => { setBank(""); setCountry(event.target.value); }}>
+        <select id="bank-country" value={country} onChange={(event) => { setBank(""); setCountry(event.target.value); }}>
           {(banks?.countries ?? [country]).map((code) => <option key={code} value={code}>{COUNTRY_NAMES[code] ?? code}</option>)}
         </select>
       </div>
@@ -105,7 +111,7 @@ function BankForm({ error, onConnect, onBack }: { error: string; onConnect: Prop
       <p className="muted-line">L'accord donné à la banque dure 90 jours. Vos identifiants bancaires ne passent jamais par l'application.</p>
       <div className="modal-actions">
         <button type="button" className="button button-quiet" onClick={onBack}>Retour</button>
-        <button className="button button-primary" disabled={!bank}>Continuer vers la banque</button>
+        <button type="submit" className="button button-primary" disabled={!bank}>Continuer vers la banque</button>
       </div>
     </form>
   );
@@ -145,7 +151,7 @@ function ManualForm({ onCreated, onBack }: { onCreated: Props["onCreated"]; onBa
   return (
     <form onSubmit={(event) => void submit(event)}>
       {error && <div className="alert" role="alert"><span>{error}</span></div>}
-      <label>Nom du compte<input autoFocus required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} /></label>
+      <label>Nom du compte<input required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} /></label>
       <div className="field">
         <label htmlFor="manual-kind">Type de compte</label>
         <select id="manual-kind" value={kind} onChange={(event) => setKind(event.target.value as AccountKind)}>
@@ -166,7 +172,7 @@ function ManualForm({ onCreated, onBack }: { onCreated: Props["onCreated"]; onBa
         : <label>Solde actuel (€)<input required inputMode="decimal" value={balance} onChange={(event) => setBalance(event.target.value)} /></label>}
       <div className="modal-actions">
         <button type="button" className="button button-quiet" onClick={onBack}>Retour</button>
-        <button className="button button-primary" disabled={saving || !name.trim() || !broker.trim()}>{saving ? "Création…" : "Créer le compte"}</button>
+        <button type="submit" className="button button-primary" disabled={saving || !name.trim() || !broker.trim()}>{saving ? "Création…" : "Créer le compte"}</button>
       </div>
     </form>
   );
