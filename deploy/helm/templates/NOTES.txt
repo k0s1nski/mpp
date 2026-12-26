@@ -31,6 +31,8 @@ No ingress is enabled. Reach the dashboard with:
   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "trading-back.componentName" (dict "root" . "component" "frontend") }} 8080:{{ .Values.frontend.service.port }}
 and open http://localhost:8080
 {{- end }}
+{{- if .Values.collector.enabled }}
 
 Run a collection now instead of waiting for the schedule:
   kubectl -n {{ .Release.Namespace }} create job --from=cronjob/{{ include "trading-back.componentName" (dict "root" . "component" "collector") }} manual-collection-$(date +%s)
+{{- end }}

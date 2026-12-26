@@ -9,16 +9,15 @@ misconfigurations:
       setgid, setuid) before exec. Kubernetes bypasses the entrypoint and runs non-root.
   - id: KSV-0125
     paths:
-      - deploy/helm/trading-back/templates/backend.yaml
-      - deploy/helm/trading-back/templates/frontend.yaml
-      - deploy/kubernetes/daily-collection-cronjob.yaml
+      - deploy/helm/templates/backend.yaml
+      - deploy/helm/templates/frontend.yaml
     statement: >-
       Images come from this repository's GitHub Container Registry (ghcr.io/k0s1nski/mpp),
       built, scanned and signed by .github/workflows/images.yml; the check only knows a
       fixed list of registries.
   - id: KSV-01010
     paths:
-      - deploy/helm/trading-back/templates/frontend.yaml
+      - deploy/helm/templates/frontend.yaml
     statement: >-
       False positive: the ConfigMap holds the public nginx configuration; the match is the
       `Permissions-Policy: camera=()` security header, not a secret.

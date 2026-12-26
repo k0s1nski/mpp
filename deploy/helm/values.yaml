@@ -1,5 +1,5 @@
 # Default values for trading-back.
-# `helm install mpp deploy/helm/trading-back` with these defaults brings up
+# `helm install mpp deploy/helm` with these defaults brings up
 # PostgreSQL, the backend API, the frontend and the daily collector CronJob.
 
 nameOverride: ""
@@ -13,11 +13,11 @@ image:
   backend:
     repository: ghcr.io/k0s1nski/mpp/backend
     # Defaults to the chart appVersion when empty.
-    tag: "sha-4cdcc29"
+    tag: "sha-9b40db3"
     pullPolicy: IfNotPresent
   frontend:
     repository: ghcr.io/k0s1nski/mpp/frontend
-    tag: "sha-4cdcc29"
+    tag: "sha-9b40db3"
     pullPolicy: IfNotPresent
 
 # ---------------------------------------------------------------------------

@@ -4,6 +4,8 @@
 - Status: accepted
 - Date: 2026-10-31
 
+> Update 2026-12-26: `deploy/kubernetes/` was removed; the Helm chart in `deploy/helm/` (ADR 0018) replaces it.
+
 ## Context
 
 The repository contains a Python/FastAPI application, a React/Vite frontend,

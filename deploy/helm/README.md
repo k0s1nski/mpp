@@ -45,7 +45,7 @@ docker build -f app/frontend/Dockerfile -t <registry>/mpp-frontend:<tag> .
 Minimal install, reached through `kubectl port-forward`:
 
 ```sh
-helm upgrade --install mpp deploy/helm/trading-back -n mpp --create-namespace \
+helm upgrade --install mpp deploy/helm -n mpp --create-namespace \
   --set 'imagePullSecrets[0].name=ghcr-pull' \
   --set secrets.openaiApiKey=sk-...            # optional, only for LLM summaries
 
@@ -56,7 +56,7 @@ kubectl -n mpp port-forward svc/mpp-trading-back-frontend 8080:80
 With an ingress on your own host:
 
 ```sh
-helm upgrade --install mpp deploy/helm/trading-back -n mpp --create-namespace \
+helm upgrade --install mpp deploy/helm -n mpp --create-namespace \
   --set 'imagePullSecrets[0].name=ghcr-pull' \
   --set ingress.enabled=true \
   --set ingress.className=nginx \
@@ -70,7 +70,7 @@ Turn on TLS and name your ClusterIssuer. The chart adds the
 certificate into the `<release>-trading-back-tls` Secret (or `ingress.tls.secretName`).
 
 ```sh
-helm upgrade --install mpp deploy/helm/trading-back -n mpp \
+helm upgrade --install mpp deploy/helm -n mpp \
   --reuse-values \
   --set ingress.tls.enabled=true \
   --set ingress.tls.clusterIssuer=letsencrypt-prod
@@ -106,7 +106,7 @@ secrets:
 ```
 
 ```sh
-helm upgrade --install mpp deploy/helm/trading-back -n mpp -f my-values.yaml
+helm upgrade --install mpp deploy/helm -n mpp -f my-values.yaml
 ```
 
 ## 3. Values
@@ -161,10 +161,10 @@ Mistral is not used.
 
 ## 4. Operations
 
-- **Run a collection now:**
+- **Run a collection now:** **Actualiser les données** in the app, or with `collector.enabled=true`:
   `kubectl -n mpp create job --from=cronjob/mpp-trading-back-collector manual-$(date +%s)`
 - **Logs:** `kubectl -n mpp logs deploy/mpp-trading-back-backend`
-- **Upgrade:** `helm upgrade mpp deploy/helm/trading-back -n mpp --reuse-values`. The
+- **Upgrade:** `helm upgrade mpp deploy/helm -n mpp --reuse-values`. The
   backend uses the `Recreate` strategy, so a new version migrates the schema alone.
 - **Rollback:** `helm rollback mpp -n mpp`. Alembic does not downgrade the schema on
   rollback; take a backup before upgrading across migrations.
@@ -190,7 +190,7 @@ Chart workloads disable automatic service-account token mounts because none of t
 to call the Kubernetes API. This also avoids a projected-token mount path requiring writes
 to containers that use a read-only root filesystem.
 
-The app has no login and is meant for a private network. An ingress on a public host
-exposes the dashboard to anyone who can reach it: keep the host internal, or add
-authentication at the ingress (for example `nginx.ingress.kubernetes.io/auth-*`
-annotations or an OAuth proxy) through `ingress.annotations`.
+Every page and API call needs a login with a TOTP code (ADR 0021). Until the first account
+exists, the **Premier lancement** screen is open to whoever reaches the app: create it
+before exposing the ingress outside your network, then follow
+[docs/operations/external-access.md](../../docs/operations/external-access.md).

@@ -136,3 +136,6 @@ built once, directly in the Océan look.
   limits per category (revision `20261226_0015`), recurring payments, yearly Bilan, CSV exports. Next: lot 4 (finishing touches).
 - 2026-12-26: PR #34 (lot 3) merged. ADR 0029 lot 4: French dates, one look for fields, tables as cards on phones,
   Réglages in five parts, shorter import, news by holding, amount of trades. No migration. The redesign is complete.
+- 2026-12-26: `deploy/` reduced to the Helm chart (owner's request): chart moved from `deploy/helm/trading-back/` to
+  `deploy/helm/` (chart and resource names unchanged), standalone CronJob removed, edge nginx sample moved to
+  `docs/operations/external-access.md`. Default image tags moved from `sha-4cdcc29` (before the login) to `sha-9b40db3`.

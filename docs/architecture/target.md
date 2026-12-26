@@ -53,7 +53,7 @@ flowchart LR
 
 | Component | Change from today |
 |---|---|
-| Edge nginx | New, owned by the owner: TLS with Let's Encrypt, HSTS, rate limits on `/api/auth/`, hides `/api/docs`. Sample config in `deploy/edge-nginx/`. |
+| Edge nginx | New, owned by the owner: TLS with Let's Encrypt, HSTS, rate limits on `/api/auth/`, hides `/api/docs`. Sample config in `docs/operations/external-access.md`. |
 | Frontend nginx | Unchanged role; adds CSP and security headers, PWA manifest and service worker (app shell only). |
 | Backend | Adds `auth/` (users and roles, invitations, sessions, device tokens, TOTP), `/api/v1` prefix, import routes, banking routes (`/api/v1/banking/connect`, `/callback`, `/connections`). |
 | Collector | New `banks` stage before `signals`: Enable Banking balances and transactions; consent expiry check. |

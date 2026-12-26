@@ -113,11 +113,8 @@ intended only for private/trusted-network deployments.
   tokens and API keys are entered in Settings and are not passed as provider
   environment values. API keys configured for EODHD-compatible MCP servers are
   sent as an `apikey` query parameter, which the provider may log.
-- The existing Kubernetes manifest remains a daily collector CronJob scheduled
-  for 02:00 UTC. Its image is a placeholder and it expects an externally
-  provisioned Secret. There is no web-service deployment in the provided
-  Kubernetes configuration. `deploy/kubernetes/` is reserved for possible
-  future Helm work, but there is currently no Helm chart.
+- Kubernetes is deployed with the Helm chart in `deploy/helm/` (ADR 0018), the
+  whole stack in one release.
 - SQLite is the default database. The API applies Alembic migrations at
   startup (ADR 0015): new databases are built from the models and stamped,
   tracked databases are upgraded, and the collector only checks that the

@@ -114,16 +114,16 @@ jobs:
 
       - name: Lint chart
         run: |
-          helm lint deploy/helm/trading-back
-          helm lint deploy/helm/trading-back \
+          helm lint deploy/helm
+          helm lint deploy/helm \
             --set ingress.enabled=true,ingress.tls.enabled=true,ollama.enabled=true
 
       - name: Render chart variants
         run: |
-          helm template mpp deploy/helm/trading-back > /dev/null
-          helm template mpp deploy/helm/trading-back \
+          helm template mpp deploy/helm > /dev/null
+          helm template mpp deploy/helm \
             --set ingress.enabled=true,ingress.host=mpp.example.com,ingress.tls.enabled=true > /dev/null
-          helm template mpp deploy/helm/trading-back \
+          helm template mpp deploy/helm \
             --set postgresql.enabled=false,externalDatabase.host=db.example.com,secrets.existingSecret=mpp-secrets > /dev/null
-          helm template mpp deploy/helm/trading-back \
+          helm template mpp deploy/helm \
             --set backup.enabled=true,backup.ageRecipients[0]=age1example > /dev/null

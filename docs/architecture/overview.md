@@ -72,7 +72,7 @@ are admin only. User management and sharing need a TOTP check in the last 5
 minutes (or a fresh `X-TOTP-Code`). Cookie requests that change data also need an
 `Origin` listed in `TRUSTED_SETTINGS_ORIGINS`; bearer requests do not.
 `TRUSTED_PROXIES` names the proxies whose `X-Forwarded-*` headers are believed.
-The first admin is created on the host with `make setup-admin`. Outside access goes through the edge nginx sample in `deploy/edge-nginx/` (TLS, HSTS, 5 requests a minute on login routes, API description hidden); the frontend nginx keeps the scheme it reports in `X-Forwarded-Proto`.
+The first admin is created on the host with `make setup-admin`. Outside access goes through the edge nginx sample in `docs/operations/external-access.md` (TLS, HSTS, 5 requests a minute on login routes, API description hidden); the frontend nginx keeps the scheme it reports in `X-Forwarded-Proto`.
 
 ## Daily job stages
 
@@ -134,4 +134,4 @@ ADR 0026, `docs/operations/security-ci.md`. `ci.yml` builds and tests; `security
 
 ## Kubernetes
 
-`deploy/helm/trading-back/` deploys PostgreSQL, the API (with its scheduler, `backend.scheduler.*`), the dashboard, the optional collector CronJob (`collector.enabled`, off by default), optional Ollama, an optional encrypted backup CronJob (`backup.enabled`, age public keys in `backup.ageRecipients`, PVC kept on uninstall; it mounts only the database password) and an optional ingress with cert-manager TLS (ADR 0018). Chart workloads do not mount service-account tokens because they do not call the Kubernetes API. `deploy/kubernetes/daily-collection-cronjob.yaml` remains a standalone collector example.
+`deploy/helm/` deploys PostgreSQL, the API (with its scheduler, `backend.scheduler.*`), the dashboard, the optional collector CronJob (`collector.enabled`, off by default), optional Ollama, an optional encrypted backup CronJob (`backup.enabled`, age public keys in `backup.ageRecipients`, PVC kept on uninstall; it mounts only the database password) and an optional ingress with cert-manager TLS (ADR 0018). Chart workloads do not mount service-account tokens because they do not call the Kubernetes API. The chart is the only Kubernetes deployment; `deploy/` holds it and the backup image it runs (`deploy/backup/`).
