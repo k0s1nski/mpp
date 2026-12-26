@@ -1,6 +1,6 @@
 {{- if .Values.ingress.enabled }}
 {{- $ctx := dict "root" . "component" "frontend" }}
-{{- $tlsSecret := default (printf "%s-tls" (include "trading-back.fullname" .)) .Values.ingress.tls.secretName }}
+{{- $tlsSecret := include "trading-back.ingressTlsSecret" . }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:

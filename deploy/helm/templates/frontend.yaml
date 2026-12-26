@@ -1,5 +1,6 @@
 {{- $ctx := dict "root" . "component" "frontend" }}
 {{- $name := include "trading-back.componentName" $ctx }}
+{{- $authority := include "trading-back.authoritySecret" . }}
 {{- $backend := include "trading-back.componentName" (dict "root" . "component" "backend") }}
 apiVersion: v1
 kind: ConfigMap
@@ -51,6 +52,16 @@ data:
             add_header X-Content-Type-Options "nosniff" always;
         }
 
+        # The internal authority's certificate, to install on the owner's devices (ADR 0032). Public by nature.
+        location = /autorite.crt {
+            alias /etc/nginx/authority/ca.crt;
+            types { }
+            default_type application/x-x509-ca-cert;
+            add_header Content-Disposition 'attachment; filename="autorite.crt"' always;
+            add_header Cache-Control "no-store" always;
+            add_header X-Content-Type-Options "nosniff" always;
+        }
+
         location / {
             try_files $uri $uri/ /index.html;
         }
@@ -90,7 +101,7 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
       annotations:
-        checksum/nginx: {{ .Values.frontend | toJson | sha256sum }}-{{ .Values.backend.service.port }}
+        checksum/nginx: {{ .Values.frontend | toJson | sha256sum }}-{{ .Values.backend.service.port }}-authority
         {{- with .Values.frontend.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -128,9 +139,26 @@ spec:
               mountPath: /etc/nginx/conf.d/default.conf
               subPath: default.conf
               readOnly: true
+            {{- if $authority }}
+            - name: authority
+              mountPath: /etc/nginx/authority
+              readOnly: true
+            {{- end }}
             - name: tmp
               mountPath: /tmp
       volumes:
+        {{- if $authority }}
+        - name: authority
+          secret:
+            secretName: {{ $authority }}
+            # A public authority gives no ca.crt, and the first certificate takes a moment.
+            optional: true
+            defaultMode: 0440
+            # Never the certificate's key.
+            items:
+              - key: ca.crt
+                path: ca.crt
+        {{- end }}
         - name: nginx-config
           configMap:
             name: {{ $name }}-nginx

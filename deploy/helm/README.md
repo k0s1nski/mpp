@@ -84,6 +84,11 @@ kubectl -n mpp get certificate      # READY=True once issued
 The browser origin used by the Settings page (`TRUSTED_SETTINGS_ORIGINS`) follows the
 ingress host and scheme automatically, so switching to HTTPS needs no other change.
 
+For an internal name such as `mpp.home.lan`, create your own authority first
+([internal-https.md](../../docs/operations/internal-https.md)) and use
+`ingress.tls.clusterIssuer=internal-authority`. Its certificate, to install on your devices, is
+then at `/autorite.crt`.
+
 A values file is easier to keep than `--set` flags:
 
 ```yaml
@@ -155,6 +160,7 @@ helm upgrade --install mpp deploy/helm -n mpp -f my-values.yaml
 | `mobile.enabled` | `false` | Gateway for the Android app, with its own load-balancer address (ADR 0031, `docs/operations/android.md`) |
 | `mobile.consoleHost`, `mobile.homeNetworks`, `mobile.urls` | empty | Internal name, home networks and addresses given to the app; required when enabled |
 | `mobile.edgeAddresses` | `[]` | Your internet proxy; empty means no outside listener |
+| `mobile.tls.enabled` / `.clusterIssuer` | `true` / `internal-authority` | HTTPS on the internal address (ADR 0032, needs cert-manager) |
 | `mobile.service.loadBalancerIP` / `.annotations` | empty | Address asked from the load balancer |
 | `podSecurityContext`, `containerSecurityContext` | non-root 10001, read-only root fs | App container security |
 

@@ -143,3 +143,6 @@ built once, directly in the Océan look.
   "un véritable bunker"; chose access from everywhere through the encrypted tunnel). Lot 1: device authority, pairing,
   unlock, gate, bans (revision `20261226_0016`), gateway in the chart, Réglages, attack tests against a real nginx
   (`tests/test_gateway_nginx.py`). `/api/auth/token` and `/refresh` removed. Next: lot 2, the app in `app/android/`.
+- 2026-12-26: PR #37 (ADR 0031 lot 1) merged. ADR 0032 (owner: cert-manager and an internal authority for the home
+  domain, installed on their devices): chart `deploy/authority`, HTTPS on the gateway's internal address, `/autorite.crt`,
+  `docs/operations/internal-https.md`. Next: ADR 0031 lot 2, the app in `app/android/`.

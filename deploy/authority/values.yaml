@@ -1,0 +1,13 @@
+# The internal domain the authority may sign for, for example home.lan. Required.
+# Names outside it are refused by browsers, even if the authority's key were stolen.
+domain: ""
+
+# The ClusterIssuer that charts name to get a certificate (mobile.tls.clusterIssuer, ingress.tls.clusterIssuer).
+issuerName: internal-authority
+
+# Where cert-manager runs: it reads a ClusterIssuer's key only there.
+certManagerNamespace: cert-manager
+
+# Ten years: devices trust this certificate until it changes, so it must rarely change.
+duration: 87600h
+renewBefore: 8760h

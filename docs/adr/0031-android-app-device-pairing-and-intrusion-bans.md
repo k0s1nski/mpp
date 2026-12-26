@@ -149,9 +149,9 @@ Google documents a free account for up to 50 personal devices.
 
 ## Risks
 
-- The internal page is plain HTTP: someone able to intercept traffic on the home
-  network could steal a session and a code in flight and accept their own phone.
-  HTTPS on that page closes this; it was proposed to the owner.
+- Over plain HTTP, someone able to intercept traffic on the home network could steal
+  a session and a code in flight and accept their own phone. ADR 0032 gives the
+  internal page HTTPS.
 - A wrong edge setting hides real addresses: the listener refuses connections
   without the PROXY protocol instead of blaming the edge.
 - A stolen, unlocked phone still needs the owner's biometrics; revoke it in

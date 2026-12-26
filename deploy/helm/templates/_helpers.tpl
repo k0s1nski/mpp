@@ -95,12 +95,30 @@ app.kubernetes.io/component: {{ .component }}
 {{- $origins = append $origins (printf "%s://%s" $scheme .Values.ingress.host) }}
 {{- end }}
 {{- if .Values.mobile.enabled }}
-{{- $origins = append $origins (printf "http://%s" .Values.mobile.consoleHost) }}
+{{- $origins = append $origins (printf "%s://%s" (ternary "https" "http" .Values.mobile.tls.enabled) .Values.mobile.consoleHost) }}
 {{- end }}
 {{- range .Values.config.extraTrustedOrigins }}
 {{- $origins = append $origins . }}
 {{- end }}
 {{- join "," (uniq $origins) }}
+{{- end }}
+
+{{/* The gateway's web certificate, written by cert-manager. */}}
+{{- define "trading-back.consoleTlsSecret" -}}
+{{- printf "%s-console-tls" (include "trading-back.componentName" (dict "root" . "component" "gateway")) }}
+{{- end }}
+
+{{- define "trading-back.ingressTlsSecret" -}}
+{{- default (printf "%s-tls" (include "trading-back.fullname" .)) .Values.ingress.tls.secretName }}
+{{- end }}
+
+{{/* The Secret whose ca.crt is the internal authority that devices must trust; empty without HTTPS. */}}
+{{- define "trading-back.authoritySecret" -}}
+{{- if and .Values.mobile.enabled .Values.mobile.tls.enabled }}
+{{- include "trading-back.consoleTlsSecret" . }}
+{{- else if and .Values.ingress.enabled .Values.ingress.tls.enabled }}
+{{- include "trading-back.ingressTlsSecret" . }}
+{{- end }}
 {{- end }}
 
 {{/* Environment shared by the backend and the collector. */}}

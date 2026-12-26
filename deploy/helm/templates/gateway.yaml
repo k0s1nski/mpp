@@ -3,6 +3,7 @@
 {{- $name := include "trading-back.componentName" $ctx }}
 {{- $backend := printf "%s:%v" (include "trading-back.componentName" (dict "root" . "component" "backend")) .Values.backend.service.port }}
 {{- $frontend := printf "%s:%v" (include "trading-back.componentName" (dict "root" . "component" "frontend")) .Values.frontend.service.port }}
+{{- $tls := .Values.mobile.tls.enabled }}
 {{- $trusted := list }}
 {{- range .Values.mobile.edgeAddresses }}
 {{- $trusted = append $trusted (printf "set_real_ip_from %s;" .) }}
@@ -12,6 +13,37 @@
 {{- /* No edge proxy named: the outside listener does not exist. */}}
 {{- $conf = regexReplaceAll "(?s)#EDGE_BEGIN.*#EDGE_END\n" $conf "" }}
 {{- end }}
+{{- $conf = regexReplaceAll (ternary "(?s)#HTTP_BEGIN.*#HTTP_END\n" "(?s)#HTTPS_BEGIN.*#HTTPS_END\n" $tls) $conf "" }}
+{{- $files := dict "gateway.conf" $conf }}
+{{- range list "console.inc" "phones.inc" "phones-headers.inc" "gateway.sh" }}
+{{- $_ := set $files . ($.Files.Get (printf "files/%s" .)) }}
+{{- end }}
+{{- if $tls }}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "trading-back.consoleTlsSecret" . }}
+  labels:
+    {{- include "trading-back.componentLabels" $ctx | nindent 4 }}
+spec:
+  secretName: {{ include "trading-back.consoleTlsSecret" . }}
+  dnsNames:
+    - {{ required "mobile.consoleHost is required when mobile.enabled=true" .Values.mobile.consoleHost | quote }}
+  duration: 2160h
+  renewBefore: 720h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  usages:
+    - digital signature
+    - server auth
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: {{ required "mobile.tls.clusterIssuer is required when mobile.tls.enabled=true" .Values.mobile.tls.clusterIssuer | quote }}
+---
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -19,9 +51,9 @@ metadata:
   labels:
     {{- include "trading-back.componentLabels" $ctx | nindent 4 }}
 data:
-  {{- range $file, $text := dict "gateway.conf" $conf "phones.inc" (.Files.Get "files/phones.inc") "phones-headers.inc" (.Files.Get "files/phones-headers.inc") }}
+  {{- range $file, $text := $files }}
   {{ $file }}: |
-    {{- $text | replace "@BACKEND@" $backend | replace "@FRONTEND@" $frontend | replace "@GATEWAY_DIR@" "/etc/nginx/gateway" | replace "@EDGE_ADDRESSES@" (join "\n    " $trusted) | nindent 4 }}
+    {{- $text | replace "@BACKEND@" $backend | replace "@FRONTEND@" $frontend | replace "@CONSOLE_HOST@" $.Values.mobile.consoleHost | replace "@CONSOLE_TLS_DIR@" "/etc/nginx/console-tls" | replace "@GATEWAY_DIR@" "/etc/nginx/gateway" | replace "@EDGE_ADDRESSES@" (join "\n    " $trusted) | nindent 4 }}
   {{- end }}
 ---
 apiVersion: v1
@@ -45,6 +77,11 @@ spec:
     - name: console
       port: 80
       targetPort: console
+    {{- if $tls }}
+    - name: console-tls
+      port: 443
+      targetPort: console-tls
+    {{- end }}
     - name: phones
       port: 8443
       targetPort: phones
@@ -72,7 +109,7 @@ spec:
       labels:
         {{- include "trading-back.componentSelectorLabels" $ctx | nindent 8 }}
       annotations:
-        checksum/nginx: {{ printf "%s%s%s%s%s" $conf (.Files.Get "files/phones.inc") (.Files.Get "files/phones-headers.inc") $backend $trusted | sha256sum }}
+        checksum/nginx: {{ printf "%s%s%s%s" ($files | toJson) $backend $trusted .Values.mobile.consoleHost | sha256sum }}
     spec:
       automountServiceAccountToken: false
       {{- with .Values.imagePullSecrets }}
@@ -86,9 +123,16 @@ spec:
           # The frontend image is an unprivileged nginx, scanned and signed in CI.
           image: {{ include "trading-back.image" (dict "root" . "image" .Values.image.frontend) | quote }}
           imagePullPolicy: {{ .Values.image.frontend.pullPolicy }}
+          {{- if $tls }}
+          command: ["/bin/sh", "/etc/nginx/gateway/gateway.sh", "/etc/nginx/console-tls"]
+          {{- end }}
           ports:
             - name: console
               containerPort: 8080
+            {{- if $tls }}
+            - name: console-tls
+              containerPort: 8081
+            {{- end }}
             - name: phones
               containerPort: 8443
             {{- if $trusted }}
@@ -115,6 +159,11 @@ spec:
             - name: gateway
               mountPath: /etc/nginx/gateway
               readOnly: true
+            {{- if $tls }}
+            - name: console-tls
+              mountPath: /etc/nginx/console-tls
+              readOnly: true
+            {{- end }}
             - name: tmp
               mountPath: /tmp
       volumes:
@@ -136,6 +185,13 @@ spec:
                       path: gateway.key
                     - key: device-ca.crt
                       path: device-ca.crt
+        {{- if $tls }}
+        # The pod waits here until cert-manager has issued the certificate.
+        - name: console-tls
+          secret:
+            secretName: {{ include "trading-back.consoleTlsSecret" . }}
+            defaultMode: 0440
+        {{- end }}
         - name: tmp
           emptyDir: {}
 {{- end }}

@@ -1,0 +1,57 @@
+{{- $domain := required "domain is required, for example --set domain=home.lan" .Values.domain }}
+{{- if or (hasPrefix "." $domain) (hasPrefix "*" $domain) (not (contains "." $domain)) }}
+{{- fail "domain must be a full internal domain such as home.lan" }}
+{{- end }}
+{{- $name := .Values.issuerName }}
+# Signs one thing only: the authority itself, just below.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: {{ $name }}-bootstrap
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Values.certManagerNamespace }}
+  annotations:
+    # Losing it means installing a new authority on every device.
+    helm.sh/resource-policy: keep
+spec:
+  isCA: true
+  commonName: {{ printf "Autorité interne %s" $domain | quote }}
+  secretName: {{ $name }}
+  duration: {{ .Values.duration }}
+  renewBefore: {{ .Values.renewBefore }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    # The same key at each renewal.
+    rotationPolicy: Never
+  usages:
+    - cert sign
+    - crl sign
+  nameConstraints:
+    critical: true
+    permitted:
+      dnsDomains:
+        - {{ $domain | quote }}
+    excluded:
+      # Only names: no certificate for an address.
+      ipRanges:
+        - 0.0.0.0/0
+        - ::/0
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: {{ $name }}-bootstrap
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: {{ $name }}
+spec:
+  ca:
+    secretName: {{ $name }}

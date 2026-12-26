@@ -239,7 +239,7 @@ ingress:
   className: ""
   annotations: {}
   host: mpp.anton.lan
-  # TLS through cert-manager. Requires cert-manager and a ClusterIssuer.
+  # TLS through cert-manager. Requires cert-manager and a ClusterIssuer (internal name: deploy/authority).
   tls:
     enabled: false
     clusterIssuer: letsencrypt-prod
@@ -254,6 +254,11 @@ mobile:
   enabled: false
   # Internal name of the app; its DNS record must point to the gateway's address, not to the ingress.
   consoleHost: ""
+  # HTTPS for that address, by cert-manager (ADR 0032). Turning it off leaves passwords and codes readable by
+  # whoever can listen on the home network.
+  tls:
+    enabled: true
+    clusterIssuer: internal-authority
   # Networks your own computers and phones are on, for example ["192.168.1.0/24"].
   homeNetworks: []
   # Addresses of your internet-facing proxy. Empty: no access from outside.
