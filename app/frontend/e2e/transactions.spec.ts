@@ -81,7 +81,7 @@ test.describe("Opérations", () => {
     await expect(table.getByRole("row")).toHaveCount(4);
     await expect(table.getByText("Dépôt")).toBeVisible();
     page.once("dialog", (dialog) => void dialog.accept());
-    await table.getByRole("button", { name: "Supprimer l'opération du 2026-07-01" }).click();
+    await table.getByRole("button", { name: "Supprimer l'opération du 1 juil. 2026" }).click();
     await expect.poll(() => api.calls).toContain("DELETE /api/transactions/1");
   });
 

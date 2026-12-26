@@ -1,6 +1,6 @@
 # ADR 0029: Account history and screen redesign
 
-- Status: accepted (owner, 2026-12-26: "Les quatre lots à la suite"); lots 1 to 3 implemented (lot 3: ADR 0030)
+- Status: accepted (owner, 2026-12-26: "Les quatre lots à la suite"); the four lots are implemented (lot 3: ADR 0030)
 - Related: ADR 0020 (balances and movements), ADR 0023 (Océan look), ADR 0025 (automatic runs), ADR 0027 (reports)
 
 ## Context
@@ -28,7 +28,12 @@ Four lots, one pull request each, in this order:
    shows the owner's trades and average cost.
 3. **Budget and Bilan.** Search, 12-month comparison, limits per category, recurring
    payments, yearly report, CSV export.
-4. **Finishing touches.** French dates, spacing, fields, tables on phones, Réglages in sections.
+4. **Finishing touches.** French dates everywhere, stored texts included (formatted when shown,
+   never rewritten); one look for fields and lists; on a phone each table row becomes a card
+   (`CardTable.tsx`); Réglages in five parts with their own address (`#/settings?partie=ia`),
+   unsaved changes kept from one to another; import reads the file as soon as it is chosen and
+   folds the format away; news gathered by holding; a trade without a recorded amount shows
+   quantity × price, fees apart.
 
 The history is computed on read (`services/balance_history.py`), not stored:
 

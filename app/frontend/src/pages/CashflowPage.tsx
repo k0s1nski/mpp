@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cashKindLabels, CASH_ACCOUNT_KINDS, errorMessage, request, type Account, type CashMovement, type Category, type CategorySummary, type MonthFlow, type RecurringPayment } from "../api";
+import CardTable from "../components/CardTable";
 import { useCanEdit } from "../auth/currentUser";
 import BudgetPanel from "../components/BudgetPanel";
 import MonthBars from "../components/MonthBars";
@@ -113,8 +114,8 @@ export default function CashflowPage() {
         <div className="panel-heading">
           <h2 id="budget-title">Budget de {monthLabel(month)}</h2>
           <div className="inline-filter">
-            <button type="button" className="icon-button" onClick={() => setMonth((current) => shiftMonth(current, -1))} aria-label="Mois précédent">‹</button>
-            <button type="button" className="icon-button" onClick={() => setMonth((current) => shiftMonth(current, 1))} disabled={month >= today().slice(0, 7)} aria-label="Mois suivant">›</button>
+            <button type="button" className="icon-button step" onClick={() => setMonth((current) => shiftMonth(current, -1))} aria-label="Mois précédent">‹</button>
+            <button type="button" className="icon-button step" onClick={() => setMonth((current) => shiftMonth(current, 1))} disabled={month >= today().slice(0, 7)} aria-label="Mois suivant">›</button>
             <label htmlFor="cash-account">Compte</label>
             <select id="cash-account" value={accountId} onChange={(event) => setAccountId(event.target.value)}>
               <option value="">Tous les comptes</option>
@@ -150,7 +151,7 @@ export default function CashflowPage() {
           <div className="empty-state"><p>{query ? "Aucun mouvement ne correspond." : uncategorised ? "Tous les mouvements du mois sont classés." : "Aucun mouvement ce mois-ci. Reliez une banque depuis la page Comptes."}</p></div>
         ) : (
           <div className="table-scroll" tabIndex={0} role="region" aria-label="Mouvements (défilement)">
-            <table>
+            <CardTable className="movements-table">
               <thead>
                 <tr><th scope="col">Date</th><th scope="col">Compte</th><th scope="col">Libellé</th><th scope="col">Type</th><th scope="col">Catégorie</th><th scope="col">Montant</th></tr>
               </thead>
@@ -175,7 +176,7 @@ export default function CashflowPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </CardTable>
           </div>
         )}
         {hasMore && rows !== null && rows.length > 0 && (

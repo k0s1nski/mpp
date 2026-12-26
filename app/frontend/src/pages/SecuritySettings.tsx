@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { errorMessage, request } from "../api";
+import CardTable from "../components/CardTable";
 import { useSensitiveAction } from "../auth/useSensitiveAction";
 import ConfirmDialog from "../components/ConfirmDialog";
 
@@ -47,7 +48,7 @@ export default function SecuritySettings({ statuses = [] }: { statuses?: KeyStat
       {error && <div className="alert" role="alert"><span>{error}</span></div>}
       {sessions && (
         <div className="table-scroll flat">
-          <table className="sessions-table">
+          <CardTable className="sessions-table">
             <thead><tr><th>Session ou appareil</th><th>Ouverte le</th><th>Dernière activité</th><th><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>
               {sessions.web_sessions.map((session, index) => (
@@ -67,7 +68,7 @@ export default function SecuritySettings({ statuses = [] }: { statuses?: KeyStat
                 </tr>
               ))}
             </tbody>
-          </table>
+          </CardTable>
         </div>
       )}
       {statuses.length > 0 && (

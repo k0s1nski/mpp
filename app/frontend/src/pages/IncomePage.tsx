@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage, eventLabels, feeLabels, request, type FeeKind, type Fees, type Income } from "../api";
+import CardTable from "../components/CardTable";
 import { useCanEdit } from "../auth/currentUser";
 import { money, num, shortDay, today, weight } from "../format";
 
@@ -76,9 +77,9 @@ export default function IncomePage({ version, onChanged }: { version: number; on
           <p className="subtitle">Ce que vos placements vous versent, et ce qu'ils vous coûtent.</p>
         </div>
         <div className="inline-filter">
-          <button type="button" className="icon-button" onClick={() => setYear((value) => value - 1)} aria-label="Année précédente">‹</button>
+          <button type="button" className="icon-button step" onClick={() => setYear((value) => value - 1)} aria-label="Année précédente">‹</button>
           <strong aria-live="polite">{year}</strong>
-          <button type="button" className="icon-button" onClick={() => setYear((value) => value + 1)} disabled={year >= currentYear} aria-label="Année suivante">›</button>
+          <button type="button" className="icon-button step" onClick={() => setYear((value) => value + 1)} disabled={year >= currentYear} aria-label="Année suivante">›</button>
         </div>
       </section>
       {error && <div className="alert" role="alert"><span>{error}</span><button type="button" onClick={() => setError("")} aria-label="Fermer le message">×</button></div>}
@@ -132,7 +133,7 @@ export default function IncomePage({ version, onChanged }: { version: number; on
           <div className="empty-state"><p>Aucune valeur détenue n'a versé de dividende sur les 12 derniers mois.</p></div>
         ) : (
           <div className="table-scroll" tabIndex={0} role="region" aria-label="Rendement par valeur (défilement)">
-            <table>
+            <CardTable>
               <thead>
                 <tr><th scope="col">Valeur</th><th scope="col">Compte</th><th scope="col">{year}</th><th scope="col">12 derniers mois</th><th scope="col">12 prochains mois</th><th scope="col">Rendement sur coût</th><th scope="col">Rendement actuel</th></tr>
               </thead>
@@ -149,7 +150,7 @@ export default function IncomePage({ version, onChanged }: { version: number; on
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </CardTable>
           </div>
         )}
       </section>
@@ -200,7 +201,7 @@ export default function IncomePage({ version, onChanged }: { version: number; on
           <div className="empty-state"><p>Aucun frais enregistré en {year}.</p></div>
         ) : (
           <div className="table-scroll flat scroll-x">
-            <table className="users-table">
+            <CardTable className="users-table">
               <thead><tr><th scope="col">Compte</th>{FEE_KINDS.map((kind) => <th scope="col" key={kind}>{feeLabels[kind]}</th>)}<th scope="col">Total</th></tr></thead>
               <tbody>
                 {fees.accounts.map((line) => (
@@ -211,7 +212,7 @@ export default function IncomePage({ version, onChanged }: { version: number; on
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </CardTable>
           </div>
         )}
       </section>
@@ -227,7 +228,7 @@ export default function IncomePage({ version, onChanged }: { version: number; on
           <div className="empty-state"><p>Aucun fonds détenu.</p></div>
         ) : (
           <div className="table-scroll flat scroll-x">
-            <table className="users-table">
+            <CardTable className="users-table">
               <thead><tr><th scope="col">Fonds</th><th scope="col">Valeur</th><th scope="col">Frais courants (%/an)</th><th scope="col">Coût par an</th></tr></thead>
               <tbody>
                 {fees.funds.map((fund) => (
@@ -247,7 +248,7 @@ export default function IncomePage({ version, onChanged }: { version: number; on
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </CardTable>
           </div>
         )}
       </section>

@@ -1,3 +1,4 @@
+import { frenchDates } from "../format";
 import { statusLabels, type SignalItem } from "../api";
 
 const statusClass = { buy_zone: "fresh", sell_zone: "failed", neutral: "" } as const;
@@ -29,7 +30,7 @@ export default function SignalCard({ signal }: { signal: SignalItem | null }) {
               return (
                 <li key={`${reason.rule}-${reason.text}`} className={effect.tone}>
                   <span className="reason-mark" aria-label={effect.label} role="img">{effect.mark}</span>
-                  <span>{reason.text}</span>
+                  <span>{frenchDates(reason.text)}</span>
                 </li>
               );
             })}

@@ -134,3 +134,5 @@ built once, directly in the Océan look.
   chart with periods, trades and average cost. No migration. Next: lot 3 (Budget and Bilan).
 - 2026-12-26: PR #33 (lot 2) merged. ADR 0029 lot 3 = ADR 0030: Budget with search, comparison, twelve-month chart,
   limits per category (revision `20261226_0015`), recurring payments, yearly Bilan, CSV exports. Next: lot 4 (finishing touches).
+- 2026-12-26: PR #34 (lot 3) merged. ADR 0029 lot 4: French dates, one look for fields, tables as cards on phones,
+  Réglages in five parts, shorter import, news by holding, amount of trades. No migration. The redesign is complete.

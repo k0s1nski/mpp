@@ -1,8 +1,9 @@
 import { useRef, useState, type DragEvent, type FormEvent } from "react";
 import type { AppState } from "../App";
 import { ApiError, errorMessage, request, type Account } from "../api";
+import CardTable from "../components/CardTable";
 import { useCanEdit } from "../auth/currentUser";
-import { money, quantity } from "../format";
+import { money, quantity, shortDay, tradeAmount } from "../format";
 import ImportHistoryPage from "./ImportHistoryPage";
 
 export type Source = "trade_republic_csv" | "amundi_operations" | "amundi_positions";
@@ -212,20 +213,12 @@ export default function ImportPage({ accounts, reload }: AppState) {
         <section className="panel" aria-labelledby="import-file-title">
           <div className="panel-heading"><h2 id="import-file-title">Fichier</h2></div>
           <form className="import-form" onSubmit={(event) => void runPreview(event)}>
-            <div className="form-row">
+            {source === "amundi_positions" && (
               <div className="field">
-                <label htmlFor="import-source">Format</label>
-                <select id="import-source" value={source} onChange={(event) => { setSource(event.target.value as Choice); setFile(null); setPreview(null); setResult(null); setError(""); }}>
-                  {[AUTO, ...SOURCES].map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-                </select>
+                <label htmlFor="import-as-of">Date du relevé</label>
+                <input id="import-as-of" type="date" value={asOf} max={today()} onChange={(event) => setAsOf(event.target.value)} required />
               </div>
-              {source === "amundi_positions" && (
-                <div className="field">
-                  <label htmlFor="import-as-of">Date du relevé</label>
-                  <input id="import-as-of" type="date" value={asOf} max={today()} onChange={(event) => setAsOf(event.target.value)} required />
-                </div>
-              )}
-            </div>
+            )}
             <div className="drop-zone" role="group" aria-label="Déposer le fichier" onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
               <span>{file ? file.name : "Déposez le fichier ici ou"}</span>
               <label className="button button-quiet button-small">
@@ -233,7 +226,16 @@ export default function ImportPage({ accounts, reload }: AppState) {
                 <input ref={input} className="sr-only" type="file" accept={sourceInfo.accept} onChange={(event) => choose(event.target.files?.[0] ?? null)} />
               </label>
             </div>
-            <button className="button button-primary" type="submit" disabled={!file || busy}>Prévisualiser</button>
+            {file && !preview && <button className="button button-primary" type="submit" disabled={busy}>{busy ? "Lecture…" : "Lire le fichier"}</button>}
+            <details className="import-format">
+              <summary>Le format n'est pas reconnu ?</summary>
+              <div className="field">
+                <label htmlFor="import-source">Format</label>
+                <select id="import-source" value={source} onChange={(event) => { setSource(event.target.value as Choice); setFile(null); setPreview(null); setResult(null); setError(""); }}>
+                  {[AUTO, ...SOURCES].map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                </select>
+              </div>
+            </details>
           </form>
           {error && <div className="alert" role="alert"><span>{error}</span></div>}
           {result && (
@@ -264,7 +266,7 @@ export default function ImportPage({ accounts, reload }: AppState) {
           )}
           <p className="import-summary" role="status">
             {preview.new} {preview.new > 1 ? "nouvelles lignes" : "nouvelle ligne"} · {preview.duplicates} déjà {preview.duplicates > 1 ? "importées" : "importée"} · {preview.ignored} {preview.ignored > 1 ? "mouvements d'espèces ignorés" : "mouvement d'espèces ignoré"}
-            {preview.period_start && <> · du {preview.period_start} au {preview.period_end}</>}
+            {preview.period_start && <> · du {shortDay(preview.period_start)} au {shortDay(preview.period_end ?? preview.period_start)}</>}
           </p>
 
           {preview.warnings.length > 0 && (
@@ -297,54 +299,54 @@ export default function ImportPage({ accounts, reload }: AppState) {
               <h3>Positions d'ouverture</h3>
               <p className="muted-line">Vos avoirs dépassent l'historique importé. Ces parts seront ajoutées avant la première opération ; indiquez ce qu'elles vous ont coûté (par défaut, leur valeur actuelle).</p>
               <div className="table-scroll" tabIndex={0} role="region" aria-label="Positions d'ouverture (défilement)">
-                <table>
+                <CardTable>
                   <thead><tr><th scope="col">Dispositif</th><th scope="col">Fonds</th><th scope="col">Échéance</th><th scope="col">Parts</th><th scope="col">Coût (€)</th></tr></thead>
                   <tbody>
                     {preview.openings.map((o) => (
                       <tr key={o.index}>
-                        <td>{KEY_LABELS[o.key]}</td><td>{o.name}</td><td>{o.unlock_date ?? "Retraite"}</td><td>{quantity(o.units)}</td>
+                        <td>{KEY_LABELS[o.key]}</td><td>{o.name}</td><td>{o.unlock_date ? shortDay(o.unlock_date) : "Retraite"}</td><td>{quantity(o.units)}</td>
                         <td><input aria-label={`Coût de ${o.name}`} inputMode="decimal" value={costs[o.index] ?? ""} onChange={(event) => setCosts((c) => ({ ...c, [o.index]: event.target.value }))} /></td>
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </CardTable>
               </div>
             </>
           )}
 
           {preview.positions.length > 0 && (
             <div className="table-scroll" tabIndex={0} role="region" aria-label="Avoirs du relevé (défilement)">
-              <table aria-label="Avoirs du relevé">
+              <CardTable aria-label="Avoirs du relevé">
                 <thead><tr><th scope="col">Dispositif</th><th scope="col">Fonds</th><th scope="col">Échéance</th><th scope="col">Parts</th><th scope="col">VL</th></tr></thead>
                 <tbody>
                   {preview.positions.map((line, index) => (
-                    <tr key={index}><td>{KEY_LABELS[line.key]}</td><td>{line.name}</td><td>{line.unlock_date ?? "Retraite"}</td><td>{quantity(line.units)}</td><td>{line.nav ? money(line.nav) : "—"}</td></tr>
+                    <tr key={index}><td>{KEY_LABELS[line.key]}</td><td>{line.name}</td><td>{line.unlock_date ? shortDay(line.unlock_date) : "Retraite"}</td><td>{quantity(line.units)}</td><td>{line.nav ? money(line.nav) : "—"}</td></tr>
                   ))}
                 </tbody>
-              </table>
+              </CardTable>
             </div>
           )}
 
           {preview.rows.length > 0 && (
             <div className="table-scroll" tabIndex={0} role="region" aria-label="Lignes du fichier (défilement)">
-              <table aria-label="Lignes du fichier">
+              <CardTable aria-label="Lignes du fichier">
                 <thead><tr><th scope="col">Ligne</th><th scope="col">Date</th><th scope="col">Compte</th><th scope="col">Type</th><th scope="col">Valeur</th><th scope="col">Quantité</th><th scope="col">Prix</th><th scope="col">Montant</th><th scope="col">État</th></tr></thead>
                 <tbody>
                   {preview.rows.map((row) => (
                     <tr key={row.row_number} className={row.duplicate ? "row-muted" : undefined}>
                       <td>{row.row_number}</td>
-                      <td>{row.date}{row.unlock_date && <small className="cell-sub">déblocage {row.unlock_date}</small>}</td>
+                      <td>{shortDay(row.date)}{row.unlock_date && <small className="cell-sub">déblocage {shortDay(row.unlock_date)}</small>}</td>
                       <td>{KEY_LABELS[row.key]}</td>
                       <td>{KIND_LABELS[row.kind] ?? row.kind}</td>
                       <td>{row.name ?? row.isin ?? "—"}</td>
                       <td>{row.quantity ? quantity(row.quantity) : "—"}</td>
                       <td>{row.unit_price ? money(row.unit_price) : "—"}</td>
-                      <td>{row.amount ? money(row.amount) : "—"}</td>
+                      <td>{money(tradeAmount(row))}</td>
                       <td>{row.duplicate ? "Déjà importée" : "Nouvelle"}</td>
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </CardTable>
             </div>
           )}
 

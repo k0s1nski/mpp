@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, errorMessage, request } from "../api";
+import CardTable from "../components/CardTable";
 import { useCanEdit } from "../auth/currentUser";
 import { useSensitiveAction } from "../auth/useSensitiveAction";
 import ConfirmDialog from "../components/ConfirmDialog";
@@ -134,7 +135,7 @@ export default function ImportHistoryPage({ refreshKey = 0, onReverted }: { refr
         <p className="table-state">Aucun import pour l'instant.</p>
       ) : (
         <div className="table-scroll history-scroll">
-          <table className="history-table">
+          <CardTable className="history-table">
             <thead>
               <tr><th><span className="sr-only">Détails</span></th><th>Date</th><th>Source</th><th>Fichier</th><th>Période</th><th>Statut</th><th>Nouvelles</th><th>Doublons</th><th>Ignorées</th><th>À revoir</th></tr>
             </thead>
@@ -157,7 +158,7 @@ export default function ImportHistoryPage({ refreshKey = 0, onReverted }: { refr
                 </tr>
               ))}
             </tbody>
-          </table>
+          </CardTable>
         </div>
       )}
 

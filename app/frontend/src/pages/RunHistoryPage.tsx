@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { errorMessage, request } from "../api";
+import CardTable from "../components/CardTable";
 import { dateTime, shortDay } from "../format";
 
 type RunStatus = "running" | "success" | "partial" | "failed";
@@ -78,7 +79,7 @@ export default function RunHistoryPage() {
         <p className="table-state">Aucune exécution enregistrée.</p>
       ) : (
         <div className="table-scroll history-scroll">
-          <table className="history-table">
+          <CardTable className="history-table">
             <thead><tr><th><span className="sr-only">Détails</span></th><th>Début</th><th>Déclenchement</th><th>Statut</th><th>Étapes en échec</th></tr></thead>
             <tbody>
               {runs.map((run) => {
@@ -97,7 +98,7 @@ export default function RunHistoryPage() {
                 );
               })}
             </tbody>
-          </table>
+          </CardTable>
         </div>
       )}
 

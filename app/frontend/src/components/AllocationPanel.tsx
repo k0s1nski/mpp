@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { errorMessage, request, type Allocation } from "../api";
+import CardTable from "./CardTable";
+import { settingsHref } from "./SettingsNav";
 import { money, num, signedMoney, weight } from "../format";
 import { routeHref } from "../router";
 
@@ -48,7 +50,7 @@ export default function AllocationPanel({ version }: { version: number }) {
           <h2 id="allocation-title">Allocation cible</h2>
           <p className="panel-note">
             {hasTargets ? `Cibles définies : ${weight(allocation.target_sum_pct, 0)} du patrimoine.` : "Aucune cible définie."}{" "}
-            <a href={`${routeHref({ page: "settings" })}`}>Régler les cibles dans Réglages › Regroupements</a>
+            <a href={settingsHref("donnees")}>Régler les cibles dans Réglages › Regroupements</a>
           </p>
         </div>
         {hasTargets && (
@@ -62,7 +64,7 @@ export default function AllocationPanel({ version }: { version: number }) {
       {error && <div className="alert" role="alert"><span>{error}</span><button type="button" onClick={() => setError("")} aria-label="Fermer le message">×</button></div>}
       {allocation.incomplete && <p className="muted-line"><span className="status-pill warn">Incomplet</span> Un montant manque dans un regroupement : les écarts sont approximatifs.</p>}
       <div className="table-scroll flat scroll-x" tabIndex={0} role="region" aria-label="Répartition par regroupement">
-        <table className="users-table">
+        <CardTable className="users-table">
           <thead>
             <tr><th scope="col">Regroupement</th><th scope="col">Montant</th><th scope="col">Actuel</th><th scope="col">Cible</th><th scope="col">Écart</th><th scope="col">Pour revenir à la cible</th>{num(allocation.contribution) ? <th scope="col">Apport de {money(allocation.contribution)}</th> : null}</tr>
           </thead>
@@ -85,7 +87,7 @@ export default function AllocationPanel({ version }: { version: number }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </CardTable>
       </div>
       {num(allocation.unallocated) ? <p className="muted-line">Reste non réparti : {money(allocation.unallocated)} (tous les regroupements ciblés sont déjà à leur cible ou au-dessus).</p> : null}
     </section>

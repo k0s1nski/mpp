@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { errorMessage, request } from "../api";
+import SettingsNav, { askedSection, settingsHref, type SettingsSection } from "../components/SettingsNav";
 import AppearanceSettings from "../theme/AppearanceSettings";
 import SecretSetting, { type SecretState } from "./SecretSetting";
 import RunHistoryPage from "./RunHistoryPage";
@@ -37,6 +38,9 @@ type Parsed = { value: SettingValue; error?: undefined } | { value?: undefined; 
 
 const AI_GROUP = "Intelligence artificielle";
 const GROUP_ORDER = ["Signaux", "Fiscalité", AI_GROUP, "Assistant"];
+/** Where each group of settings shows; any other group is under Données. */
+const GROUP_SECTIONS: Record<string, SettingsSection> = { Signaux: "signaux", Fiscalité: "signaux", [AI_GROUP]: "ia", Assistant: "ia" };
+const sectionOf = (group: string): SettingsSection => GROUP_SECTIONS[group] ?? "donnees";
 const GROUP_NOTES: Record<string, string> = {
   Signaux: "Les seuils des règles qui composent chaque signal. Un signal reste une aide à la décision, pas un conseil.",
   Fiscalité: "Les taux utilisés pour calculer le montant net si vous vendez.",
@@ -119,6 +123,8 @@ function draftsFrom(settings: Setting[]): Record<string, string> {
 
 /** Réglages: everyone gets Apparence and Sécurité; admins also the application settings and Utilisateurs. */
 export default function AdminSettingsPage() {
+  // The router renders this page again at each address change, drafts kept.
+  const section = askedSection();
   const [settings, setSettings] = useState<Setting[] | null>(null);
   const [loadError, setLoadError] = useState("");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -179,7 +185,7 @@ export default function AdminSettingsPage() {
     const beforeUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); };
     const onClick = (event: MouseEvent) => {
       const link = (event.target as Element | null)?.closest?.("a[href^='#']");
-      if (link && link.getAttribute("href") !== "#/settings" && !window.confirm(message)) event.preventDefault();
+      if (link && !link.getAttribute("href")?.startsWith("#/settings") && !window.confirm(message)) event.preventDefault();
     };
     window.addEventListener("beforeunload", beforeUnload);
     document.addEventListener("click", onClick, true);
@@ -205,6 +211,8 @@ export default function AdminSettingsPage() {
     setSaveFeedback(null);
     if (errorCount > 0) {
       setShowErrors(true);
+      const faulty = fields.filter((setting) => errors[setting.key]).map((setting) => sectionOf(setting.group));
+      if (!faulty.includes(section)) window.location.hash = settingsHref(faulty[0]);
       setSaveFeedback({ success: false, message: errorCount === 1 ? "Corrigez le champ signalé avant d'enregistrer." : `Corrigez les ${errorCount} champs signalés avant d'enregistrer.` });
       return false;
     }
@@ -350,7 +358,7 @@ export default function AdminSettingsPage() {
     );
   }
 
-  const groups = [...new Set(fields.map((setting) => setting.group))]
+  const groups = [...new Set(fields.map((setting) => setting.group))].filter((group) => sectionOf(group) === section)
     .sort((a, b) => (GROUP_ORDER.indexOf(a) + 1 || 99) - (GROUP_ORDER.indexOf(b) + 1 || 99));
   const statuses = settings.filter((setting) => setting.kind === "status");
   const busy = saving || testing;
@@ -360,13 +368,13 @@ export default function AdminSettingsPage() {
       <div className="page-heading">
         <div>
           <h1>Réglages</h1>
-          <p className="subtitle">Seuils des signaux, fiscalité et modèle d'IA. Les changements s'appliquent dès l'enregistrement.</p>
+          <p className="subtitle">Votre compte et le fonctionnement du site.</p>
         </div>
       </div>
 
-      <AppearanceSettings />
+      <SettingsNav current={section} />
 
-      <NotificationSettings />
+      {section === "compte" && <><AppearanceSettings /><NotificationSettings /><SecuritySettings statuses={statuses} /></>}
 
       {groups.map((group) => (
         <section className="panel settings-group" key={group} aria-labelledby={`group-${group}`}>
@@ -395,13 +403,8 @@ export default function AdminSettingsPage() {
         </section>
       ))}
 
-      <GroupsSettings />
-
-      <UsersSettings />
-
-      <SecuritySettings statuses={statuses} />
-
-      <RunHistoryPage />
+      {section === "donnees" && <><GroupsSettings /><RunHistoryPage /></>}
+      {section === "utilisateurs" && <UsersSettings />}
 
       {(changeCount > 0 || saveFeedback) && (
         <div className={`save-bar${saveFeedback ? (saveFeedback.success ? " success" : " error") : ""}`} role="region" aria-label="Enregistrement des réglages">

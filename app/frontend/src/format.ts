@@ -48,6 +48,13 @@ export function quantity(value: string | number | null | undefined): string {
   return parsed === null ? "—" : new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 6 }).format(parsed);
 }
 
+/** What an operation moved: its amount, or quantity × price for a trade recorded without one (fees apart). */
+export function tradeAmount(tx: { amount: string | null; quantity: string | null; unit_price: string | null }): number | null {
+  const [amount, count, price] = [num(tx.amount), num(tx.quantity), num(tx.unit_price)];
+  if (amount !== null) return amount;
+  return count === null || price === null ? null : count * price;
+}
+
 export function trendClass(value: string | number | null | undefined): string {
   const parsed = num(value);
   if (parsed === null || parsed === 0) return "";
@@ -76,6 +83,11 @@ export function longDay(day: string): string {
 
 export function shortDay(day: string): string {
   return parseDay(day).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" });
+}
+
+/** Dates inside a stored text (a signal's reason, a generated summary) written the French way. */
+export function frenchDates(text: string): string {
+  return text.replace(/\b\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])\b/g, shortDay);
 }
 
 export function daysBetween(fromDay: string, toDayValue: string): number {

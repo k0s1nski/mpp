@@ -133,6 +133,7 @@ test("Amundi holdings ask for the statement date and opening costs", async ({ pa
     return json(route, { batch_id: 12, created: 2, duplicates: 0, ignored: 0 });
   });
   await page.goto("/#/import");
+  await page.getByText("Le format n'est pas reconnu ?").click();
   await page.getByLabel("Format").selectOption("amundi_positions");
   await page.getByLabel("Date du relevé").fill("2026-11-20");
   await dropFile(page);

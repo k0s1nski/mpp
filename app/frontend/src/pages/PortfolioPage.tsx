@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import type { AppState } from "../App";
 import { describeRegeneration, request, type AccountSummary, type GeneratedText, type Position } from "../api";
+import CardTable from "../components/CardTable";
 import LineChart from "../components/LineChart";
 import { StatusPill } from "../components/SignalCard";
-import { money, num, quantity, ratio, signedMoney, trendClass, weight } from "../format";
+import { frenchDates, money, num, quantity, ratio, shortDay, signedMoney, trendClass, weight } from "../format";
 import { useBackgroundTask } from "../hooks/useBackgroundTask";
 import { routeHref } from "../router";
 import { useCanEdit } from "../auth/currentUser";
@@ -85,15 +86,15 @@ export default function PortfolioPage({ portfolio, performance, accounts, signal
             {canEdit && <button className="button button-primary" onClick={() => openDialog({ mode: "create" })}>Saisir une première opération</button>}
           </div>
         ) : (
-          <div className="table-scroll">
-            <table>
+          <div className="table-scroll" tabIndex={0} role="region" aria-label="Positions (défilement)">
+            <CardTable>
               <thead>
                 <tr><th scope="col">Valeur</th><th scope="col">Compte</th><th scope="col">Quantité</th><th scope="col">PMP</th><th scope="col">Cours</th><th scope="col">Montant</th><th scope="col">Plus-value</th><th scope="col">Net si vendu</th></tr>
               </thead>
               <tbody>
                 {positions.map((position) => <PositionRow key={`${position.account_id}-${position.instrument_id}`} position={position} accountName={accountName(position.account_id)} />)}
               </tbody>
-            </table>
+            </CardTable>
           </div>
         )}
       </section>
@@ -127,8 +128,8 @@ export default function PortfolioPage({ portfolio, performance, accounts, signal
           {digest && (
             <section className="panel ai-text terminal-panel" aria-labelledby="digest-title">
               <div className="panel-heading"><h2 id="digest-title">Résumé de la semaine</h2><span className="status-pill">Texte généré par IA</span></div>
-              <p>{digest.text}</p>
-              <small className="muted-line">Semaine se terminant le {digest.date}.</small>
+              <p>{frenchDates(digest.text)}</p>
+              <small className="muted-line">Semaine se terminant le {shortDay(digest.date)}.</small>
             </section>
           )}
         </div>
@@ -149,7 +150,7 @@ export default function PortfolioPage({ portfolio, performance, accounts, signal
                       <a href={routeHref({ page: "holding", instrumentId: signal.instrument_id })}><strong>{signal.symbol}</strong> {signal.name}</a>
                       <span />
                       <StatusPill status={signal.status} />
-                      {top && <small>{top.text}</small>}
+                      {top && <small>{frenchDates(top.text)}</small>}
                     </li>
                   );
                 })}
@@ -210,7 +211,7 @@ function AccountCard({ account }: { account: AccountSummary }) {
 export function priceNote(position: Position): string {
   if (position.missing === "no_price") return "Pas encore de cours";
   if (position.missing === "no_nav") return "Valeur liquidative à saisir";
-  return position.value_is_estimate ? `estimation au ${position.price_date}` : position.price_date ?? "";
+  return position.value_is_estimate ? `estimation au ${position.price_date ? shortDay(position.price_date) : "—"}` : position.price_date ? shortDay(position.price_date) : "";
 }
 
 function PositionRow({ position, accountName }: { position: Position; accountName: string }) {

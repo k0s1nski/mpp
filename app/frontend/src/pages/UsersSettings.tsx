@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { errorMessage, request, type AuthUser, type Role } from "../api";
+import CardTable from "../components/CardTable";
 import { roleLabels, useCurrentUser } from "../auth/currentUser";
 import { useSensitiveAction } from "../auth/useSensitiveAction";
 import ConfirmDialog from "../components/ConfirmDialog";
@@ -95,7 +96,7 @@ export default function UsersSettings() {
       )}
 
       <div className="table-scroll flat">
-        <table className="users-table">
+        <CardTable className="users-table">
           <thead><tr><th>Utilisateur</th><th>Rôle</th><th>Double authentification</th><th>Dernière connexion</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {users.map((user) => (
@@ -130,7 +131,7 @@ export default function UsersSettings() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </CardTable>
       </div>
 
       {confirm && (
