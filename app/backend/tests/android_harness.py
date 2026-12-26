@@ -12,6 +12,7 @@ talks to the control port, one line per connection, in place of the owner at the
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import json
 import os
@@ -35,12 +36,10 @@ CONTROL_PORT = int(os.getenv("PECULE_CONTROL_PORT", "0"))
 
 
 def _pump(source: socket.socket, target: socket.socket) -> None:
-    try:
+    with contextlib.suppress(OSError):  # one side hung up, as phones do
         while data := source.recv(65536):
             target.sendall(data)
         target.shutdown(socket.SHUT_WR)
-    except OSError:
-        pass
 
 
 def _edge(port: int) -> int:
