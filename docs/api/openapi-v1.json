@@ -614,6 +614,30 @@
         "title": "Keys",
         "type": "object"
       },
+      "LimitIn": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          }
+        },
+        "required": [
+          "amount"
+        ],
+        "title": "LimitIn",
+        "type": "object"
+      },
       "LoginIn": {
         "properties": {
           "code": {
@@ -798,6 +822,50 @@
           }
         },
         "title": "RuleIn",
+        "type": "object"
+      },
+      "SearchIn": {
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "limit": {
+            "default": 200,
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "text": {
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Text",
+            "type": "string"
+          },
+          "uncategorised": {
+            "default": false,
+            "title": "Uncategorised",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "SearchIn",
         "type": "object"
       },
       "SecretUpdate": {
@@ -2667,6 +2735,17 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -2702,9 +2781,165 @@
         ]
       }
     },
+    "/api/v1/cash-movements/export": {
+      "get": {
+        "description": "The caller's movements as a CSV file, every month unless dates are given.",
+        "operationId": "export_movements_api_cash_movements_export_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Movements",
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash-movements/recurring": {
+      "get": {
+        "description": "Subscriptions and other regular payments found in the movements (ADR 0030).",
+        "operationId": "read_recurring_api_cash_movements_recurring_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Read Recurring Api Cash Movements Recurring Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read Recurring",
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash-movements/search": {
+      "post": {
+        "description": "Movements of every month by label, counterparty or amount. Reads only; the text stays out of access logs.",
+        "operationId": "search_movements_api_cash_movements_search_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Search Movements Api Cash Movements Search Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Movements",
+        "tags": [
+          "cash"
+        ]
+      }
+    },
     "/api/v1/cash-movements/summary": {
       "get": {
-        "description": "Income, spending and the amount of each category for one month (transfers and savings apart).",
+        "description": "One month: income, spending, each category with the month before and the caller's limit (transfers apart).",
         "operationId": "summary_api_cash_movements_summary_get",
         "parameters": [
           {
@@ -2759,6 +2994,83 @@
           }
         },
         "summary": "Summary",
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash-movements/trend": {
+      "get": {
+        "description": "Income and spending of each month up to ``month`` (ADR 0030).",
+        "operationId": "read_trend_api_cash_movements_trend_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}$",
+              "title": "Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "months",
+            "required": false,
+            "schema": {
+              "default": 12,
+              "maximum": 36,
+              "minimum": 2,
+              "title": "Months",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Read Trend Api Cash Movements Trend Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Trend",
         "tags": [
           "cash"
         ]
@@ -2839,6 +3151,61 @@
           }
         },
         "summary": "List Categories",
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/categories/{category_id}/limit": {
+      "put": {
+        "description": "The caller's monthly limit for a spending category (ADR 0030).",
+        "operationId": "set_limit_api_categories__category_id__limit_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "category_id",
+            "required": true,
+            "schema": {
+              "title": "Category Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LimitIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Set Limit Api Categories  Category Id  Limit Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Limit",
         "tags": [
           "cash"
         ]
@@ -4504,6 +4871,60 @@
         ]
       }
     },
+    "/api/v1/reports/yearly": {
+      "get": {
+        "description": "The current year by default, up to today (ADR 0030).",
+        "operationId": "read_yearly_report_api_reports_yearly_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "year",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2100,
+                  "minimum": 2000,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Read Yearly Report Api Reports Yearly Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Yearly Report",
+        "tags": [
+          "insights"
+        ]
+      }
+    },
     "/api/v1/runs": {
       "get": {
         "operationId": "list_runs_api_runs_get",
@@ -4936,6 +5357,54 @@
           }
         },
         "summary": "Create Transaction",
+        "tags": [
+          "transactions"
+        ]
+      }
+    },
+    "/api/v1/transactions/export": {
+      "get": {
+        "description": "The caller's operations as a CSV file (ADR 0030).",
+        "operationId": "export_transactions_api_transactions_export_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Transactions",
         "tags": [
           "transactions"
         ]

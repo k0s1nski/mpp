@@ -1,6 +1,6 @@
 # ADR 0029: Account history and screen redesign
 
-- Status: accepted (owner, 2026-12-26: "Les quatre lots à la suite"); lots 1 and 2 implemented
+- Status: accepted (owner, 2026-12-26: "Les quatre lots à la suite"); lots 1 to 3 implemented (lot 3: ADR 0030)
 - Related: ADR 0020 (balances and movements), ADR 0023 (Océan look), ADR 0025 (automatic runs), ADR 0027 (reports)
 
 ## Context

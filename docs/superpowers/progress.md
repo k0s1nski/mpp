@@ -132,3 +132,5 @@ built once, directly in the Océan look.
 - 2026-12-26: PR #32 (lot 1) merged. ADR 0029 lot 2: Accueil on the net worth, Placements page (`#/portfolio`) with
   Opérations, Revenus et frais and Actualités as sections, five menu entries, « Ajouter » menu, one to-do list, holding
   chart with periods, trades and average cost. No migration. Next: lot 3 (Budget and Bilan).
+- 2026-12-26: PR #33 (lot 2) merged. ADR 0029 lot 3 = ADR 0030: Budget with search, comparison, twelve-month chart,
+  limits per category (revision `20261226_0015`), recurring payments, yearly Bilan, CSV exports. Next: lot 4 (finishing touches).

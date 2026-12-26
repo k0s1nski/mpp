@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from auth.dependency import AccountScope, account_scope
 from database.init_db import get_session
 from services.fees import fees
 from services.income import income
-from services.monthly_report import monthly_report, previous_month
+from services.monthly_report import monthly_report, previous_month, yearly_report
 from services.serialize import jsonable
 from sqlalchemy.orm import Session
 
@@ -38,3 +38,13 @@ def read_monthly_report(month: str | None = Query(None, pattern=r"^\d{4}-(0[1-9]
     """``month`` as YYYY-MM; the previous month by default (the current one is not over)."""
     chosen = date(int(month[:4]), int(month[5:7]), 1) if month else previous_month(date.today())
     return jsonable(monthly_report(db, chosen, scope.readable))
+
+
+@router.get("/api/reports/yearly")
+def read_yearly_report(year: int | None = Year, db: Session = Depends(get_session),
+                       scope: AccountScope = Depends(account_scope)) -> dict:
+    """The current year by default, up to today (ADR 0030)."""
+    today = date.today()
+    if year is not None and year > today.year:
+        raise HTTPException(status_code=422, detail="Cette année n'a pas commencé.")
+    return jsonable(yearly_report(db, year or today.year, today, scope.readable))

@@ -68,6 +68,7 @@ export default function TransactionsPage({ accounts, instruments, version, reloa
               <option value="">Tous</option>
               {accounts.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
+            <a className="button button-quiet button-small" download href={`/api/transactions/export${accountFilter ? `?account_id=${accountFilter}` : ""}`}>Exporter</a>
           </div>
         </div>
         {transactions === null ? <div className="table-state">Chargement…</div> : transactions.length === 0 ? (

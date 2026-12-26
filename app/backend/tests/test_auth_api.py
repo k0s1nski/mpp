@@ -161,7 +161,8 @@ def test_cookie_mutation_needs_origin(app, app_db):
 
 
 # Viewers may hold their own assistant conversations: its tools only read (ADR 0028).
-VIEWER_ALLOWED = ("/api/auth/", "/api/assistant/conversations")
+# The movement search is a POST that changes nothing (ADR 0030).
+VIEWER_ALLOWED = ("/api/auth/", "/api/assistant/conversations", "/api/cash-movements/search")
 
 
 def _mutating_routes(app):

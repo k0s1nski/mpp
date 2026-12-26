@@ -45,6 +45,21 @@ test("Bilan opens the last full month and moves between months", async ({ page, 
   await expectNoHorizontalScroll(page);
 });
 
+test("Bilan shows a whole year and opens one of its months", async ({ page, api }) => {
+  await page.goto("/#/report");
+  await page.getByRole("group", { name: "Durée du bilan" }).getByRole("button", { name: "Année" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("2026");
+  await expect(page.getByText("Patrimoine net fin d'année")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Année suivante" })).toBeDisabled();
+  const months = page.getByRole("list", { name: "Revenus et dépenses par mois" });
+  await expect(months.getByRole("button")).toHaveCount(11); // December has not started
+  await page.getByRole("button", { name: "Année précédente" }).click();
+  await expect.poll(() => api.calls).toContain("GET /api/reports/yearly?year=2025");
+  await expectNoHorizontalScroll(page);
+  await months.getByRole("button", { name: /^mars 2026/ }).click();
+  await expect.poll(() => api.calls).toContain("GET /api/reports/monthly?month=2026-03");
+});
+
 test("the notification link opens the month it names", async ({ page, api }) => {
   await page.goto("/#/report?mois=2026-08");
   await expect(page.getByRole("link", { name: "Bilan", exact: true })).toHaveAttribute("aria-current", "page");

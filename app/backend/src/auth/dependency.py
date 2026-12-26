@@ -17,7 +17,8 @@ from models.schema import Account
 
 _SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 # Viewers change nothing but their own login and their own assistant conversations (read-only tools, ADR 0028).
-_VIEWER_WRITABLE = ("/api/auth/", "/api/assistant/conversations")
+# The movement search only reads: it is a POST so that the words searched stay out of access logs (ADR 0030).
+_VIEWER_WRITABLE = ("/api/auth/", "/api/assistant/conversations", "/api/cash-movements/search")
 _STATUS = {
     "invalid": 401, "unauthenticated": 401, "locked": 429, "disabled": 403, "totp_not_enrolled": 403,
     "forbidden": 403, "totp_required": 403, "weak_password": 422, "invalid_role": 422,  # nosec B105  # HTTP status map

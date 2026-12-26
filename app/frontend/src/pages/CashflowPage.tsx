@@ -1,24 +1,16 @@
-import { useCallback, useEffect, useState } from "react";
-import { cashKindLabels, CASH_ACCOUNT_KINDS, errorMessage, request, type Account, type CashMovement, type Category, type CategorySummary } from "../api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { cashKindLabels, CASH_ACCOUNT_KINDS, errorMessage, request, type Account, type CashMovement, type Category, type CategorySummary, type MonthFlow, type RecurringPayment } from "../api";
 import { useCanEdit } from "../auth/currentUser";
-import { money, today } from "../format";
+import BudgetPanel from "../components/BudgetPanel";
+import MonthBars from "../components/MonthBars";
+import RecurringPanel from "../components/RecurringPanel";
+import { money, shortDay, today } from "../format";
+import { lastDay, monthLabel, shiftMonth } from "../months";
 import { askedAccount } from "../router";
 
-function monthLabel(month: string): string {
-  const [year, number] = month.split("-").map(Number);
-  return new Date(year, number - 1, 1).toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
-}
-
-function shiftMonth(month: string, step: number): string {
-  const [year, number] = month.split("-").map(Number);
-  const date = new Date(year, number - 1 + step, 1);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
-}
-
-function lastDay(month: string): string {
-  const [year, number] = month.split("-").map(Number);
-  return `${month}-${String(new Date(year, number, 0).getDate()).padStart(2, "0")}`;
-}
+/** Movements asked for at a time; « Afficher la suite » loads the next ones. */
+const PAGE_SIZE = 200;
+const MAX_PAGE = 1000;
 
 export default function CashflowPage() {
   const canEdit = useCanEdit();
@@ -28,28 +20,63 @@ export default function CashflowPage() {
   const [month, setMonth] = useState(() => today().slice(0, 7));
   const [rows, setRows] = useState<CashMovement[] | null>(null);
   const [summary, setSummary] = useState<CategorySummary | null>(null);
+  const [trend, setTrend] = useState<MonthFlow[]>([]);
+  const [recurring, setRecurring] = useState<RecurringPayment[] | null>(null);
+  const [text, setText] = useState("");
+  const [query, setQuery] = useState("");
+  const [uncategorised, setUncategorised] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  // Only the latest list asked for is shown, whatever order the answers come in.
+  const asked = useRef(0);
 
+  const loadCategories = useCallback(() => request<Category[]>("/api/categories").then(setCategories).catch(() => setCategories([])), []);
   useEffect(() => {
     request<Account[]>("/api/accounts")
       .then((data) => setAccounts(data.filter((account) => CASH_ACCOUNT_KINDS.includes(account.kind))))
       .catch((failure) => setError(errorMessage(failure, "Les comptes n'ont pas pu être chargés.")));
-    request<Category[]>("/api/categories").then(setCategories).catch(() => setCategories([]));
-  }, []);
+    request<RecurringPayment[]>("/api/cash-movements/recurring").then(setRecurring).catch(() => setRecurring(null));
+    void loadCategories();
+  }, [loadCategories]);
 
-  const load = useCallback(() => {
-    const account = accountId ? `&account_id=${accountId}` : "";
-    request<CashMovement[]>(`/api/cash-movements?date_from=${month}-01&date_to=${lastDay(month)}${account}`)
-      .then(setRows)
-      .catch((failure) => { setRows([]); setError(errorMessage(failure, "Les mouvements n'ont pas pu être chargés.")); });
+  useEffect(() => {
+    const timer = window.setTimeout(() => setQuery(text.trim().length < 2 ? "" : text.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [text]);
+
+  const account = accountId ? `&account_id=${accountId}` : "";
+  const loadRows = useCallback(async (offset: number, limit: number) => {
+    const turn = ++asked.current;
+    try {
+      const page = query
+        ? await request<CashMovement[]>("/api/cash-movements/search", {
+          method: "POST", body: JSON.stringify({ text: query, account_id: accountId ? Number(accountId) : null, uncategorised, limit, offset }),
+        })
+        : await request<CashMovement[]>(`/api/cash-movements?date_from=${month}-01&date_to=${lastDay(month)}${account}${uncategorised ? "&uncategorised=true" : ""}&limit=${limit}&offset=${offset}`);
+      if (turn !== asked.current) return;
+      setRows((current) => (offset === 0 ? page : [...(current ?? []), ...page]));
+      setHasMore(page.length === limit);
+    } catch (failure) {
+      if (turn !== asked.current) return;
+      setRows((current) => current ?? []);
+      setError(errorMessage(failure, "Les mouvements n'ont pas pu être chargés."));
+    }
+  }, [account, accountId, month, query, uncategorised]);
+  const loadSummary = useCallback(() => {
     request<CategorySummary>(`/api/cash-movements/summary?month=${month}${account}`).then(setSummary).catch(() => setSummary(null));
-  }, [accountId, month]);
+  }, [account, month]);
 
   useEffect(() => {
     setRows(null);
-    load();
-  }, [load]);
+    void loadRows(0, PAGE_SIZE);
+  }, [loadRows]);
+  useEffect(() => { loadSummary(); }, [loadSummary]);
+  // The last twelve months stay in view while an earlier one is chosen among them.
+  const trendEnd = month > shiftMonth(today().slice(0, 7), -12) ? today().slice(0, 7) : month;
+  useEffect(() => {
+    request<MonthFlow[]>(`/api/cash-movements/trend?month=${trendEnd}${account}`).then(setTrend).catch(() => setTrend([]));
+  }, [account, trendEnd]);
 
   async function choose(row: CashMovement, value: string) {
     setError("");
@@ -60,15 +87,15 @@ export default function CashflowPage() {
       setNotice(result.similar_updated > 0
         ? `Classé, ainsi que ${result.similar_updated} mouvement${result.similar_updated > 1 ? "s" : ""} du même tiers. Les prochains le seront aussi.`
         : "Classé. Les prochains mouvements de ce tiers le seront aussi.");
-      load();
+      void loadRows(0, Math.min(MAX_PAGE, Math.max(PAGE_SIZE, rows?.length ?? 0)));
+      loadSummary();
     } catch (failure) {
       setError(errorMessage(failure, "La catégorie n'a pas pu être enregistrée."));
     }
   }
 
   const name = (id: number) => accounts.find((account) => account.id === id)?.name ?? "—";
-  const spendingLines = (summary?.categories ?? []).filter((line) => !line.is_transfer && Number(line.amount) < 0);
-  const largest = Math.max(1, ...spendingLines.map((line) => Math.abs(Number(line.amount))));
+  const hasFlows = trend.some((item) => Number(item.income) !== 0 || Number(item.spending) !== 0);
 
   return (
     <>
@@ -79,14 +106,14 @@ export default function CashflowPage() {
         </div>
       </section>
       {error && <div className="alert" role="alert"><span>{error}</span></div>}
-      {notice && <div className="notice" role="status"><span>{notice}</span><button className="text-button" onClick={() => setNotice("")} aria-label="Fermer le message">×</button></div>}
+      {notice && <div className="notice" role="status"><span>{notice}</span><button type="button" className="text-button" onClick={() => setNotice("")} aria-label="Fermer le message">×</button></div>}
 
       <section className="panel" aria-labelledby="budget-title">
-        <div className="panel-heading holdings-heading">
+        <div className="panel-heading">
           <h2 id="budget-title">Budget de {monthLabel(month)}</h2>
           <div className="inline-filter">
-            <button className="icon-button" onClick={() => setMonth((current) => shiftMonth(current, -1))} aria-label="Mois précédent">‹</button>
-            <button className="icon-button" onClick={() => setMonth((current) => shiftMonth(current, 1))} disabled={month >= today().slice(0, 7)} aria-label="Mois suivant">›</button>
+            <button type="button" className="icon-button" onClick={() => setMonth((current) => shiftMonth(current, -1))} aria-label="Mois précédent">‹</button>
+            <button type="button" className="icon-button" onClick={() => setMonth((current) => shiftMonth(current, 1))} disabled={month >= today().slice(0, 7)} aria-label="Mois suivant">›</button>
             <label htmlFor="cash-account">Compte</label>
             <select id="cash-account" value={accountId} onChange={(event) => setAccountId(event.target.value)}>
               <option value="">Tous les comptes</option>
@@ -94,28 +121,32 @@ export default function CashflowPage() {
             </select>
           </div>
         </div>
-        {summary && (
-          <>
-            <p className="cash-summary">Revenus <strong className="positive">{money(summary.income)}</strong> · Dépenses <strong>{money(summary.spending)}</strong> <small>(hors virements internes et épargne)</small></p>
-            {spendingLines.length > 0 && (
-              <ul className="category-summary" aria-label="Dépenses par catégorie">
-                {spendingLines.map((line) => (
-                  <li key={line.category_id ?? "none"}>
-                    <span>{line.name ?? "Non classé"}</span>
-                    <span className="category-bar" aria-hidden="true"><span style={{ width: `${(Math.abs(Number(line.amount)) / largest) * 100}%` }} /></span>
-                    <strong>{money(line.amount)}</strong>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
-        )}
+        {summary && <BudgetPanel summary={summary} categories={categories} onError={setError} onChanged={() => { void loadCategories(); loadSummary(); }} />}
       </section>
 
+      {hasFlows && (
+        <section className="panel" aria-labelledby="trend-title">
+          <div className="panel-heading"><h2 id="trend-title">Sur 12 mois</h2><span className="panel-note">Choisissez un mois pour l'ouvrir</span></div>
+          <MonthBars label="Revenus et dépenses par mois" months={trend} current={month} onSelect={setMonth} />
+        </section>
+      )}
+
+      {recurring && <RecurringPanel payments={recurring} accountName={name} />}
+
       <section className="panel holdings-panel" aria-labelledby="cash-title">
-        <div className="panel-heading"><h2 id="cash-title">Mouvements du mois</h2></div>
+        <div className="panel-heading holdings-heading">
+          <h2 id="cash-title">{query ? `Recherche « ${query} »` : `Mouvements de ${monthLabel(month)}`}</h2>
+          <div className="panel-actions">
+            <a className="button button-quiet button-small" download href={`/api/cash-movements/export?date_from=${month}-01&date_to=${lastDay(month)}${account}`}>Exporter le mois</a>
+            <a className="button button-quiet button-small" download href={`/api/cash-movements/export${account.replace("&", "?")}`}>Tout exporter</a>
+          </div>
+        </div>
+        <div className="movement-filters">
+          <input type="search" aria-label="Rechercher un mouvement" placeholder="Libellé, tiers ou montant, tous les mois" maxLength={80} value={text} onChange={(event) => setText(event.target.value)} />
+          <label className="check-label"><input type="checkbox" checked={uncategorised} onChange={(event) => setUncategorised(event.target.checked)} /> Non classés seulement</label>
+        </div>
         {rows === null ? <div className="table-state">Chargement…</div> : rows.length === 0 ? (
-          <div className="empty-state"><p>Aucun mouvement ce mois-ci. Reliez une banque depuis la page Comptes.</p></div>
+          <div className="empty-state"><p>{query ? "Aucun mouvement ne correspond." : uncategorised ? "Tous les mouvements du mois sont classés." : "Aucun mouvement ce mois-ci. Reliez une banque depuis la page Comptes."}</p></div>
         ) : (
           <div className="table-scroll" tabIndex={0} role="region" aria-label="Mouvements (défilement)">
             <table>
@@ -125,7 +156,7 @@ export default function CashflowPage() {
               <tbody>
                 {rows.map((row) => (
                   <tr key={row.id}>
-                    <td>{row.booking_date}</td>
+                    <td>{shortDay(row.booking_date)}</td>
                     <td>{name(row.account_id)}</td>
                     <td className="cash-label">{row.label}{row.counterparty && <small className="cell-sub">{row.counterparty}</small>}</td>
                     <td>{cashKindLabels[row.kind]}</td>
@@ -145,6 +176,9 @@ export default function CashflowPage() {
               </tbody>
             </table>
           </div>
+        )}
+        {hasMore && rows !== null && rows.length > 0 && (
+          <p className="more-rows"><button type="button" className="button button-quiet" onClick={() => void loadRows(rows.length, PAGE_SIZE)}>Afficher la suite</button></p>
         )}
       </section>
     </>
