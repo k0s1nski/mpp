@@ -1,7 +1,7 @@
 # ADR 0031: Native Android app, phones accepted from the internal address, intrusion bans
 
 - Title: Native Android app, phones accepted from the internal address, intrusion bans
-- Status: proposed (owner request, 2026-12-26). Replaces phase 2 of ADR 0022 and the mobile token flow of ADR 0021 once accepted.
+- Status: accepted (owner, 2026-12-26: access from everywhere through the encrypted tunnel). Replaces phase 2 of ADR 0022 and the mobile token flow of ADR 0021. Implemented: server, gateway, Réglages. Next: the Android app.
 - Date: 2026-12-26
 
 ## Context
@@ -45,8 +45,8 @@ phone ══TLS 1.3, both sides prove who they are══▶ gateway (cluster) �
   not the phone's public ones. A proxy, a hostile Wi-Fi network or a wrongly
   issued public certificate fails the handshake: the app talks to the cluster
   or to nobody.
-- **The server checks the phone.** Without an accepted certificate, no request
-  reaches the API. The edge has no key and sees no content.
+- **The server checks the phone.** Without an accepted certificate, a request
+  stops at one question the gateway asks the API ("may this one pass?"). The edge has no key and sees no content.
 - Two listeners: one for the home network, one for the edge. The second takes
   the real client address from the PROXY protocol, believed only from the
   edge's address.
@@ -106,7 +106,9 @@ With no internal host or network configured, pairing stays closed.
 
 - The gateway asks the API before every request. The API counts, per address,
   calls without a certificate, unknown or revoked certificates, failed proofs
-  and unlocks, and also failed logins and scans on the web side.
+  and unlocks, and requests the app never makes. Failed web logins are recorded
+  and notified too, but ban nobody: behind the ingress controller the address
+  may be a cluster node's. The account lockout of ADR 0021 covers them.
 - 3 attempts in 10 minutes ban the address for 1 hour, then 1 day, then 30
   days. A banned address gets a closed connection.
 - An accepted phone is never blocked by an address ban: mobile networks share
@@ -115,8 +117,10 @@ With no internal host or network configured, pairing stays closed.
 - Alerts: a notification on paired phones (checked every 15 minutes through the
   certificate, no Google service, no amounts), Accueil › À faire, and Web Push
   where it works. **Réglages › Sécurité** lists attempts and bans, with Lever.
-- A `fail2ban` jail for the edge host is supplied, so bans also apply in its
-  firewall.
+- An accepted phone gets a short list of read routes (`auth/mobile_door.py`):
+  login, users, settings, imports and exports do not exist on its door.
+- No jail runs on the edge host: it only sees encrypted bytes and cannot tell a
+  refused client from a phone. The API logs one fixed-format line per attempt.
 
 ### 6. The app
 
@@ -145,6 +149,9 @@ Google documents a free account for up to 50 personal devices.
 
 ## Risks
 
+- The internal page is plain HTTP: someone able to intercept traffic on the home
+  network could steal a session and a code in flight and accept their own phone.
+  HTTPS on that page closes this; it was proposed to the owner.
 - A wrong edge setting hides real addresses: the listener refuses connections
   without the PROXY protocol instead of blaming the edge.
 - A stolen, unlocked phone still needs the owner's biometrics; revoke it in
@@ -171,7 +178,8 @@ Google documents a free account for up to 50 personal devices.
 ## Related code
 
 `app/backend/src/auth/`, `app/backend/src/api/auth.py`, `app/frontend/nginx.conf`,
-`deploy/helm/`, `docs/operations/external-access.md`, new `app/android/`.
+`auth/gateway.py`, `auth/devices.py`, `auth/authority.py`, `services/intrusion.py`,
+`deploy/helm/files/`, `docs/operations/android.md`, new `app/android/`.
 
 ## Related issues or pull requests
 

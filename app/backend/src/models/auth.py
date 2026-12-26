@@ -125,6 +125,7 @@ class Device(Base):
     """An accepted phone (ADR 0031). Only public keys are here: the private ones never leave the phone."""
 
     __tablename__ = "device"
+    __table_args__ = (UniqueConstraint("transport_key_hash", name="uq_device_transport_key_hash"),)
 
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -132,9 +133,10 @@ class Device(Base):
     created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
     last_seen_at = Column(DateTime(timezone=True), nullable=True)
     revoked_at = Column(DateTime(timezone=True), nullable=True)
-    accepted_by = Column(Integer, ForeignKey("app_user.id", ondelete="SET NULL"), nullable=True)
+    accepted_by = Column(Integer, ForeignKey("app_user.id", ondelete="SET NULL", name="fk_device_accepted_by"),
+                         nullable=True)
     # SHA-256 of the connection key (SubjectPublicKeyInfo): what a certificate is matched on.
-    transport_key_hash = Column(String(64), nullable=True, unique=True)
+    transport_key_hash = Column(String(64), nullable=True)
     # Base64 SubjectPublicKeyInfo of the key that asks for the owner's fingerprint or face.
     unlock_key = Column(Text, nullable=True)
     certificate_expires_at = Column(DateTime(timezone=True), nullable=True)
