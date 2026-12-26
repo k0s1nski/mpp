@@ -1,0 +1,7 @@
+The authority of {{ .Values.domain }} is ClusterIssuer "{{ .Values.issuerName }}".
+
+Its certificate, to install on your devices (public: the key stays in the cluster):
+  kubectl -n {{ .Values.certManagerNamespace }} get secret {{ .Values.issuerName }} -o jsonpath='{.data.tls\.crt}' | base64 -d > autorite.crt
+
+Its fingerprint, to compare on each device:
+  openssl x509 -in autorite.crt -noout -fingerprint -sha256

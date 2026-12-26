@@ -52,7 +52,7 @@ def configure(monkeypatch, folder):
         monkeypatch.setattr(config, name, value)
     import api.settings
 
-    monkeypatch.setattr(api.settings, "TRUSTED_SETTINGS_ORIGINS", (f"http://{CONSOLE}", "http://testserver"))
+    monkeypatch.setattr(api.settings, "TRUSTED_SETTINGS_ORIGINS", (f"http://{CONSOLE}", f"https://{CONSOLE}", "http://testserver"))
 
 
 def through(zone: str, address: str, **extra) -> dict[str, str]:

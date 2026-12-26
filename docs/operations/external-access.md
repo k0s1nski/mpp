@@ -3,7 +3,8 @@
 > The Android app does not need this page: it uses an encrypted tunnel to the cluster
 > ([android.md](android.md)). Publishing the web pages as below is optional, and safer left out.
 
-ADR 0021. The app runs in plain HTTP on the private network (Compose or Helm).
+ADR 0021. The app runs in plain HTTP on the private network (Compose or Helm),
+unless you give it HTTPS there too ([internal-https.md](internal-https.md)).
 An nginx on the edge of that network, owned by you, is the only thing reachable
 from the internet: it terminates TLS with a Let's Encrypt certificate and
 forwards to the internal frontend.

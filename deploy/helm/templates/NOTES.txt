@@ -36,3 +36,11 @@ and open http://localhost:8080
 Run a collection now instead of waiting for the schedule:
   kubectl -n {{ .Release.Namespace }} create job --from=cronjob/{{ include "trading-back.componentName" (dict "root" . "component" "collector") }} manual-collection-$(date +%s)
 {{- end }}
+{{- if .Values.mobile.enabled }}
+
+Gateway for phones and the internal address: point {{ .Values.mobile.consoleHost }} to
+  kubectl -n {{ .Release.Namespace }} get svc {{ include "trading-back.componentName" (dict "root" . "component" "gateway") }}
+{{- if .Values.mobile.tls.enabled }}
+then open https://{{ .Values.mobile.consoleHost }} (authority to install: http://{{ .Values.mobile.consoleHost }}/autorite.crt)
+{{- end }}
+{{- end }}

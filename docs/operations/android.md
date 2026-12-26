@@ -7,12 +7,13 @@ from the internal web address.
 ```
 phone at home ───────────────TLS 1.3, both certificates──▶ gateway :8443 ─┐
 phone outside ──▶ edge :8444 (forwards bytes, no key) ──▶ gateway :8444 ─┼▶ API
-your computer ──▶ http://<internal name> ───────────────▶ gateway :80   ─┘
+your computer ──▶ https://<internal name> ──────────────▶ gateway :443  ─┘
 ```
 
 ## 1. Turn the gateway on
 
-It takes a new load-balancer address, because a shared ingress controller may
+First give the cluster its authority ([internal-https.md](internal-https.md), steps 1 and 2):
+the internal page is HTTPS. The gateway takes a new load-balancer address, because a shared ingress controller may
 hide the real client address (`externalTrafficPolicy: Cluster`). Example values:
 
 ```yaml
@@ -29,9 +30,10 @@ mobile:
 1. `helm upgrade` with these values (keep them in a values file).
 2. Point the DNS record of `consoleHost` to the gateway's address:
    `kubectl -n mpp get svc mpp-trading-back-gateway`.
-3. Open `http://<consoleHost>`: Réglages › Compte › Sécurité shows **Ajouter un
+3. Trust the authority on your computer ([internal-https.md](internal-https.md), step 4).
+4. Open `https://<consoleHost>`: Réglages › Compte › Sécurité shows **Ajouter un
    téléphone**. Through any other address it says where to go instead.
-4. Set `ingress.enabled=false` once the name points to the gateway, so that only one
+5. Set `ingress.enabled=false` once the name points to the gateway, so that only one
    way in remains.
 
 The chart creates the Secret `<release>-trading-back-mobile` once and keeps it.
@@ -69,7 +71,7 @@ stream {
 ```
 
 There is no certificate to install there: the edge cannot read the traffic. Forward
-port 8444 of the router to the edge. Never forward port 80 or 8443 of the gateway.
+port 8444 of the router to the edge. Never forward port 80, 443 or 8443 of the gateway.
 
 Check from outside, without a certificate; the connection must close with no answer,
 and the attempt must appear in Réglages:
@@ -108,7 +110,7 @@ Réglages › Compte › Sécurité › **Révoquer**. It is out at its next req
 
 ## Limits to know
 
-- The internal web page is plain HTTP. Someone already on your home network and able to
-  intercept traffic could steal a session or a code while you use it, and accept their
-  own phone. Give this page HTTPS to close that hole.
+- `mobile.tls.enabled=false` puts the internal page back on plain HTTP: someone on your home
+  network able to intercept traffic could then steal a session or a code and accept their own
+  phone. Keep it on.
 - Whoever controls the cluster controls the data and the authorities.

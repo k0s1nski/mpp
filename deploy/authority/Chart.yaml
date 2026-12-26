@@ -1,0 +1,9 @@
+apiVersion: v2
+name: internal-authority
+description: A certificate authority for one internal domain, run by cert-manager (ADR 0032).
+type: application
+version: 0.1.0
+kubeVersion: ">=1.34.0-0"
+home: https://github.com/k0s1nski/mpp
+sources:
+  - https://github.com/k0s1nski/mpp

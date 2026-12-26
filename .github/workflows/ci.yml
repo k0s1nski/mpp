@@ -119,6 +119,7 @@ jobs:
       - name: Lint chart
         run: |
           helm lint deploy/helm
+          helm lint deploy/authority --set domain=home.lan
           helm lint deploy/helm \
             --set ingress.enabled=true,ingress.tls.enabled=true,ollama.enabled=true
 
@@ -135,3 +136,8 @@ jobs:
             --set mobile.enabled=true,mobile.consoleHost=mpp.home.lan \
             --set mobile.homeNetworks[0]=192.168.1.0/24,mobile.edgeAddresses[0]=192.168.1.9 \
             --set mobile.urls[0]=https://192.168.1.242:8443 > /dev/null
+          helm template mpp deploy/helm \
+            --set mobile.enabled=true,mobile.tls.enabled=false,mobile.consoleHost=mpp.home.lan \
+            --set mobile.homeNetworks[0]=192.168.1.0/24,mobile.edgeAddresses[0]=192.168.1.9 \
+            --set mobile.urls[0]=https://192.168.1.242:8443 > /dev/null
+          helm template authority deploy/authority --set domain=home.lan > /dev/null

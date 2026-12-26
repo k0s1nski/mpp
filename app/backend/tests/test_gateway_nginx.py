@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import datetime
 import http.client
+import ipaddress
 import json
 import os
+import re
 import shutil
+import signal
 import socket
 import ssl
 import subprocess
@@ -14,8 +17,9 @@ import threading
 import time
 from pathlib import Path
 
+import pyotp
 import pytest
-from auth_helpers import login, make_user
+from auth_helpers import PASSWORD, login, make_user
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -38,6 +42,42 @@ def _free_port() -> int:
         return probe.getsockname()[1]
 
 
+def web_authority(folder, domain: str):
+    """What deploy/authority asks of cert-manager: an authority that may sign for one domain only (ADR 0032)."""
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, f"Autorité interne {domain}")])
+    now = datetime.datetime.now(datetime.timezone.utc)
+    certificate = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+                   .serial_number(x509.random_serial_number()).not_valid_before(now - datetime.timedelta(days=1))
+                   .not_valid_after(now + datetime.timedelta(days=3650))
+                   .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+                   .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
+                   .add_extension(x509.KeyUsage(key_cert_sign=True, crl_sign=True, digital_signature=False,
+                                                content_commitment=False, key_encipherment=False, data_encipherment=False,
+                                                key_agreement=False, encipher_only=False, decipher_only=False), critical=True)
+                   .add_extension(x509.NameConstraints([x509.DNSName(domain)], [
+                       x509.IPAddress(ipaddress.ip_network(every)) for every in ("0.0.0.0/0", "::/0")]), critical=True)
+                   .sign(key, hashes.SHA256()))
+    (folder / "web.crt").write_bytes(certificate.public_bytes(serialization.Encoding.PEM))
+    return key, certificate
+
+
+def web_certificate(folder, authority, name: x509.GeneralName) -> None:
+    """The Secret that cert-manager writes for the gateway's internal address."""
+    ca_key, ca = authority
+    key = ec.generate_private_key(ec.SECP256R1())
+    now = datetime.datetime.now(datetime.timezone.utc)
+    certificate = (x509.CertificateBuilder().subject_name(x509.Name([])).issuer_name(ca.subject)
+                   .public_key(key.public_key()).serial_number(x509.random_serial_number())
+                   .not_valid_before(now - datetime.timedelta(days=1)).not_valid_after(now + datetime.timedelta(days=90))
+                   .add_extension(x509.SubjectAlternativeName([name]), critical=True)
+                   .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()), critical=False)
+                   .sign(ca_key, hashes.SHA256()))
+    (folder / "tls.crt").write_bytes(certificate.public_bytes(serialization.Encoding.PEM))
+    (folder / "tls.key").write_bytes(key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+
+
 def _server_certificate(folder, authority):
     ca_key, ca = authority
     key = ec.generate_private_key(ec.SECP256R1())
@@ -56,7 +96,7 @@ def _server_certificate(folder, authority):
 class Gateway:
     def __init__(self, folder: Path):
         self.folder = folder
-        self.ports = {name: _free_port() for name in ("console", "lan", "edge", "api")}
+        self.ports = {name: _free_port() for name in ("console", "plain", "lan", "edge", "api")}
 
     def client_context(self, phone: Phone | None = None, certificate: str | None = None, key=None) -> ssl.SSLContext:
         context = ssl.create_default_context(cafile=str(self.folder / "server.crt"))
@@ -71,13 +111,21 @@ class Gateway:
             context.load_cert_chain(own)
         return context
 
+    def browser_context(self) -> ssl.SSLContext:
+        """The owner's browser, on a device that trusts the internal authority."""
+        context = ssl.create_default_context(cafile=str(self.folder / "web.crt"))
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        return context
+
     def request(self, zone, method, path, body=None, *, context=None, headers=None, source=OUTSIDE, proxy=True):
         """One request on its own connection; (status, json), or (None, None) when the door is closed on us."""
         raw = socket.create_connection(("127.0.0.1", self.ports[zone]), timeout=10)
         try:
             if zone == "edge" and proxy:
                 raw.sendall(f"PROXY TCP4 {source} 127.0.0.1 40000 {self.ports[zone]}\r\n".encode())
-            if zone != "console":
+            if zone == "console":
+                raw = self.browser_context().wrap_socket(raw, server_hostname=CONSOLE)
+            elif zone != "plain":
                 raw = (context or self.client_context()).wrap_socket(raw, server_hostname="gateway.mpp.internal")
             connection = http.client.HTTPConnection("gateway")
             connection.sock = raw
@@ -106,17 +154,20 @@ def gateway(app_db, monkeypatch, tmp_path):
     server_ca = (serialization.load_pem_private_key((tmp_path / "server.key").read_bytes(), None),
                  x509.load_pem_x509_certificate((tmp_path / "server.crt").read_bytes()))
     _server_certificate(tmp_path, server_ca)
+    web_certificate(tmp_path, web_authority(tmp_path, "home.lan"), x509.DNSName(CONSOLE))
     (tmp_path / "device-ca.crt").write_bytes((tmp_path / "device.crt").read_bytes())
     (tmp_path / "gateway-secret.inc").write_text(f'proxy_set_header X-Mpp-Gateway "{SECRET}";\n')
     replacements = {"@BACKEND@": f"127.0.0.1:{gateway.ports['api']}", "@FRONTEND@": "127.0.0.1:9",
                     "@GATEWAY_DIR@": str(tmp_path), "@EDGE_ADDRESSES@": "set_real_ip_from 127.0.0.1;",
-                    "listen 8080": f"listen 127.0.0.1:{gateway.ports['console']}",
+                    "@CONSOLE_HOST@": CONSOLE, "@CONSOLE_TLS_DIR@": str(tmp_path),
+                    "listen 8080": f"listen 127.0.0.1:{gateway.ports['plain']}",
+                    "listen 8081": f"listen 127.0.0.1:{gateway.ports['console']}",
                     "listen 8443": f"listen 127.0.0.1:{gateway.ports['lan']}",
                     "listen 8444": f"listen 127.0.0.1:{gateway.ports['edge']}",
                     "8443 lan": f"{gateway.ports['lan']} lan", "8444 edge": f"{gateway.ports['edge']} edge",
                     "/dev/stdout": str(tmp_path / "access.log")}
-    for name in ("gateway.conf", "phones.inc", "phones-headers.inc"):
-        text = (FILES / name).read_text()
+    for name in ("gateway.conf", "console.inc", "phones.inc", "phones-headers.inc"):
+        text = re.sub(r"(?s)#HTTP_BEGIN.*#HTTP_END\n", "", (FILES / name).read_text())
         for old, new in replacements.items():
             text = text.replace(old, new)
         (tmp_path / name).write_text(text)
@@ -160,7 +211,7 @@ def linked(gateway, app_db, monkeypatch):
     signed_in = TestClient(main.app)
     login(signed_in, "owner", secret, at=frozen["now"])
     codes = Codes(secret, frozen)
-    page = {"Cookie": f"mpp_session={signed_in.cookies['mpp_session']}", "Host": CONSOLE, "Origin": f"http://{CONSOLE}"}
+    page = {"Cookie": f"mpp_session={signed_in.cookies['mpp_session']}", "Host": CONSOLE, "Origin": f"https://{CONSOLE}"}
 
     status, opened = gateway.request("console", "POST", "/api/pairing", {}, headers={**page, **codes()})
     assert status == 201, opened
@@ -306,3 +357,99 @@ def test_the_log_holds_no_secret(gateway, linked, tmp_path):
     log = (tmp_path / "access.log").read_text()
     assert "/api/v1/auth/me" in log
     assert "hidden" not in log and bearer["Authorization"][7:] not in log and phone.qr["secret"] not in log
+
+
+def _raw(gateway, zone, request, context=None):
+    raw = socket.create_connection(("127.0.0.1", gateway.ports[zone]), timeout=10)
+    if context is not None:
+        raw = context.wrap_socket(raw, server_hostname=CONSOLE)
+    with raw:
+        raw.sendall(request.encode())
+        return b"".join(iter(lambda: raw.recv(65536), b"")).decode()
+
+
+def test_plain_http_only_sends_to_the_internal_name(gateway):
+    for path in ("/", "/api/auth/login", "/api/pairing/console", "/internal/gate"):
+        answer = _raw(gateway, "plain", f"POST {path}?a=b HTTP/1.1\r\nHost: evil.example\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+        assert answer.startswith("HTTP/1.1 308") and f"Location: https://{CONSOLE}{path}?a=b\r\n" in answer
+        assert "evil.example" not in answer
+
+
+def test_the_internal_address_is_https_with_a_secure_cookie(gateway, app_db):
+    secret = make_user(app_db, "owner")
+    body = json.dumps({"username": "owner", "password": PASSWORD, "code": pyotp.TOTP(secret).now()})
+    # A client that claims plain HTTP does not weaken the cookie.
+    answer = _raw(gateway, "console", f"POST /api/auth/login HTTP/1.1\r\nHost: {CONSOLE}\r\nOrigin: https://{CONSOLE}\r\n"
+                  f"X-Forwarded-Proto: http\r\nContent-Type: application/json\r\nContent-Length: {len(body)}\r\n"
+                  f"Connection: close\r\n\r\n{body}", gateway.browser_context())
+    assert answer.startswith("HTTP/1.1 200"), answer
+    cookie = next(line for line in answer.splitlines() if line.lower().startswith("set-cookie: mpp_session"))
+    assert "Secure" in cookie and "HttpOnly" in cookie
+    assert "Strict-Transport-Security: max-age=31536000" in answer
+
+
+def test_a_device_without_the_authority_refuses_the_page(gateway):
+    with pytest.raises(ssl.SSLCertVerificationError):
+        _raw(gateway, "console", "GET / HTTP/1.0\r\n\r\n", ssl.create_default_context())
+
+
+@pytest.mark.parametrize("name", [x509.DNSName("bank.example"), x509.DNSName("home.lan.example"),
+                                  x509.IPAddress(ipaddress.ip_address("192.168.1.1"))])
+def test_the_authority_is_worth_nothing_outside_its_domain(tmp_path, name):
+    """Its key would be the best thing to steal: devices refuse what it signs for another name."""
+    web_certificate(tmp_path, web_authority(tmp_path, "home.lan"), name)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(tmp_path / "tls.crt", tmp_path / "tls.key")
+    browser = ssl.create_default_context(cafile=str(tmp_path / "web.crt"))
+    browser.minimum_version = ssl.TLSVersion.TLSv1_2
+    sides = [ssl.MemoryBIO() for _ in range(2)]
+    server = context.wrap_bio(*sides, server_side=True)
+    client = browser.wrap_bio(*reversed(sides), server_hostname=str(name.value))
+    with pytest.raises(ssl.SSLWantReadError):
+        client.do_handshake()
+    with pytest.raises(ssl.SSLWantReadError):
+        server.do_handshake()
+    with pytest.raises(ssl.SSLCertVerificationError, match="subtree"):
+        client.do_handshake()
+
+
+def test_a_renewed_certificate_is_served_without_a_restart(tmp_path):
+    """cert-manager renews the Secret; Kubernetes swaps its "..data" link, as here."""
+    authority = web_authority(tmp_path, "home.lan")
+    for folder in ("first", "second"):
+        (tmp_path / folder).mkdir()
+        web_certificate(tmp_path / folder, authority, x509.DNSName(CONSOLE))
+    (tmp_path / "..data").symlink_to("first")
+    port = _free_port()
+    (tmp_path / "nginx.conf").write_text(
+        f"pid {tmp_path}/nginx.pid; error_log {tmp_path}/error.log; events {{}}\n"
+        f"http {{ access_log off; server {{ listen 127.0.0.1:{port} ssl; ssl_certificate {tmp_path}/..data/tls.crt;"
+        f" ssl_certificate_key {tmp_path}/..data/tls.key; }} }}\n")
+    command = tmp_path / "bin" / "nginx"
+    command.parent.mkdir()
+    command.write_text(f'#!/bin/sh\nexec {NGINX} -p {tmp_path} -e {tmp_path}/error.log -c {tmp_path}/nginx.conf "$@"\n')
+    command.chmod(0o755)
+
+    def served() -> str | None:
+        try:
+            return ssl.get_server_certificate(("127.0.0.1", port), timeout=5)
+        except OSError:
+            return None
+
+    def wait_for(folder: str) -> bool:
+        wanted = ssl.DER_cert_to_PEM_cert(ssl.PEM_cert_to_DER_cert((tmp_path / folder / "tls.crt").read_text()))
+        return any(served() == wanted or time.sleep(0.1) for _ in range(80))
+
+    process = subprocess.Popen(["/bin/sh", str(FILES / "gateway.sh"), str(tmp_path), "0.1"],
+                               env={**os.environ, "PATH": f"{command.parent}:{os.environ['PATH']}"})
+    try:
+        assert wait_for("first")
+        (tmp_path / "..new").symlink_to("second")
+        (tmp_path / "..new").rename(tmp_path / "..data")
+        assert wait_for("second")
+        assert process.poll() is None
+    finally:
+        process.send_signal(signal.SIGQUIT)  # the stop signal of the nginx image
+        process.wait(10)
+    assert served() is None, "nginx must stop with the pod"
