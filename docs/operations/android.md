@@ -39,13 +39,51 @@ mobile:
 The chart creates the Secret `<release>-trading-back-mobile` once and keeps it.
 Back it up with the other keys: without it, every phone must be linked again.
 
-## 2. Link a phone
+## 2. Install the app
+
+Android 12 or later, with a fingerprint or face set up.
+
+1. On the phone, open the latest **Android** release of the GitHub repository and download the
+   `.apk`. Android asks once to allow the browser to install applications; take that right back after.
+2. Compare the certificate printed in the release notes with the one you wrote down when you
+   created the signing key (below). On a computer, `gh attestation verify pecule-<version>.apk
+   --repo k0s1nski/mpp` also proves which commit it was built from.
+3. Update by installing the next release over it. Android refuses an update signed by another key.
+
+The APK holds no secret and no address: it is useless until your server accepts the phone.
+
+### Signing key
+
+Once, by the owner, on their own computer:
+
+```sh
+app/android/make-keystore.sh ~/pecule-key      # writes down nothing secret on screen
+```
+
+Write down the fingerprint it prints, and copy the folder to a safe place offline: without
+the key, the next version means uninstalling the app and linking the phone again. Then give the
+key to the release workflow. On GitHub, Settings › Environments › **android-release**: limit it to
+the branch `main`, add yourself as required reviewer if you want to approve each release, and add
+two environment secrets:
+
+| Secret | Value |
+|---|---|
+| `ANDROID_KEYSTORE` | output of `base64 -w0 ~/pecule-key/pecule-signing.p12` |
+| `ANDROID_KEYSTORE_PASSWORD` | content of `~/pecule-key/pecule-signing.password` |
+
+Whoever holds this key can sign an app that your phone takes for an update, but still has to
+get you to install it. The server does not trust the key: it only trusts phones you accepted.
+
+`.github/workflows/android.yml` tests the app on virtual phones, then signs and publishes it on
+each change merged to `main`. Without the secrets it says so and publishes nothing.
+
+## 3. Link a phone
 
 On the home Wi-Fi: **Ajouter un téléphone**, type a code, scan the QR code with the
 app, check that both screens show the same number, then accept with the **next** code
 (a code never serves twice). The QR code serves once and lasts ten minutes.
 
-## 3. Outside access
+## 4. Outside access
 
 Add the edge proxy's address to `mobile.edgeAddresses` and the public address to
 `mobile.urls` (for example `https://mpp.example.com:8444`), upgrade, then link the
@@ -82,7 +120,7 @@ curl -vk https://mpp.example.com:8444/api/v1/auth/me     # empty reply
 
 Three attempts in ten minutes ban your address for an hour (**Lever** ends it).
 
-## 4. Attempts, bans and alerts
+## 5. Attempts, bans and alerts
 
 Réglages › Compte › **Tentatives d'accès** lists refused attempts and bans. Alerts go
 to the paired phones, Accueil › À faire, and Web Push where the browser has it.
@@ -104,7 +142,7 @@ failed web logins lock the account instead (five in 15 minutes).
 The API logs one line per attempt, for an outside tool:
 `intrusion kind=no_certificate zone=edge address=203.0.113.7 banned=true`.
 
-## 5. A lost phone
+## 6. A lost phone
 
 Réglages › Compte › Sécurité › **Révoquer**. It is out at its next request.
 

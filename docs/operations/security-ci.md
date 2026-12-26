@@ -7,10 +7,11 @@ Decision and reasons: [ADR 0026](../adr/0026-security-and-quality-gates-in-ci.md
 | Workflow | When | Jobs |
 |---|---|---|
 | `ci.yml` | PRs, pushes to `main` | lint, tests with coverage, API contract, builds, browser tests, Helm |
-| `security.yml` | PRs, pushes to `main`, daily 04:17 UTC, by hand | Gitleaks, Trivy repository, Trivy images (backend, frontend, backup), CodeQL (Python, TypeScript, Actions), Bandit, pip-audit + npm audit + npm signatures, zizmor + actionlint, dependency review (PRs) |
+| `security.yml` | PRs, pushes to `main`, daily 04:17 UTC, by hand | Gitleaks, Trivy repository, Trivy images (backend, frontend, backup), CodeQL (Python, TypeScript, Actions, Kotlin), Bandit, pip-audit + npm audit + npm signatures, zizmor + actionlint, dependency review (PRs) |
 | `quality.yml` | PRs, pushes to `main` | SonarQube Cloud with backend coverage (pytest) and dashboard coverage (browser tests instrumented with Istanbul, `E2E_COVERAGE=1`), quality gate enforced (80 % on new code) |
 | `scorecard.yml` | pushes to `main`, weekly | OpenSSF Scorecard |
 | `images.yml` | pushes to `main`, tags | build, Trivy gate, push with SBOM and provenance, cosign signature, build attestation |
+| `android.yml` | changes to the app or to its server side | lint, tests, virtual phones (Android 12 and 16) against the real gateway; on `main`, APK signed and attested ([android.md](android.md)) |
 
 Results of Trivy, CodeQL and Scorecard are in **Security › Code scanning**.
 
@@ -62,3 +63,9 @@ cosign verify ghcr.io/k0s1nski/mpp/backend:<tag> \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 gh attestation verify oci://ghcr.io/k0s1nski/mpp/backend:<tag> --repo k0s1nski/mpp
 ```
+
+## Android dependencies
+
+Gradle refuses any file whose checksum is not in `app/android/gradle/verification-metadata.xml`,
+and Trivy reads the exact versions of `app/android/app/gradle.lockfile`. After a version change,
+Dependabot's included, run `make android-lock` on the branch, read the difference and commit it.
