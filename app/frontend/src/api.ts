@@ -324,6 +324,7 @@ export type CategorySummary = {
 /** Home page to-do list and data freshness (ADR 0025). */
 export type TodoItem = {
   code: string; severity: "alert" | "warn" | "info"; title: string; detail: string; href: string; action: string;
+  instrument_id?: number;
 };
 export type Freshness = { collected_at: string | null; status: string | null; prices_until: string | null; stale: boolean; running: boolean };
 export type Todo = { freshness: Freshness; items: TodoItem[] };

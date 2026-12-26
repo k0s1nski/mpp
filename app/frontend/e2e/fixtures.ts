@@ -402,7 +402,7 @@ export async function mockApi(page: Page): Promise<ApiMock> {
       const id = Number(askPath[1]);
       const asked = (request.postDataJSON() as { question: string }).question;
       const answer = { id: 1000 + (conversationMessages[id]?.length ?? 0), role: "assistant", content: assistantAnswer.content,
-        tools: ["portefeuille"], links: [{ label: "Portefeuille", href: "#/" }], outcome: assistantAnswer.outcome, created_at: "2026-11-27T09:00:05+00:00" };
+        tools: ["portefeuille"], links: [{ label: "Placements", href: "#/portfolio" }], outcome: assistantAnswer.outcome, created_at: "2026-11-27T09:00:05+00:00" };
       (conversationMessages[id] ??= []).push(
         { id: 900 + conversationMessages[id].length, role: "user", content: asked, tools: [], links: [], outcome: null, created_at: "2026-11-27T09:00:00+00:00" }, answer);
       const events = [{ type: "step", tool: "portefeuille", label: "le portefeuille" }, { type: "answer", message: answer }];

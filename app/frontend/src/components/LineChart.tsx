@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerE
 import { shortDay } from "../format";
 
 export type ChartPoint = { date: string; value: number };
-export type ChartMarker = { date: string; label: string };
+/** An event on the line; a purchase points up, a sale points down. */
+export type ChartMarker = { date: string; label: string; direction?: "up" | "down" };
 /** A secondary line on the same dates; null values leave a gap (e.g. a moving average warming up). */
 export type ChartOverlay = { label: string; points: { date: string; value: number | null }[] };
 export type ChartLevel = { label: string; value: number };
@@ -112,7 +113,7 @@ export default function LineChart({
         <strong>{formatValue(focusPoint.value)}</strong>
         <span>{shortDay(focusPoint.date)}</span>
         {focusComparison && comparisonLabel && <span className="readout-comparison">{comparisonLabel} {formatValue(focusComparison.value)}</span>}
-        {markerIndexes.filter((marker) => marker.index === focus).map((marker) => <span className="readout-marker" key={marker.label}>{marker.label}</span>)}
+        {markerIndexes.filter((marker) => marker.index === focus).map((marker, index) => <span className="readout-marker" key={index}>{marker.label}</span>)}
       </div>
       <svg
         width={width}
@@ -144,11 +145,16 @@ export default function LineChart({
           <path key={overlay.label} className={`chart-overlay overlay-${index}`} d={geometry.path(overlay.points)}><title>{overlay.label}</title></path>
         ))}
         <path className="chart-line" d={linePath} />
-        {markerIndexes.map((marker) => (
-          <circle key={`${marker.date}-${marker.label}`} className="chart-marker" cx={geometry.x(marker.index)} cy={geometry.y(points[marker.index].value)} r={5}>
-            <title>{marker.label}</title>
-          </circle>
-        ))}
+        {markerIndexes.map((marker, index) => {
+          const x = geometry.x(marker.index);
+          const y = geometry.y(points[marker.index].value);
+          const tip = marker.direction === "down" ? 8 : -8;
+          return marker.direction ? (
+            <path key={index} className={`chart-marker marker-${marker.direction}`} d={`M${x},${y + tip} L${x - 7},${y - tip * 0.6} L${x + 7},${y - tip * 0.6} Z`}><title>{marker.label}</title></path>
+          ) : (
+            <circle key={index} className="chart-marker" cx={x} cy={y} r={5}><title>{marker.label}</title></circle>
+          );
+        })}
         <line className="chart-cursor" x1={geometry.x(focus)} x2={geometry.x(focus)} y1={PAD.top} y2={geometry.baseline} opacity={active === null ? 0 : 1} />
         <circle className="chart-focus" cx={geometry.x(focus)} cy={geometry.y(focusPoint.value)} r={4.5} />
         <text className="chart-axis-label" x={PAD.left} y={height - 6}>{shortDay(points[0].date)}</text>

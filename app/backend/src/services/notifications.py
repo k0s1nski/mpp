@@ -142,7 +142,7 @@ def digest_alert(db: Session) -> int:
         return 0
     admins = db.scalars(select(AppUser.id).where(AppUser.role == "admin", AppUser.disabled_at.is_(None)))
     return sum(notify(db, user_id, "digest", digest["date"], "Le résumé de la semaine est prêt",
-                      "Ouvrez l'accueil pour le lire.", "/#/") for user_id in list(admins))
+                      "Ouvrez Placements pour le lire.", "/#/portfolio") for user_id in list(admins))
 
 
 def monthly_report_alert(db: Session, today: date) -> int:

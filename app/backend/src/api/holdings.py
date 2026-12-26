@@ -24,7 +24,7 @@ class RuleIn(BaseModel):
 
 
 def _detail(db: Session, instrument_id: int, scope: AccountScope) -> dict:
-    detail = holdings.holding_detail(db, instrument_id, account_ids=scope.readable)
+    detail = holdings.holding_detail(db, instrument_id, account_ids=scope.readable, price_points=holdings.CHART_PRICE_POINTS)
     if detail is None:
         raise HTTPException(status_code=404, detail="Valeur introuvable.")
     return detail

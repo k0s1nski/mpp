@@ -3,8 +3,9 @@ import type { AppState } from "../App";
 import { describeRegeneration, errorMessage, eventLabels, request, transactionLabels, type HoldingDetail, type HoldingRule, type NewsArticle, type Transaction } from "../api";
 import ArticleList from "../components/ArticleList";
 import LineChart from "../components/LineChart";
+import PeriodPicker, { type Period } from "../components/PeriodPicker";
 import SignalCard from "../components/SignalCard";
-import { money, quantity, ratio, signedMoney, trendClass } from "../format";
+import { daysBetween, money, num, quantity, ratio, shortDay, signedMoney, trendClass } from "../format";
 import { useBackgroundTask } from "../hooks/useBackgroundTask";
 import { routeHref } from "../router";
 import { priceNote } from "./PortfolioPage";
@@ -18,10 +19,20 @@ function toForm(rule: HoldingRule | null): RuleForm {
   return { target_weight_pct: text(rule?.target_weight_pct), buy_below: text(rule?.buy_below), sell_above: text(rule?.sell_above), stop: text(rule?.stop), note: text(rule?.note) };
 }
 
+/** Average cost per share over every account; null for a fund, whose chart shows another instrument's price. */
+function averageCost(detail: HoldingDetail): number | null {
+  if (detail.instrument.kind !== "share") return null;
+  const lots = detail.positions.map((position) => ({ quantity: num(position.quantity) ?? 0, pmp: num(position.pmp) }));
+  const held = lots.reduce((sum, lot) => sum + lot.quantity, 0);
+  if (held <= 0 || lots.some((lot) => lot.pmp === null)) return null;
+  return lots.reduce((sum, lot) => sum + lot.quantity * lot.pmp!, 0) / held;
+}
+
 export default function HoldingPage({ accounts, version, instrumentId, openDialog, reload, setError }: Props) {
   const canEdit = useCanEdit();
   const [detail, setDetail] = useState<HoldingDetail | null | "missing">(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [period, setPeriod] = useState<Period>("365");
   const [news, setNews] = useState<NewsArticle[]>([]);
   const regenerate = useBackgroundTask({
     startPath: "/api/collection/explanations",
@@ -45,7 +56,7 @@ export default function HoldingPage({ accounts, version, instrumentId, openDialo
     return (
       <section className="empty-state">
         <h1>Valeur inconnue</h1>
-        <p><a href={routeHref({ page: "portfolio" })}>Retour au portefeuille</a></p>
+        <p><a href={routeHref({ page: "portfolio" })}>Retour aux placements</a></p>
       </section>
     );
   }
@@ -59,9 +70,28 @@ export default function HoldingPage({ accounts, version, instrumentId, openDialo
     rule?.stop ? { label: "Stop", value: rule.stop } : null,
   ].filter((level): level is { label: string; value: number } => level !== null);
 
+  const lastPrice = detail.prices[detail.prices.length - 1];
+  const prices = period === "all" ? detail.prices : detail.prices.filter((point) => daysBetween(point.date, lastPrice.date) <= Number(period));
+  const cost = averageCost(detail);
+  // A level far from the prices shown would flatten the curve: it is written under the chart instead.
+  const closes = prices.map((point) => point.close);
+  const low = Math.min(...closes);
+  const high = Math.max(...closes);
+  const margin = Math.max(high - low, high * 0.1);
+  const lines = [...(cost === null ? [] : [{ label: "Prix de revient", value: cost }]), ...levels];
+  const inView = lines.filter((line) => line.value >= low - margin && line.value <= high + margin);
+  const outOfView = lines.filter((line) => !inView.includes(line));
+  const trades = transactions
+    .filter((tx) => (tx.kind === "buy" || tx.kind === "sell") && prices.length > 0 && tx.date >= prices[0].date)
+    .map((tx) => ({
+      date: tx.date,
+      direction: tx.kind === "buy" ? "up" as const : "down" as const,
+      label: `${transactionLabels[tx.kind]} du ${shortDay(tx.date)}${tx.quantity ? ` : ${quantity(tx.quantity)}` : ""}${tx.unit_price ? ` à ${money(tx.unit_price)}` : ""}`,
+    }));
+
   return (
     <>
-      <nav className="breadcrumb" aria-label="Fil d'Ariane"><a href={routeHref({ page: "portfolio" })}>Portefeuille</a> / {instrument.symbol}</nav>
+      <nav className="breadcrumb" aria-label="Fil d'Ariane"><a href={routeHref({ page: "portfolio" })}>Placements</a> / {instrument.symbol}</nav>
       <section className="page-heading">
         <div>
           <h1>{instrument.name}</h1>
@@ -74,20 +104,29 @@ export default function HoldingPage({ accounts, version, instrumentId, openDialo
         <section className="panel price-panel" aria-labelledby="price-title">
           <div className="panel-heading">
             <h2 id="price-title">Cours</h2>
-            <span className="legend"><i className="legend-line" /> Cours <i className="legend-ma50" /> Moyenne 50 j <i className="legend-ma200" /> Moyenne 200 j</span>
+            <PeriodPicker value={period} onChange={setPeriod} />
           </div>
           {instrument.kind === "fund" && <p className="muted-line">Cours suivi : {detail.price_symbol}</p>}
-          {detail.prices.length < 2 ? <div className="chart-empty">Pas encore assez de cours collectés.</div> : (
+          {prices.length < 2 ? <div className="chart-empty">Pas encore assez de cours sur cette période.</div> : (
+            <>
             <LineChart
               label={`Cours de ${detail.price_symbol}`}
-              points={detail.prices.map((point) => ({ date: point.date, value: point.close }))}
+              points={prices.map((point) => ({ date: point.date, value: point.close }))}
               overlays={[
-                { label: "Moyenne 50 jours", points: detail.prices.map((point) => ({ date: point.date, value: point.sma50 })) },
-                { label: "Moyenne 200 jours", points: detail.prices.map((point) => ({ date: point.date, value: point.sma200 })) },
+                { label: "Moyenne 50 jours", points: prices.map((point) => ({ date: point.date, value: point.sma50 })) },
+                { label: "Moyenne 200 jours", points: prices.map((point) => ({ date: point.date, value: point.sma200 })) },
               ]}
-              levels={levels}
+              levels={inView}
+              markers={trades}
               formatValue={(value) => money(value)}
             />
+            <p className="legend chart-legend">
+              <i className="legend-line" /> Cours <i className="legend-ma50" /> Moyenne 50 j <i className="legend-ma200" /> Moyenne 200 j
+              {trades.some((trade) => trade.direction === "up") && <span><b className="trade-up" aria-hidden="true">▲</b> Achat</span>}
+              {trades.some((trade) => trade.direction === "down") && <span><b className="trade-down" aria-hidden="true">▼</b> Vente</span>}
+            </p>
+            {outOfView.length > 0 && <p className="muted-line">Hors du graphique : {outOfView.map((line) => `${line.label} ${money(line.value)}`).join(", ")}.</p>}
+            </>
           )}
           {detail.fundamentals_latest && (
             <dl className="returns">
@@ -165,9 +204,9 @@ export default function HoldingPage({ accounts, version, instrumentId, openDialo
       </section>
 
       <section className="panel holdings-panel" aria-labelledby="holding-transactions">
-        <div className="panel-heading"><h2 id="holding-transactions">Opérations</h2></div>
+        <div className="panel-heading holdings-heading"><h2 id="holding-transactions">Opérations</h2></div>
         {transactions.length === 0 ? <p className="muted-line">Aucune opération sur cette valeur.</p> : (
-          <div className="table-scroll">
+          <div className="table-scroll" tabIndex={0} role="region" aria-label="Historique de la valeur (défilement)">
             <table>
               <thead><tr><th scope="col">Date</th><th scope="col">Compte</th><th scope="col">Type</th><th scope="col">Quantité</th><th scope="col">Prix</th><th scope="col">Montant</th></tr></thead>
               <tbody>

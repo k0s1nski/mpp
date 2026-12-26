@@ -28,7 +28,7 @@ test.describe("Actualités", () => {
 });
 
 test("portfolio shows the weekly digest", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#/portfolio");
   const digest = page.getByRole("region", { name: "Résumé de la semaine" });
   await expect(digest.getByText(/Airbus passe en zone d'achat/)).toBeVisible();
   await expect(digest.getByText("Texte généré par IA")).toBeVisible();

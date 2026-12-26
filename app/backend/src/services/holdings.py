@@ -15,6 +15,8 @@ from services.serialize import serialize_position
 from services.signals import Thresholds, evaluate_holdings, serialize_signal
 
 PRICE_POINTS = 400
+# The dashboard chart goes back further, so older purchases show on the curve (about five years).
+CHART_PRICE_POINTS = 1300
 STATUS_ORDER = {"buy_zone": 0, "sell_zone": 1, "neutral": 2}
 
 
@@ -36,11 +38,11 @@ def signals(session: Session, as_of: date | None = None, account_ids: set[int] |
     return sorted(items, key=lambda item: (STATUS_ORDER[item["status"]], -abs(item["score"]), item["symbol"]))
 
 
-def _prices(session: Session, instrument_id: int, as_of: date, t: Thresholds) -> list[dict]:
+def _prices(session: Session, instrument_id: int, as_of: date, t: Thresholds, limit: int) -> list[dict]:
     rows = session.execute(select(PriceDaily.date, PriceDaily.close).where(
         PriceDaily.instrument_id == instrument_id, PriceDaily.date <= as_of).order_by(PriceDaily.date)).all()
     closes = [row.close for row in rows]
-    start = max(0, len(rows) - PRICE_POINTS)
+    start = max(0, len(rows) - limit)
     return [{"date": row.date.isoformat(), "close": row.close,
              "sma50": indicators.sma(closes[: index + 1], t.sma_short),
              "sma200": indicators.sma(closes[: index + 1], t.sma_long)}
@@ -48,7 +50,7 @@ def _prices(session: Session, instrument_id: int, as_of: date, t: Thresholds) ->
 
 
 def holding_detail(session: Session, instrument_id: int, as_of: date | None = None,
-                   account_ids: set[int] | None = None) -> dict | None:
+                   account_ids: set[int] | None = None, price_points: int = PRICE_POINTS) -> dict | None:
     """None when unknown, an index, or (with ``account_ids``) not held in any of those accounts."""
     as_of = as_of or _today()
     instrument = session.get(Instrument, instrument_id)
@@ -75,7 +77,7 @@ def holding_detail(session: Session, instrument_id: int, as_of: date | None = No
         "explanation": latest_holding_explanation(session, instrument_id, as_of),
         "rule": serialize_rule(session.scalar(select(HoldingRule).where(HoldingRule.instrument_id == instrument_id))),
         "events_upcoming": [{"kind": e.kind, "date": e.date.isoformat(), "amount": e.amount} for e in events],
-        "prices": _prices(session, priced.id, as_of, thresholds),
+        "prices": _prices(session, priced.id, as_of, thresholds, price_points),
         "fundamentals_latest": None if snapshot is None else {
             "date": snapshot.date.isoformat(), "pe": snapshot.pe, "dividend_yield": snapshot.dividend_yield,
             "high_52w": snapshot.high_52w, "low_52w": snapshot.low_52w},

@@ -1,6 +1,6 @@
 # ADR 0029: Account history and screen redesign
 
-- Status: accepted (owner, 2026-12-26: "Les quatre lots à la suite"); lot 1 implemented
+- Status: accepted (owner, 2026-12-26: "Les quatre lots à la suite"); lots 1 and 2 implemented
 - Related: ADR 0020 (balances and movements), ADR 0023 (Océan look), ADR 0025 (automatic runs), ADR 0027 (reports)
 
 ## Context
@@ -16,13 +16,16 @@ months, and tables, dates and fields are styled unevenly.
 
 Four lots, one pull request each, in this order:
 
-1. **Comptes** (this change). A button « Ajouter un compte » opens a dialog with three
+1. **Comptes.** A button « Ajouter un compte » opens a dialog with three
    paths: link a bank, create an account by hand, import a statement. The page shows the
    net worth over time, a trend line per account, and opens an account on its chart,
    latest movements and settings. Linked banks show their last sync and can be
    synchronised or unlinked.
 2. **Accueil and menu.** Net worth first, investments on their own page, one to-do list,
-   five menu entries.
+   five menu entries (Accueil, Comptes, Budget, Placements, Bilan). Assistant, Réglages and
+   « Ajouter » are in the top bar. Every former address still works except `#/`, which now
+   opens Accueil: the investments moved to `#/portfolio`. A holding chart has periods and
+   shows the owner's trades and average cost.
 3. **Budget and Bilan.** Search, 12-month comparison, limits per category, recurring
    payments, yearly report, CSV export.
 4. **Finishing touches.** French dates, spacing, fields, tables on phones, Réglages in sections.

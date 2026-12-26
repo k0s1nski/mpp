@@ -54,8 +54,10 @@ test.describe("Utilisateurs", () => {
   test("a viewer sees no Utilisateurs section and no edit buttons", async ({ page, api }) => {
     api.override("GET", "/api/auth/me", (route) => route.fulfill({ json: { ...owner, id: 3, username: "camille", role: "viewer" } }));
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Votre portefeuille");
-    await expect(page.getByRole("button", { name: "Ajouter une opération" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Votre patrimoine");
+    await expect(page.getByRole("button", { name: "Ajouter", exact: true })).toHaveCount(0);
+    await page.goto("/#/portfolio");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Placements");
     await expect(page.getByRole("button", { name: "Régénérer les analyses IA" })).toHaveCount(0);
     await page.goto("/#/settings");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Réglages");
