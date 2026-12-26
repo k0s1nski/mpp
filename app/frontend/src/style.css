@@ -583,3 +583,37 @@ a.article-title:hover { color: var(--accent); }
 }
 .terminal-grid + .account-grid { margin-top: 16px; }
 .price-panel .returns { margin-top: 18px; }
+
+/* Budget over time (ADR 0030) */
+.budget-lines li { grid-template-columns: minmax(130px, 1fr) 2fr 170px; }
+.budget-amount { text-align: right; font-variant-numeric: tabular-nums; }
+.budget-lines .category-bar { position: relative; overflow: visible; }
+.category-bar i { position: absolute; top: -4px; width: 2px; height: 16px; background: var(--text); }
+.category-bar.over > span { background: var(--negative); }
+.limit-editor { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px 16px; margin-top: 14px; padding: 18px; border-radius: var(--radius-md); background: var(--panel-muted); }
+.limit-editor .muted-line { grid-column: 1 / -1; margin: 0; }
+.limit-editor label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.limit-editor input, .movement-filters input[type="search"] { width: 100%; min-height: 40px; padding: 8px 14px; border: 1px solid var(--border); color: var(--text); background: var(--panel); font-size: 14px; font-weight: 400; }
+.limit-editor input::placeholder, .movement-filters input::placeholder { color: var(--muted); }
+.movement-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 0 24px 16px; font-size: 13px; }
+.movement-filters input[type="search"] { flex: 1 1 240px; width: auto; background: var(--panel-muted); }
+.more-rows { margin: 0; padding: 16px; text-align: center; }
+.month-legend { margin-bottom: 10px; }
+.legend .month-key { width: 10px; height: 10px; margin-right: 5px; border: 0; border-radius: 3px; }
+.month-key.income, .month-plot .income { background: var(--series-1); }
+.month-key.spending, .month-plot .spending { background: var(--series-3); }
+.month-bars { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.month-bars li { flex: 1 1 0; min-width: 0; }
+.month-bars button { display: grid; gap: 6px; width: 100%; padding: 6px 2px; border: 0; border-radius: var(--radius-sm); color: var(--text); background: none; }
+.month-bars button:hover, .month-bars button[aria-pressed="true"] { background: var(--panel-muted); }
+.month-plot { display: flex; align-items: flex-end; justify-content: center; gap: 2px; height: 150px; border-bottom: 1px solid var(--border); }
+.month-plot > span { width: min(18px, 42%); border-radius: 4px 4px 0 0; }
+.month-name { overflow: hidden; color: var(--muted); font-size: 11px; white-space: nowrap; }
+.month-bars button[aria-pressed="true"] .month-name { color: var(--text); font-weight: 700; }
+.report-months { margin-bottom: 16px; }
+@media (max-width: 560px) {
+  .budget-lines li { grid-template-columns: minmax(0, 1fr) auto; }
+  .budget-lines .category-bar { grid-row: 2; grid-column: 1 / -1; }
+  .movement-filters { padding: 0 15px 14px; }
+  .month-name { font-size: 9px; }
+}

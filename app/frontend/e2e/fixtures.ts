@@ -260,6 +260,16 @@ export const monthlyReport = {
   movers: { up: [{ instrument_id: 1, symbol: "AIR.PA", name: "Airbus SE", change_pct: "4.20" }], down: [] },
 };
 
+/** Twelve months of income and spending up to November 2026 (ADR 0030). */
+export const flows = Array.from({ length: 12 }, (_, index) => ({
+  month: index === 0 ? "2025-12" : `2026-${String(index).padStart(2, "0")}`,
+  income: "2500.00", spending: `-${1500 + index * 40}.00`,
+}));
+export const yearlyReport = {
+  ...monthlyReport, year: 2026, label: "2026", start: "2026-01-01", end: "2026-11-27",
+  months: [...flows.slice(1), { month: "2026-12", income: "0.00", spending: "0.00" }],
+};
+
 /** Assistant (ADR 0028): one earlier conversation; every new question gets this answer. */
 export const assistantConversations = [
   { id: 1, title: "Mes dividendes", created_at: "2026-11-20T09:00:00+00:00", updated_at: "2026-11-20T09:01:00+00:00" },
@@ -377,6 +387,9 @@ export async function mockApi(page: Page): Promise<ApiMock> {
     }
     if (method === "GET" && path === "/api/cash-movements") return json(route, []);
     if (method === "GET" && path === "/api/cash-movements/summary") return json(route, { month: TODAY.slice(0, 7), income: "0.00", spending: "0.00", categories: [] });
+    if (method === "GET" && path === "/api/cash-movements/trend") return json(route, []);
+    if (method === "GET" && path === "/api/cash-movements/recurring") return json(route, []);
+    if (method === "POST" && path === "/api/cash-movements/search") return json(route, []);
     if (method === "GET" && path === "/api/categories") return json(route, categoryList);
     if (method === "GET" && path === "/api/todo") return json(route, todo);
     if (method === "GET" && path === "/api/assistant/status") return json(route, { enabled: true, retention_days: 30 });
@@ -448,6 +461,7 @@ export async function mockApi(page: Page): Promise<ApiMock> {
     }
     if (method === "GET" && path === "/api/income") return json(route, income);
     if (method === "GET" && path === "/api/fees") return json(route, fees);
+    if (method === "GET" && path === "/api/reports/yearly") return json(route, { ...yearlyReport, year: Number(url.searchParams.get("year")), label: url.searchParams.get("year") });
     if (method === "GET" && path === "/api/reports/monthly") return json(route, { ...monthlyReport, month: url.searchParams.get("month") ?? monthlyReport.month });
     if (method === "GET" && path === "/api/portfolio/allocation") {
       const contribution = Number(url.searchParams.get("contribution") ?? 0);

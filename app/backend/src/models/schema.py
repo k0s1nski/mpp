@@ -422,6 +422,18 @@ class CategoryRule(Base):
     created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
 
 
+class CategoryLimit(Base):
+    """The most a user wants to spend in a category each month (ADR 0030)."""
+
+    __tablename__ = "category_limit"
+    __table_args__ = (UniqueConstraint("user_id", "category_id", name="uq_category_limit_user_category"),)
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False)
+    category_id = Column(Integer, ForeignKey("category.id", ondelete="CASCADE"), nullable=False)
+    amount = Column(Numeric(18, 2), nullable=False)
+
+
 class CashMovement(Base):
     """Bank and card movements that are not securities trades (ADR 0020)."""
 

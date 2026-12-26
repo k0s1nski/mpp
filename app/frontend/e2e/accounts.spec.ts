@@ -192,7 +192,7 @@ test("movement labels are shown in clear with their amounts", async ({ page, api
   await expect(table.getByRole("row").nth(2)).toContainText("CARTE 24/11 BOULANGERIE");
   await expect(table.getByRole("row").nth(2)).toContainText("Carte");
   await page.getByLabel("Compte").selectOption({ label: "Revolut" });
-  await expect.poll(() => api.calls).toContain("GET /api/cash-movements?date_from=2026-11-01&date_to=2026-11-30&account_id=3");
+  await expect.poll(() => api.calls).toContain("GET /api/cash-movements?date_from=2026-11-01&date_to=2026-11-30&account_id=3&limit=200&offset=0");
   await expectNoHorizontalScroll(page);
 });
 

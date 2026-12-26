@@ -315,10 +315,21 @@ export type CashMovement = {
   /** auto: keyword or card code; rule: learned from a choice; user: chosen by hand (ADR 0025). */
   category_source?: "auto" | "rule" | "user" | null; source: string;
 };
-export type Category = { id: number; name: string; is_transfer: boolean; seed_key: string | null };
+export type Category = { id: number; name: string; is_transfer: boolean; seed_key: string | null; /** The user's monthly limit (ADR 0030). */ limit?: string | null };
 export type CategorySummary = {
   month: string; income: string; spending: string;
-  categories: { category_id: number | null; name: string | null; is_transfer: boolean; amount: string; count: number }[];
+  /** The month before; its same first days while the month is running. */
+  previous?: { start: string; end: string; income: string; spending: string };
+  categories: {
+    category_id: number | null; name: string | null; is_transfer: boolean; amount: string; count: number;
+    previous_amount: string; limit: string | null;
+  }[];
+};
+export type MonthFlow = { month: string; income: string; spending: string };
+export type RecurringPayment = {
+  name: string; account_id: number; category_id: number | null; cadence: "monthly" | "quarterly" | "yearly"; amount: string;
+  /** Amount of the payment before, when it differs. */
+  previous_amount: string | null; last_date: string; next_date: string; yearly: string;
 };
 
 /** Home page to-do list and data freshness (ADR 0025). */
@@ -377,8 +388,8 @@ export type Allocation = {
 };
 
 /** GET /api/reports/monthly: the month in one page (ADR 0027). */
-export type MonthlyReport = {
-  month: string; label: string; start: string; end: string;
+type Report = {
+  label: string; start: string; end: string;
   net_worth: { start: Dec; end: Dec; change: Dec; incomplete: boolean; manual_balances: boolean };
   securities: { start: Dec; end: Dec; net_invested: Dec; market_change: Dec };
   dividends: { net: Dec; count: number; lines: { date: string; symbol: string | null; net: Dec }[] };
@@ -386,6 +397,9 @@ export type MonthlyReport = {
   cash: { income: Dec; spending: Dec; saved: Dec; savings_rate_pct: Dec; top_spending: { name: string; amount: Dec; count: number }[] };
   movers: { up: { instrument_id: number; symbol: string; name: string; change_pct: Dec }[]; down: { instrument_id: number; symbol: string; name: string; change_pct: Dec }[] };
 };
+
+export type MonthlyReport = Report & { month: string };
+export type YearlyReport = Report & { year: number; months: MonthFlow[] };
 
 /** Conversational assistant (ADR 0028). */
 export type AssistantLink = { label: string; href: string };

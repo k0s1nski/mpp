@@ -7,7 +7,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -17,6 +17,7 @@ from auth.dependency import AccountScope, account_scope
 from database.init_db import get_session
 from jobs import background
 from models.schema import Account, Instrument, Transaction
+from services.exports import csv_response
 from services.ledger import SELL_EXCEEDS_HOLDINGS, holdings_never_negative
 
 router = APIRouter(prefix="/api/transactions", tags=["transactions"])
@@ -24,6 +25,8 @@ router = APIRouter(prefix="/api/transactions", tags=["transactions"])
 Kind = Literal["buy", "sell", "dividend", "fee", "deposit", "withdrawal"]
 _FIELDS = ("account_id", "instrument_id", "kind", "date", "quantity", "unit_price", "fees", "amount",
            "unlock_date", "note")
+KIND_LABELS = {"buy": "Achat", "sell": "Vente", "dividend": "Dividende", "fee": "Frais", "deposit": "Dépôt",
+               "withdrawal": "Retrait"}
 QUANTITY_STEP = Decimal("0.000001")  # the precision shown everywhere, so "sell all" is always possible
 
 
@@ -128,6 +131,30 @@ def list_transactions(account_id: int | None = Query(None), instrument_id: int |
     if instrument_id is not None:
         statement = statement.where(Transaction.instrument_id == instrument_id)
     return [serialize_transaction(tx) for tx in db.scalars(statement)]
+
+
+@router.get("/export")
+def export_transactions(account_id: int | None = Query(None), db: Session = Depends(get_session),
+                        scope: AccountScope = Depends(account_scope)) -> Response:
+    """The caller's operations as a CSV file (ADR 0030)."""
+    statement = select(Transaction).order_by(Transaction.date.desc(), Transaction.id.desc())
+    if scope.readable is not None:
+        statement = statement.where(Transaction.account_id.in_(scope.readable))
+    if account_id is not None:
+        scope.check_read(account_id)
+        statement = statement.where(Transaction.account_id == account_id)
+    accounts = {row.id: row.name for row in db.scalars(select(Account))}
+    instruments = {row.id: row for row in db.scalars(select(Instrument))}
+
+    def line(tx: Transaction) -> tuple:
+        instrument = instruments.get(tx.instrument_id)
+        return (tx.date, accounts.get(tx.account_id), KIND_LABELS.get(tx.kind, tx.kind),
+                instrument.symbol if instrument else None, instrument.name if instrument else None,
+                instrument.isin if instrument else None, tx.quantity, tx.unit_price, tx.fees, tx.tax, tx.amount,
+                tx.unlock_date, tx.note)
+
+    return csv_response("operations.csv", ["Date", "Compte", "Type", "Symbole", "Valeur", "ISIN", "Quantité", "Prix", "Frais",
+                                           "Taxes", "Montant", "Déblocage", "Note"], map(line, db.scalars(statement)))
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_same_origin)])

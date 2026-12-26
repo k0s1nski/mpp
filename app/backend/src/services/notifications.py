@@ -2,7 +2,7 @@
 
 Each notification goes once per user (``notification_sent``): a signal entering
 a buy or sell zone, a bank access about to expire, a failed collection
-(admins), the weekly digest (admins). Texts name an instrument or a bank,
+(admins), the weekly digest (admins), a spending limit passed. Texts name an instrument or a bank,
 never an amount.
 """
 
@@ -156,6 +156,19 @@ def monthly_report_alert(db: Session, today: date) -> int:
                for user in _subscribers(db))
 
 
+def budget_alerts(db: Session, today: date) -> int:
+    """Once per user, category and month, when spending passes the limit they set (ADR 0030)."""
+    from services.budget import overspent
+
+    sent = 0
+    for user in _subscribers(db):
+        readable = None if user.role == "admin" else set(db.scalars(readable_accounts(db, user)))
+        for line in overspent(db, user.id, today, readable):
+            sent += notify(db, user.id, "budget", f"{line['category_id']}:{today.isoformat()[:7]}",
+                           f"Plafond dépassé : {line['name']}", "Ouvrez Budget pour voir le détail du mois.", "/#/cashflow")
+    return sent
+
+
 def after_collection(execution_id: int | None, today: date | None = None) -> int:
     """Everything worth a notification after a scheduled run; failures here never fail the run."""
     from database.init_db import SessionLocal
@@ -165,7 +178,8 @@ def after_collection(execution_id: int | None, today: date | None = None) -> int
     with SessionLocal() as db:
         execution = db.get(JobExecution, execution_id) if execution_id else None
         for step in (lambda: signal_alerts(db, today), lambda: consent_alerts(db), lambda: run_alerts(db, execution),
-                     lambda: digest_alert(db), lambda: monthly_report_alert(db, today)):
+                     lambda: digest_alert(db), lambda: monthly_report_alert(db, today),
+                     lambda: budget_alerts(db, today)):
             try:
                 sent += step()
                 db.commit()
@@ -175,4 +189,4 @@ def after_collection(execution_id: int | None, today: date | None = None) -> int
     return sent
 
 
-__all__ = ["after_collection", "consent_alerts", "deliver", "digest_alert", "monthly_report_alert", "notify", "run_alerts", "signal_alerts"]
+__all__ = ["after_collection", "budget_alerts", "consent_alerts", "deliver", "digest_alert", "monthly_report_alert", "notify", "run_alerts", "signal_alerts"]

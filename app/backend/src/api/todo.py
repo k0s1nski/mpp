@@ -1,7 +1,7 @@
 """What needs the owner now, in one list for the home page (ADR 0025).
 
 Bank access to renew, statements not imported for a while, fund values
-missing, signals to look at, and (admins) a failed or late collection. Each
+missing, a spending limit passed, signals to look at, and (admins) a failed or late collection. Each
 item carries a code, a few words to show and the page that settles it; no
 amount.
 """
@@ -18,6 +18,7 @@ from auth.dependency import AccountScope, account_scope
 from database.init_db import get_session
 from models.schema import BankConnection, ImportBatch, Institution, Instrument, JobExecution, PriceDaily
 from services.accounting import positions
+from services.budget import overspent
 from services.banking.sync import EXPIRY_WARNING_DAYS, consent_days_left
 from services.holdings import signals
 
@@ -30,6 +31,10 @@ IMPORT_GROUPS = {
     "trade_republic": ("Trade Republic", ("trade_republic_csv",)),
     "amundi": ("Amundi", ("amundi_operations", "amundi_positions")),
 }
+
+
+def _today() -> date:
+    return date.today()
 
 
 def _aware(moment: datetime | None) -> datetime | None:
@@ -112,6 +117,13 @@ def _position_items(db: Session, scope: AccountScope, today: date) -> list[dict]
     return items
 
 
+def _budget_items(db: Session, scope: AccountScope, today: date) -> list[dict]:
+    return [{"code": "budget_exceeded", "severity": "warn", "title": f"Plafond dépassé : {line['name']}",
+             "detail": "Les dépenses du mois sont au-dessus de la limite que vous avez fixée.", "href": "#/cashflow",
+             "action": "Voir le budget", "category_id": line["category_id"]}
+            for line in overspent(db, scope.user.id, today, scope.readable)]
+
+
 def _signal_items(db: Session, scope: AccountScope, today: date) -> list[dict]:
     labels = {"buy_zone": "zone d'achat", "sell_zone": "zone de vente"}
     return [{"code": "signal", "severity": "info", "title": f"{item['symbol']} en {labels[item['status']]}",
@@ -123,9 +135,10 @@ def _signal_items(db: Session, scope: AccountScope, today: date) -> list[dict]:
 @router.get("")
 def todo(db: Session = Depends(get_session), scope: AccountScope = Depends(account_scope)) -> dict:
     now = datetime.now(timezone.utc)
-    today = date.today()
+    today = _today()
     fresh = freshness(db, now)
     items = _bank_items(db, scope, now) + _import_items(db, scope, now) + _position_items(db, scope, today)
+    items += _budget_items(db, scope, today)
     if scope.readable is None:  # admins: the collection itself
         latest = db.scalar(select(JobExecution).where(JobExecution.job == "daily_collection")
                            .order_by(JobExecution.started_at.desc()).limit(1))

@@ -1,7 +1,7 @@
-"""The month in one page (ADR 0027): net worth, holdings, income, spending, fees. No LLM.
+"""The month or the year in one page (ADR 0027, 0030): net worth, holdings, income, spending, fees. No LLM.
 
 Every figure comes from stored rows. Net worth uses each account's amount on the first and
-last day of the month: a manual balance is recorded at each change (ADR 0029), and its first
+last day of the period: a manual balance is recorded at each change (ADR 0029), and its first
 recorded value stands in for the time before (``manual_balances`` says when one is counted).
 """
 
@@ -15,7 +15,8 @@ from sqlalchemy.orm import Session
 
 from models.schema import Account, Instrument
 from services.accounting import ZERO, latest_close, positions
-from services.categories import monthly_summary
+from services.budget import trend
+from services.categories import period_summary
 from services.fees import KINDS, paid
 from services.groups import net_worth, totals_by_group
 from services.income import payments
@@ -71,8 +72,8 @@ def _movers(session: Session, start: date, end: date, readable: set[int] | None)
     return moves
 
 
-def monthly_report(session: Session, month: date, readable: set[int] | None = None) -> dict:
-    start, end = month_bounds(month)
+def _report(session: Session, start: date, end: date, readable: set[int] | None) -> dict:
+    """Net worth, securities, income, spending, fees and movers from ``start`` to ``end`` included."""
     worth_start, incomplete_start = _net_worth(session, start - timedelta(days=1), readable)
     worth_end, incomplete_end = _net_worth(session, end, readable)
     manual = select(Account.id).where(Account.balance_source == "manual",
@@ -85,13 +86,13 @@ def monthly_report(session: Session, month: date, readable: set[int] | None = No
     fee_lines = paid(session, start, end, readable)
     fee_totals = {kind: sum((line[kind] for line in fee_lines.values()), ZERO) for kind in KINDS}
 
-    cash = monthly_summary(session, start, readable)
+    cash = period_summary(session, start, end + timedelta(days=1), readable)
     spending = [line for line in cash["categories"] if not line["is_transfer"] and line["amount"] < 0]
     saved = cash["income"] + cash["spending"]
     moves = _movers(session, start, end, readable)
 
     return {
-        "month": start.isoformat()[:7], "label": month_label(start), "start": start, "end": end,
+        "start": start, "end": end,
         "net_worth": {"start": worth_start, "end": worth_end, "change": worth_end - worth_start,
                       "incomplete": incomplete_start or incomplete_end,
                       "manual_balances": session.scalar(manual.limit(1)) is not None},
@@ -109,4 +110,16 @@ def monthly_report(session: Session, month: date, readable: set[int] | None = No
     }
 
 
-__all__ = ["monthly_report", "month_bounds", "month_label", "previous_month"]
+def monthly_report(session: Session, month: date, readable: set[int] | None = None) -> dict:
+    start, end = month_bounds(month)
+    return {"month": start.isoformat()[:7], "label": month_label(start), **_report(session, start, end, readable)}
+
+
+def yearly_report(session: Session, year: int, today: date, readable: set[int] | None = None) -> dict:
+    """The same figures over a year (ADR 0030), up to today for the current one, with income and spending per month."""
+    start, end = date(year, 1, 1), min(date(year, 12, 31), today)
+    return {"year": year, "label": str(year), **_report(session, start, end, readable),
+            "months": trend(session, date(year, 12, 1), readable)}
+
+
+__all__ = ["monthly_report", "month_bounds", "month_label", "previous_month", "yearly_report"]

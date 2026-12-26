@@ -166,6 +166,15 @@ PSD2 exposes is checked when the account is first linked.
 | parent_id | FK category null | two levels |
 | is_transfer | bool | own-account transfers, excluded from spending |
 
+### `category_limit` (ADR 0030)
+
+| Column | Type | Notes |
+|---|---|---|
+| id | serial PK | |
+| user_id | FK app_user | **unique** with `category_id` |
+| category_id | FK category | |
+| amount | numeric(18,2) | most to spend in a month, over the accounts the user reads |
+
 ### `balance_snapshot` (new)
 
 | Column | Type | Notes |

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from database.init_db import _current_revision, run_migrations
 
 EXPECTED_TABLES = {
+    "category_limit",
     "instrument",
     "account",
     "transaction",
@@ -23,7 +24,7 @@ EXPECTED_TABLES = {
     "job_run",
 }
 AUTH_TABLES = {"app_user", "invitation", "web_session", "device", "refresh_token", "auth_event", "account_access"}
-HEAD = "20261226_0014"
+HEAD = "20261226_0015"
 
 
 @pytest.fixture

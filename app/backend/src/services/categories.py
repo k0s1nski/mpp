@@ -211,6 +211,11 @@ def monthly_summary(db: Session, month: date, readable: set[int] | None, account
     """Spending and income of one month by category; transfers and savings stay apart."""
     start = month.replace(day=1)
     end = date(start.year + (start.month == 12), start.month % 12 + 1, 1)
+    return {"month": start.isoformat()[:7], **period_summary(db, start, end, readable, account_id)}
+
+
+def period_summary(db: Session, start: date, end: date, readable: set[int] | None, account_id: int | None = None) -> dict:
+    """Same as ``monthly_summary`` from ``start`` to the day before ``end``."""
     statement = select(CashMovement).where(CashMovement.booking_date >= start, CashMovement.booking_date < end)
     if readable is not None:
         statement = statement.where(CashMovement.account_id.in_(readable))
@@ -238,7 +243,7 @@ def monthly_summary(db: Session, month: date, readable: set[int] | None, account
                       "is_transfer": bool(category and category.is_transfer), "amount": amount,
                       "count": counts[category_id]})
     lines.sort(key=lambda line: line["amount"])
-    return {"month": start.isoformat()[:7], "income": income, "spending": spending, "categories": lines}
+    return {"income": income, "spending": spending, "categories": lines}
 
 
-__all__ = ["SEEDS", "seed_categories", "Categoriser", "built_in", "categorise_account", "learn", "match_hash", "monthly_summary"]
+__all__ = ["SEEDS", "seed_categories", "Categoriser", "built_in", "categorise_account", "learn", "match_hash", "monthly_summary", "period_summary"]
