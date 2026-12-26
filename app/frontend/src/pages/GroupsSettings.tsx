@@ -11,15 +11,10 @@ import {
   type GroupRole,
 } from "../api";
 import ConfirmDialog from "../components/ConfirmDialog";
+import { parseAmount } from "../format";
 
 const ROLES = Object.keys(groupRoleLabels) as GroupRole[];
 const amountFormat = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-/** "1 234,50" or "1234.5" typed by the owner, sent as "1234.50". */
-function parseAmount(text: string): string | null {
-  const cleaned = text.replace(/[\s\u202f€]/g, "").replace(",", ".");
-  return /^-?\d+(\.\d{1,2})?$/.test(cleaned) ? cleaned : null;
-}
 
 function showTarget(value: string | null | undefined): string {
   return value == null ? "" : String(Number(value)).replace(".", ",");

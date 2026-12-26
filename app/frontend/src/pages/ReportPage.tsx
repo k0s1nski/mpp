@@ -78,7 +78,7 @@ export default function ReportPage({ version }: { version: number }) {
             </article>
           </section>
           {report.net_worth.manual_balances && (
-            <p className="muted-line">Les soldes saisis à la main (poches, comptes non reliés) sont comptés à leur valeur actuelle au début comme à la fin du mois.</p>
+            <p className="muted-line">Les soldes saisis à la main (poches, comptes non reliés) n'ont pas d'historique avant leur premier enregistrement : avant cette date, leur premier montant connu est utilisé.</p>
           )}
 
           <div className="report-grid">

@@ -66,7 +66,7 @@ def first_transaction_date(session: Session, account_id: int | None,
     return min(days, default=None)
 
 
-class _Prices:
+class Prices:
     """In-memory closes and NAVs, so the series needs three queries instead of one per day."""
 
     def __init__(self, session: Session, end: date) -> None:
@@ -117,7 +117,7 @@ def value_series(session: Session, start: date, end: date, account_id: int | Non
     statement = _scoped(select(Transaction).where(Transaction.instrument_id.is_not(None), Transaction.date <= end),
                         account_id, account_ids)
     transactions = ordered(session.scalars(statement))
-    prices = _Prices(session, end)
+    prices = Prices(session, end)
     books: dict[tuple[int, int], Book] = defaultdict(Book)
     previous: dict[tuple[int, int], Decimal] = {}  # value of each book counted on the previous point
     series, cursor = [], 0

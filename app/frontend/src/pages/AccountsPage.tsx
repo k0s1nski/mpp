@@ -7,30 +7,26 @@ import {
   type Account,
   type AccountBalance,
   type AssetGroup,
+  type BalanceHistory,
   type BankConnection,
-  type BankList,
+  type HistoryPoint,
 } from "../api";
 import { useCanEdit } from "../auth/currentUser";
 import { useSensitiveAction } from "../auth/useSensitiveAction";
-import { money } from "../format";
+import AccountDetail from "../components/AccountDetail";
+import AddAccountDialog from "../components/AddAccountDialog";
+import { connectErrors } from "../components/bankErrors";
+import ConfirmDialog from "../components/ConfirmDialog";
+import HistoryChart from "../components/HistoryChart";
+import PeriodPicker, { type Period } from "../components/PeriodPicker";
+import Sparkline from "../components/Sparkline";
+import { dateTime, money, shortDay, signedMoney, trendClass } from "../format";
+import { useBackgroundTask } from "../hooks/useBackgroundTask";
 
 const RETURN_NOTICES: Record<string, { kind: "notice" | "alert"; text: string }> = {
   liee: { kind: "notice", text: "Banque reliée : vos comptes apparaissent ci-dessous. Les mouvements arrivent à la prochaine collecte." },
   refusee: { kind: "alert", text: "L'accès n'a pas été accordé ou le lien a expiré. Recommencez depuis cette page." },
   erreur: { kind: "alert", text: "La banque n'a pas pu être reliée. Réessayez plus tard." },
-};
-
-const CONNECT_ERRORS: Record<string, string> = {
-  not_configured: "Renseignez d'abord l'identifiant et la clé Enable Banking dans Réglages › Banques.",
-  public_url_missing: "Renseignez d'abord l'adresse publique (https) dans Réglages › Banques.",
-  invalid_private_key: "La clé privée enregistrée dans Réglages › Banques n'est pas lisible.",
-  access_refused: "Enable Banking refuse l'application. Vérifiez dans son panneau que l'application est activée (en mode restreint : « Activate by linking accounts », en reliant vos comptes), et que l'identifiant et la clé de Réglages › Banques sont bien les siens.",
-  rejected: "Enable Banking a refusé la demande pour cette banque. Essayez un autre pays ou une autre banque.",
-};
-
-const COUNTRY_NAMES: Record<string, string> = {
-  FR: "France", BE: "Belgique", DE: "Allemagne", ES: "Espagne", IE: "Irlande", IT: "Italie", LT: "Lituanie",
-  LU: "Luxembourg", NL: "Pays-Bas", PT: "Portugal",
 };
 
 const WARNING_DAYS = 14;
@@ -40,32 +36,42 @@ function returnCode(): string | null {
   return new URLSearchParams(query).get("banque");
 }
 
-function dayMonth(value: string | null): string {
-  if (!value) return "";
-  const [year, month, day] = value.slice(0, 10).split("-");
-  return `${day}/${month}/${year}`;
+const STATUS_LABELS: Record<BankConnection["status"], string> = {
+  active: "Active", expired: "Expirée", revoked: "Déliée", error: "En erreur",
+};
+
+/** Change between the first and last known points; null when there is nothing to compare. */
+function change(points: HistoryPoint[]): number | null {
+  return points.length < 2 ? null : Number(points[points.length - 1].amount) - Number(points[0].amount);
 }
 
 function sourceLabel(balance: AccountBalance | undefined): string {
   if (!balance) return "";
-  if (balance.source === "reported") return balance.reported_on ? `Banque · ${dayMonth(balance.reported_on)}` : "Banque · en attente";
+  if (balance.source === "reported") return balance.reported_on ? `Banque · ${shortDay(balance.reported_on)}` : "Banque · en attente";
   if (balance.source === "manual") return "Saisi à la main";
   return "Calculé";
 }
 
-export default function AccountsPage() {
+export default function AccountsPage({ onChanged }: { onChanged: () => Promise<void> }) {
   const canEdit = useCanEdit();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [balances, setBalances] = useState<Record<number, AccountBalance>>({});
   const [groups, setGroups] = useState<AssetGroup[]>([]);
   const [connections, setConnections] = useState<BankConnection[]>([]);
-  const [country, setCountry] = useState("FR");
-  const [bankList, setBankList] = useState<BankList | null>(null);
-  const [bank, setBank] = useState("");
+  const [period, setPeriod] = useState<Period>("90");
+  const [history, setHistory] = useState<BalanceHistory | null>(null);
+  const [historyFailed, setHistoryFailed] = useState(false);
+  const [opened, setOpened] = useState<number | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [connectError, setConnectError] = useState("");
+  const [toUnlink, setToUnlink] = useState<BankConnection | null>(null);
+  const [created, setCreated] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [notice] = useState(() => RETURN_NOTICES[returnCode() ?? ""] ?? null);
-  const sensitive = useSensitiveAction(setError);
+  // The error shows where the link was started: in the open dialog, else on the page.
+  const reportConnect = useCallback((message: string) => { setConnectError(message); setError(message); }, []);
+  const sensitive = useSensitiveAction(reportConnect);
 
   const load = useCallback(async () => {
     try {
@@ -86,21 +92,39 @@ export default function AccountsPage() {
     }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  const loadHistory = useCallback(async () => {
+    try {
+      setHistory(await request<BalanceHistory>(`/api/accounts/history${period === "all" ? "" : `?days=${period}`}`));
+      setHistoryFailed(false);
+    } catch {
+      setHistoryFailed(true);
+    }
+  }, [period]);
 
-  useEffect(() => {
-    if (!canEdit) return;
-    setBankList(null);
-    request<BankList>(`/api/banking/institutions?country=${country}`)
-      .then((data) => {
-        setBankList(data);
-        setBank((current) => (data.banks.some((item) => item.name === current) ? current : data.banks[0]?.name ?? ""));
-      })
-      .catch((failure) => setError(errorMessage(failure, "La liste des banques n'a pas pu être chargée.")));
-  }, [canEdit, country]);
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void loadHistory(); }, [loadHistory]);
+
+  const refresh = useCallback(async () => { await Promise.all([load(), loadHistory(), onChanged()]); }, [load, loadHistory, onChanged]);
+  const sync = useBackgroundTask({
+    startPath: "/api/collection/banks",
+    pollPath: (id) => `/api/collection/run/${encodeURIComponent(id)}`,
+    describeSuccess: () => "Synchronisation terminée.",
+    onFinished: refresh,
+  });
+  const closeDialog = useCallback(() => { setAdding(false); setConnectError(""); setError(""); }, []);
+
+  async function unlink(connection: BankConnection) {
+    setToUnlink(null);
+    try {
+      await request(`/api/banking/connections/${connection.id}`, { method: "DELETE" });
+      await load();
+    } catch (failure) {
+      setError(errorMessage(failure, "La banque n'a pas pu être déliée."));
+    }
+  }
 
   function connect(target: { institution_id: number } | { aspsp_name: string; country: string }) {
-    setError("");
+    reportConnect("");
     void sensitive.run(async (headers) => {
       try {
         const { url } = await request<{ url: string }>("/api/banking/connect", {
@@ -108,8 +132,8 @@ export default function AccountsPage() {
         });
         window.location.assign(url);
       } catch (failure) {
-        if (failure instanceof ApiError && failure.code && CONNECT_ERRORS[failure.code]) {
-          setError(CONNECT_ERRORS[failure.code]);
+        if (failure instanceof ApiError && failure.code && connectErrors[failure.code]) {
+          reportConnect(connectErrors[failure.code]);
           return;
         }
         throw failure;
@@ -126,6 +150,9 @@ export default function AccountsPage() {
   const groupTotal = (members: Account[]) => members.reduce((sum, account) => sum + amount(account), 0);
   const netWorth = shownGroups.filter((entry) => entry.group.in_net_worth).reduce((sum, entry) => sum + groupTotal(entry.members), 0);
   const incomplete = visible.some((account) => balances[account.id] && balances[account.id].amount === null);
+  const pointsOf = (account: Account) => history?.accounts.find((item) => item.account_id === account.id)?.points ?? [];
+  const netWorthChange = change(history?.net_worth ?? []);
+  const linked = connections.filter((connection) => connection.status !== "revoked");
   const attention = connections.filter((c) => c.status === "expired" || (c.status === "active" && c.days_left !== null && c.days_left <= WARNING_DAYS));
 
   return (
@@ -135,10 +162,12 @@ export default function AccountsPage() {
           <h1>Comptes</h1>
           <p className="subtitle">Banques reliées, comptes-titres et épargne, regroupés comme dans vos réglages.</p>
         </div>
+        {canEdit && <button type="button" className="button button-primary" onClick={() => { closeDialog(); setCreated(""); setAdding(true); }}>Ajouter un compte</button>}
       </section>
 
       {notice && <div className={notice.kind} role={notice.kind === "alert" ? "alert" : "status"}><span>{notice.text}</span></div>}
-      {error && <div className="alert" role="alert"><span>{error}</span><button onClick={() => setError("")} aria-label="Fermer le message">×</button></div>}
+      {created && <div className="notice" role="status"><span>« {created} » est ajouté.</span></div>}
+      {error && !adding && <div className="alert" role="alert"><span>{error}</span><button onClick={() => setError("")} aria-label="Fermer le message">×</button></div>}
 
       {attention.map((connection) => (
         <div key={connection.id} className="alert consent-banner" role="alert">
@@ -147,16 +176,31 @@ export default function AccountsPage() {
               ? `L'accès à ${connection.institution} a expiré : les soldes et mouvements ne sont plus mis à jour.`
               : `L'accès à ${connection.institution} expire dans ${connection.days_left} jour${connection.days_left === 1 ? "" : "s"}.`}
           </span>
-          {canEdit && <button className="button button-primary button-small" onClick={() => connect({ institution_id: connection.institution_id })}>Renouveler l'accès</button>}
+          {canEdit && <button type="button" className="button button-primary button-small" onClick={() => connect({ institution_id: connection.institution_id })}>Renouveler l'accès</button>}
         </div>
       ))}
 
-      <section className="panel" aria-labelledby="net-worth-title">
+      <section className="panel net-worth-panel" aria-labelledby="net-worth-title">
         <div className="panel-heading net-worth-heading">
-          <h2 id="net-worth-title">Patrimoine net</h2>
-          <strong className="net-worth-amount">{loading ? "…" : money(netWorth)}</strong>
+          <div>
+            <h2 id="net-worth-title">Patrimoine net</h2>
+            <strong className="net-worth-amount">{loading ? "…" : money(netWorth)}</strong>
+            {netWorthChange !== null && (
+              <span className="net-worth-change">
+                <strong className={trendClass(netWorthChange)}>{signedMoney(netWorthChange)}</strong> depuis le {shortDay(history!.net_worth[0].date)}
+              </span>
+            )}
+          </div>
+          <PeriodPicker value={period} onChange={setPeriod} />
         </div>
         {incomplete && <p className="muted-line">Certains soldes sont inconnus : le total est partiel.</p>}
+        {historyFailed ? <p className="muted-line">L'évolution n'a pas pu être chargée.</p>
+          : history === null ? <div className="chart-empty">Chargement…</div>
+          : <HistoryChart points={history.net_worth} label="Évolution du patrimoine net" />}
+      </section>
+
+      <section className="panel" aria-labelledby="accounts-title">
+        <div className="panel-heading"><h2 id="accounts-title">Vos comptes</h2></div>
         {shownGroups.map(({ group, members }) => (
           <section key={group.id} className="account-group" aria-label={group.name}>
             <div className="account-group-heading">
@@ -164,21 +208,31 @@ export default function AccountsPage() {
               <span>{money(groupTotal(members))}</span>
             </div>
             <ul className="account-list">
-              {members.map((account) => (
-                <li key={account.id}>
-                  <div>
-                    <strong>{account.name}</strong>
-                    <small className="cell-sub">
-                      {account.parent_account_id ? "Poche" : accountKindLabels[account.kind]} · {account.broker}
-                      {account.iban_masked && <> · {account.iban_masked}</>}
-                    </small>
-                  </div>
-                  <div className="account-amount">
-                    <span>{balances[account.id]?.amount == null ? "—" : money(balances[account.id].amount)}</span>
-                    <small className="cell-sub">{sourceLabel(balances[account.id])}</small>
-                  </div>
-                </li>
-              ))}
+              {members.map((account) => {
+                const points = pointsOf(account);
+                const delta = change(points);
+                const isOpen = opened === account.id;
+                return (
+                  <li key={account.id} className="account-item">
+                    <button type="button" className="account-row" aria-expanded={isOpen} onClick={() => setOpened(isOpen ? null : account.id)}>
+                      <span className="account-name">
+                        <strong>{account.name}</strong>
+                        <small className="cell-sub">
+                          {account.parent_account_id ? "Poche" : accountKindLabels[account.kind]} · {account.broker}
+                          {account.iban_masked && <> · {account.iban_masked}</>}
+                        </small>
+                      </span>
+                      <Sparkline values={points.map((point) => Number(point.amount))} />
+                      <span className="account-amount">
+                        <strong>{balances[account.id]?.amount == null ? "—" : money(balances[account.id].amount)}</strong>
+                        {delta !== null && <small className={`cell-sub ${trendClass(delta)}`}>{signedMoney(delta)}</small>}
+                        <small className="cell-sub">{sourceLabel(balances[account.id])}</small>
+                      </span>
+                    </button>
+                    {isOpen && <AccountDetail account={account} groups={groups} points={points} onSaved={refresh} />}
+                  </li>
+                );
+              })}
             </ul>
           </section>
         ))}
@@ -187,49 +241,49 @@ export default function AccountsPage() {
       </section>
 
       <section className="panel" aria-labelledby="banks-title">
-        <div className="panel-heading"><h2 id="banks-title">Banques reliées</h2></div>
-        {connections.length === 0 ? <p className="muted-line">Aucune banque reliée.</p> : (
+        <div className="panel-heading">
+          <h2 id="banks-title">Banques reliées</h2>
+          {canEdit && linked.some((connection) => connection.status === "active") && (
+            <button type="button" className="button button-quiet button-small" disabled={sync.running} onClick={() => void sync.start()}>
+              {sync.running ? "Synchronisation…" : "Synchroniser"}
+            </button>
+          )}
+        </div>
+        {!sync.running && sync.outcome && <p className={`job-feedback ${sync.outcome.kind}`} role="status">{sync.outcome.message}</p>}
+        {linked.length === 0 ? <p className="muted-line">Aucune banque reliée.</p> : (
           <ul className="account-list">
-            {connections.map((connection) => (
+            {linked.map((connection) => (
               <li key={connection.id}>
                 <div>
                   <strong>{connection.institution}</strong>
+                  <small className="cell-sub">{connection.accounts.map((account) => account.name).join(", ") || "Aucun compte"}</small>
                   <small className="cell-sub">
-                    {connection.accounts.map((account) => account.name).join(", ") || "Aucun compte"}
+                    {connection.last_success_at ? `Synchronisée le ${dateTime(connection.last_success_at)}` : "Pas encore synchronisée"}
+                    {connection.last_error_code && " · la dernière tentative a échoué"}
                   </small>
                 </div>
                 <div className="account-amount">
-                  <span>{connection.status === "active" ? "Active" : connection.status === "expired" ? "Expirée" : connection.status === "revoked" ? "Déliée" : "En erreur"}</span>
+                  <span>{STATUS_LABELS[connection.status]}</span>
                   <small className="cell-sub">
-                    {connection.status === "active" && connection.valid_until ? `jusqu'au ${dayMonth(connection.valid_until)}` : ""}
+                    {connection.status === "active" && connection.valid_until ? `jusqu'au ${shortDay(connection.valid_until)}` : ""}
                   </small>
+                  {canEdit && <button type="button" className="text-button danger" aria-label={`Délier ${connection.institution}`} onClick={() => setToUnlink(connection)}>Délier</button>}
                 </div>
               </li>
             ))}
           </ul>
         )}
-        {canEdit && (
-          <div className="form-row bank-connect">
-            <div className="field">
-              <label htmlFor="bank-country">Pays de la banque</label>
-              <select id="bank-country" value={country} onChange={(event) => setCountry(event.target.value)}>
-                {(bankList?.countries ?? ["FR"]).map((code) => <option key={code} value={code}>{COUNTRY_NAMES[code] ?? code}</option>)}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="bank-choice">Banque</label>
-              <select id="bank-choice" value={bank} onChange={(event) => setBank(event.target.value)} disabled={!bankList || bankList.banks.length === 0}>
-                {(bankList?.banks ?? []).map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
-              </select>
-            </div>
-            <button className="button button-primary" disabled={!bank} onClick={() => connect({ aspsp_name: bank, country })}>Relier une banque</button>
-          </div>
-        )}
-        {canEdit && bankList?.source === "known" && (
-          <p className="muted-line">{CONNECT_ERRORS[bankList.error_code ?? ""] ?? "La liste complète des banques d'Enable Banking n'a pas pu être chargée."} Seules les banques déjà connues sont proposées.</p>
-        )}
-        <p className="muted-line">L'accord donné à la banque dure 90 jours. Vos identifiants bancaires ne passent jamais par l'application.</p>
       </section>
+      {adding && (
+        <AddAccountDialog connectError={connectError} onConnect={connect} onClose={closeDialog}
+          onCreated={(name) => { closeDialog(); setCreated(name); void refresh(); }} />
+      )}
+      {toUnlink && (
+        <ConfirmDialog title={`Délier ${toUnlink.institution} ?`} confirmLabel="Délier" danger
+          onConfirm={() => void unlink(toUnlink)} onClose={() => setToUnlink(null)}>
+          <p>Les soldes et mouvements ne seront plus mis à jour. Les comptes et leur historique restent, et vous pourrez relier la banque à nouveau.</p>
+        </ConfirmDialog>
+      )}
       {sensitive.prompt}
     </>
   );

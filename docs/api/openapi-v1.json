@@ -1411,6 +1411,77 @@
         ]
       }
     },
+    "/api/v1/accounts/history": {
+      "get": {
+        "description": "Each readable account's amount over time and the net worth (ADR 0029).\n\n``days`` limits the period; without it, everything known. Daily points, weekly beyond 400 days.",
+        "operationId": "read_history_api_accounts_history_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 3660,
+                  "minimum": 7,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Days"
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Read History Api Accounts History Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read History",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
     "/api/v1/accounts/{account_id}": {
       "patch": {
         "operationId": "update_account_api_accounts__account_id__patch",
@@ -2770,6 +2841,30 @@
         "summary": "List Categories",
         "tags": [
           "cash"
+        ]
+      }
+    },
+    "/api/v1/collection/banks": {
+      "post": {
+        "description": "Fetch the linked banks' balances and movements now (Comptes › Synchroniser).",
+        "operationId": "start_bank_sync_api_collection_banks_post",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Start Bank Sync Api Collection Banks Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Start Bank Sync",
+        "tags": [
+          "collection"
         ]
       }
     },

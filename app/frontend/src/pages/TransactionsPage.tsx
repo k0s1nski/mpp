@@ -5,6 +5,7 @@ import NavDialog from "../components/NavDialog";
 import { dateTime, money, quantity } from "../format";
 import { useBackgroundTask } from "../hooks/useBackgroundTask";
 import { useCanEdit } from "../auth/currentUser";
+import { askedAccount } from "../router";
 
 const stageLabels: Record<string, string> = {
   banks: "Banques", prices: "Cours", benchmark: "CAC 40", news: "Actualités", signals: "Signaux", explanations: "Explications",
@@ -13,7 +14,7 @@ const stageLabels: Record<string, string> = {
 export default function TransactionsPage({ accounts, instruments, version, reload, openDialog, setError }: AppState) {
   const canEdit = useCanEdit();
   const [transactions, setTransactions] = useState<Transaction[] | null>(null);
-  const [accountFilter, setAccountFilter] = useState("");
+  const [accountFilter, setAccountFilter] = useState(askedAccount);
   const [runs, setRuns] = useState<JobRun[]>([]);
   const [navFund, setNavFund] = useState<Instrument | null>(null);
 
