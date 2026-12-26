@@ -77,8 +77,9 @@ android-lock:
 	@# After changing a version: records the exact versions in the APK and the checksum of every build dependency.
 	@# An empty Gradle home: a file that Gradle already knows would be left out, and refused on another computer.
 	rm -rf $(ANDROID_LOCK_HOME)/caches app/android/gradle/verification-metadata.xml
-	GRADLE_USER_HOME=$(ANDROID_LOCK_HOME) $(GRADLE) :app:dependencies --write-locks -q > /dev/null
-	GRADLE_USER_HOME=$(ANDROID_LOCK_HOME) $(GRADLE) --write-verification-metadata sha256 --no-build-cache --rerun-tasks :link:test :app:lintRelease :app:testDebugUnitTest :app:assembleRelease :app:assembleDebugAndroidTest koverXmlReport
+	GRADLE_USER_HOME=$(ANDROID_LOCK_HOME) $(GRADLE) --no-daemon :app:dependencies --write-locks -q > /dev/null
+	cp app/android/gradle/verification-seed.xml app/android/gradle/verification-metadata.xml
+	GRADLE_USER_HOME=$(ANDROID_LOCK_HOME) $(GRADLE) --no-daemon --write-verification-metadata sha256 --no-build-cache --rerun-tasks :link:test :app:lintRelease :app:testDebugUnitTest :app:assembleRelease :app:assembleDebugAndroidTest koverXmlReport
 
 android-smoke:
 	@# The release build, shrunk as the owner installs it, starts on the connected virtual phone.

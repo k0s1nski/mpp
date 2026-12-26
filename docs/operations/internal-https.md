@@ -40,8 +40,9 @@ helm upgrade mpp deploy/helm -n mpp --reset-then-reuse-values \
 kubectl -n mpp get certificate      # READY=True
 ```
 
-The application then accepts changes only from the `https://` address. Whether plain HTTP
-still answers depends on your ingress controller: ask it to redirect.
+The application then accepts changes only from the `https://` address. Plain HTTP redirects to
+it and only gives the authority's certificate. The pages rely on the `X-Forwarded-Proto` header,
+which Traefik and ingress-nginx set themselves.
 
 ## 4. Trust the authority on your devices
 

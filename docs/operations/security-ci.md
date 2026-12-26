@@ -68,4 +68,5 @@ gh attestation verify oci://ghcr.io/k0s1nski/mpp/backend:<tag> --repo k0s1nski/m
 
 Gradle refuses any file whose checksum is not in `app/android/gradle/verification-metadata.xml`,
 and Trivy reads the exact versions of `app/android/app/gradle.lockfile`. After a version change,
-Dependabot's included, run `make android-lock` on the branch, read the difference and commit it.
+Dependabot's included, run `make android-lock` on the branch, read the difference and commit it. It checks files, not their
+descriptions (`verification-seed.xml` says why).
