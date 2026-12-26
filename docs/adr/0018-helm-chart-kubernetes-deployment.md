@@ -18,7 +18,7 @@ or the Compose workflow.
 
 ## Decision
 
-- Add `deploy/helm/trading-back`, a chart with no chart dependencies. It deploys a
+- Add `deploy/helm`, a chart with no chart dependencies. It deploys a
   single-instance PostgreSQL StatefulSet (official `postgres` image), the backend
   Deployment, the nginx frontend Deployment, the daily collector CronJob, an optional
   Ollama Deployment, and an optional Ingress.
@@ -49,8 +49,10 @@ or the Compose workflow.
 
 ## Consequences
 
-- One command deploys the whole stack; `deploy/kubernetes/` stays as the standalone
-  collector example.
+- One command deploys the whole stack; the chart is the only Kubernetes
+  deployment. Since 2026-12-26 it sits directly in `deploy/helm/` (chart name and resource
+  names unchanged) and the standalone collector manifest in `deploy/kubernetes/` is gone:
+  use `collector.enabled`.
 - Bundled PostgreSQL is single-instance; encrypted nightly backups are an opt-in CronJob
   since the aggregation work (`docs/operations/backup.md`).
 
@@ -72,7 +74,7 @@ configuration against the chart's PostgreSQL settings.
 
 ## Related code
 
-`deploy/helm/trading-back/`, `.github/workflows/images.yml`, `.github/workflows/ci.yml`.
+`deploy/helm/`, `.github/workflows/images.yml`, `.github/workflows/ci.yml`.
 
 ## Related issues or pull requests
 

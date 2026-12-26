@@ -40,7 +40,7 @@ Internet ──HTTPS──▶ edge nginx (Let's Encrypt, owner's host)
   `Secure` and logs keep the real client address.
 - The edge adds HSTS, `limit_req` on `/api/auth/`, a request body limit sized
   for statement uploads, and blocks `/api/docs` and `/openapi.json` from
-  outside. A sample edge configuration ships in `deploy/edge-nginx/`.
+  outside. A sample edge configuration ships in `docs/operations/external-access.md`.
 - PostgreSQL, Ollama and the MCP server are never exposed. The MCP server stays
   local stdio.
 
@@ -192,7 +192,7 @@ Logs never contain IBANs, amounts with counterparties, tokens or cookies.
 
 `app/backend/src/main.py`, `api/settings.py` (`require_same_origin`), new
 `auth/` package, `app/frontend/src/api.ts`, `app/frontend/nginx.conf`,
-`deploy/helm/trading-back/`, new `deploy/edge-nginx/`.
+`deploy/helm/`, `docs/operations/external-access.md`.
 
 ## Related issues or pull requests
 

@@ -4,6 +4,8 @@
 - Status: accepted
 - Date: 2026-10-04
 
+> Update 2026-12-26: `deploy/kubernetes/` was removed; the Helm chart in `deploy/helm/` (ADR 0018) replaces it.
+
 ## Context
 
 The backend already integrates Alpha Vantage for OHLCV data and Marketaux for ticker- and industry-scoped news. It uses SQLAlchemy with SQLite as the development default and has daily news synchronization state and idempotency controls, but it has no standalone daily job or deployment artifact.

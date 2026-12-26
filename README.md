@@ -21,8 +21,8 @@ trading-back
 │   │   ├── migrations/          # Alembic environment and revisions
 │   │   └── tests/               # Backend tests
 │   └── frontend/                # React/Vite app, npm lock/config, Dockerfile, Nginx
-├── deploy/helm/trading-back/    # Helm chart: the whole stack on Kubernetes
-├── deploy/kubernetes/           # Standalone collector CronJob manifest
+├── deploy/helm/                 # Helm chart: the whole stack on Kubernetes
+├── deploy/backup/               # Backup image used by the chart's backup CronJob (and Compose)
 ├── docs/                        # Product, architecture, and ADR documentation
 ├── .github/                     # CI and repository guidance
 ├── .env.example                 # Environment variable reference
@@ -129,7 +129,7 @@ Compose requires the PostgreSQL password and settings encryption key files; ther
 
 The Compose database is separate from the local SQLite databases. Compose passes the database host, name, and username separately, mounts the password file, and the backend constructs an encoded SQLAlchemy `DATABASE_URL`; password characters requiring URI escaping are supported. PostgreSQL uses its password file only to initialize a new volume, so changing the file for an existing volume requires an explicit database-role password rotation. `DATABASE_URL` in `.env` is for local Python runs and is ignored by Compose. Compose does not copy or migrate data from either existing SQLite file (`stocks.db` or `src/stocks.db`). Both files remain preserved and separate, as do the existing root `.env` and `logs/`. Local Python runs use `DATABASE_URL` from the root `.env` when present. Without it, the application fallback points to `src/stocks.db`; `.env.example` instead sets `sqlite:///./stocks.db`, relative to the process working directory (the repository root for the documented Make commands). Check your own `.env` before choosing a database.
 
-**Security and persistence:** Compose is for local development; to expose it, follow [deploy/edge-nginx](deploy/edge-nginx/README.md) and never publish the API port itself. Its backend and frontend ports bind only to `127.0.0.1`; PostgreSQL is not host-published. Do not commit `.env` or files in `secrets/`. File-backed secrets are still accessible to Docker-daemon users and host users with file access; use a dedicated secrets manager for shared or production deployments. The PostgreSQL named volume persists container data across ordinary container recreation; it is not a backup, and removing the volume removes that Compose database's persisted contents. No production deployment or backup configuration is supplied by this Compose setup.
+**Security and persistence:** Compose is for local development; to expose it, follow [docs/operations/external-access.md](docs/operations/external-access.md) and never publish the API port itself. Its backend and frontend ports bind only to `127.0.0.1`; PostgreSQL is not host-published. Do not commit `.env` or files in `secrets/`. File-backed secrets are still accessible to Docker-daemon users and host users with file access; use a dedicated secrets manager for shared or production deployments. The PostgreSQL named volume persists container data across ordinary container recreation; it is not a backup, and removing the volume removes that Compose database's persisted contents. No production deployment or backup configuration is supplied by this Compose setup.
 
 ## First login
 
@@ -140,7 +140,7 @@ first code, and keep the 10 recovery codes. That account is the admin; it
 invites the others from Réglages › Utilisateurs. The screen closes for good as
 soon as one account exists, and it only accepts a page from a trusted origin
 (`TRUSTED_SETTINGS_ORIGINS`). Create this account before exposing the app on
-the internet (see [deploy/edge-nginx](deploy/edge-nginx/README.md)).
+the internet (see [docs/operations/external-access.md](docs/operations/external-access.md)).
 
 The command line does the same, and resets a lost password or phone. It works on
 the database the app really uses, once the API has started on it:
@@ -164,7 +164,7 @@ inactivity and after 12 hours at most; five wrong attempts lock an account for
 15 minutes.
 
 To reach the app from outside your network, put the sample edge nginx in
-[deploy/edge-nginx](deploy/edge-nginx/README.md) in front of it (HTTPS with
+[docs/operations/external-access.md](docs/operations/external-access.md) in front of it (HTTPS with
 Let's Encrypt, HSTS, rate limit on login); inside, the app stays plain HTTP.
 
 ## Using the app
@@ -173,7 +173,7 @@ Let's Encrypt, HSTS, rate limit on login); inside, the app stays plain HTTP.
 2. **History:** enter past buys, sells, dividends and fees with **Ajouter une opération**; **Enregistrer et ajouter un autre** keeps the account and type for fast entry. A buy accepts either a quantity or an invested amount. For the FCPE, use **Nouveau fonds** once (it follows `SOP.PA`), set each purchase's unlock date, and record the unit value from each Amundi statement with **Valeur liquidative** on the Opérations page. Between statements the fund is valued from Sopra Steria's share price and labelled *estimation*.
 3. **Imports:** **Importer** reads a Trade Republic transaction export (CSV) or the Amundi "journal des opérations" and "Mes avoirs par échéance" workbooks (xlsb or xlsx). Pick the format, drop the file, check the preview and the account for each kind of line, then confirm. Nothing is saved before the confirmation and the file itself is never kept. Importing the same file again adds nothing. For Amundi, import "Mes avoirs" first when the journal does not go back to your first purchase: the units it does not explain become opening positions, whose cost you confirm. The **Historique** below lists every import with its counts and the lines to review; **Annuler l'import** removes what one import added, unless a later sale uses those units (the app names it). Admins find the evening runs in **Réglages › Journal des exécutions**, kept 24 months.
 4. **Banks:** BNP Paribas and Revolut are read through [Enable Banking](https://enablebanking.com) (free restricted mode for your own accounts). Create an application there with the redirect URL `https://<your public address>/api/banking/callback`, then fill **Réglages › Banques**: the public address, the application id and the private key (`.pem`, write-only). On the Comptes page, **Ajouter un compte › Relier une banque** sends you to the bank to agree; the accounts come back linked (an account with the same IBAN, or a manual Revolut pocket with the same name, is reused). Each evening run fetches balances and booked movements; the consent lasts 90 days and the app warns 14 days before it ends.
-5. **Data:** adding a share fetches its history in the background; **Actualiser les données** on the Opérations page runs the whole job and lists each stage's result. The API runs it every evening after the close and after each import, new transaction or bank link; Accueil lists what needs you (« À faire ») and Réglages › Notifications sends signals and bank renewals to your phone. To run everything on Kubernetes with one `helm install` (PostgreSQL, API, dashboard, collector, optional ingress with cert-manager TLS), see [deploy/helm/trading-back/README.md](deploy/helm/trading-back/README.md).
+5. **Data:** adding a share fetches its history in the background; **Actualiser les données** on the Opérations page runs the whole job and lists each stage's result. The API runs it every evening after the close and after each import, new transaction or bank link; Accueil lists what needs you (« À faire ») and Réglages › Notifications sends signals and bank renewals to your phone. To run everything on Kubernetes with one `helm install` (PostgreSQL, API, dashboard, collector, optional ingress with cert-manager TLS), see [deploy/helm/README.md](deploy/helm/README.md).
 6. **Decide:** the home page lists holdings in a buy zone first, then sell zone, then *Rien à faire*, each with its strongest reason. A holding page shows the price with its 50/200-day averages, every reason, the after-tax figure if sold today, upcoming events, the AI explanation (with **Régénérer** to rewrite it now) and recent news. On the home page, **Régénérer les analyses IA** rewrites every explanation and the weekly digest without waiting for the evening run. Set your own buy, sell and stop levels or a target weight there; the signal updates immediately.
 
 Valuation rules stay neutral until a year of daily fundamentals has been collected, because Yahoo's free data has no history of its own.
