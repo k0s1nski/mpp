@@ -1,3 +1,6 @@
 # Reviewed Gitleaks false positives (ADR 0026). One fingerprint per line: commit:path:rule:line.
 # PEM markers in an assertion of test_pem_pasted_on_one_line_is_rebuilt; the key is generated per test run.
 1ae6a1ef43c4971b6a183f3ba78ecb464afa38b2:app/backend/tests/test_enable_banking.py:private-key:202
+# The bytes 0 to 31 in Base64, as the pairing secret of the Android tests.
+9382cd3ac465cecaf2af78231cd413a30eaa05ba:app/android/app/src/test/kotlin/io/github/k0s1nski/pecule/PhoneTest.kt:generic-api-key:32
+9382cd3ac465cecaf2af78231cd413a30eaa05ba:app/android/link/src/test/kotlin/io/github/k0s1nski/pecule/link/PairingOfferTest.kt:generic-api-key:9
