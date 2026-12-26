@@ -119,7 +119,7 @@ def yearly_report(session: Session, year: int, today: date, readable: set[int] |
     """The same figures over a year (ADR 0030), up to today for the current one, with income and spending per month."""
     start, end = date(year, 1, 1), min(date(year, 12, 31), today)
     return {"year": year, "label": str(year), **_report(session, start, end, readable),
-            "months": trend(session, date(year, 12, 1), 12, readable)}
+            "months": trend(session, date(year, 12, 1), readable)}
 
 
 __all__ = ["monthly_report", "month_bounds", "month_label", "previous_month", "yearly_report"]

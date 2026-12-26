@@ -19,6 +19,7 @@ from models.schema import CashMovement, Category, CategoryLimit
 from services.categories import fold, match_text, monthly_summary, period_summary
 
 ZERO = Decimal(0)
+TREND_MONTHS = 12
 RECURRING_WINDOW_DAYS = 400
 # Amounts of one subscription stay within a quarter of the smallest (a price rise, an energy bill).
 AMOUNT_SPREAD = Decimal("1.25")
@@ -41,10 +42,10 @@ def _scoped(statement: Select, readable: set[int] | None, account_id: int | None
     return statement
 
 
-def trend(db: Session, last_month: date, months: int, readable: set[int] | None,
+def trend(db: Session, last_month: date, readable: set[int] | None,
           account_id: int | None = None) -> list[dict]:
-    """Income and spending of each month up to ``last_month``; transfers and savings stay apart."""
-    first = add_months(last_month.replace(day=1), 1 - months)
+    """Income and spending of the twelve months up to ``last_month``; transfers and savings stay apart."""
+    first = add_months(last_month.replace(day=1), 1 - TREND_MONTHS)
     end = add_months(last_month.replace(day=1), 1)
     apart = set(db.scalars(select(Category.id).where(Category.is_transfer)))
     income: dict[str, Decimal] = defaultdict(Decimal)
@@ -54,7 +55,7 @@ def trend(db: Session, last_month: date, months: int, readable: set[int] | None,
     for day, amount, category_id in rows:
         if category_id not in apart:
             (income if amount > 0 else spending)[day.isoformat()[:7]] += Decimal(amount)
-    keys = [add_months(first, index).isoformat()[:7] for index in range(months)]
+    keys = [add_months(first, index).isoformat()[:7] for index in range(TREND_MONTHS)]
     return [{"month": key, "income": income[key], "spending": spending[key]} for key in keys]
 
 

@@ -139,10 +139,11 @@ def export_movements(account_id: int | None = Query(None), date_from: date | Non
 
 
 def _month(value: str) -> date:
-    try:
-        return date(int(value[:4]), int(value[5:]), 1)
-    except ValueError:
-        raise HTTPException(status_code=422, detail="Mois invalide.") from None
+    year, month = int(value[:4]), int(value[5:])
+    # The months around it are read too, so the first and last years of the calendar are refused.
+    if not (1900 <= year <= 2999 and 1 <= month <= 12):
+        raise HTTPException(status_code=422, detail="Mois invalide.")
+    return date(year, month, 1)
 
 
 @router.get("/summary")
@@ -155,13 +156,13 @@ def summary(month: str = Query(..., pattern=r"^\d{4}-\d{2}$"), account_id: int |
 
 
 @router.get("/trend")
-def read_trend(month: str = Query(..., pattern=r"^\d{4}-\d{2}$"), months: int = Query(12, ge=2, le=36),
+def read_trend(month: str = Query(..., pattern=r"^\d{4}-\d{2}$"),
                account_id: int | None = Query(None), db: Session = Depends(get_session),
                scope: AccountScope = Depends(account_scope)) -> list[dict]:
-    """Income and spending of each month up to ``month`` (ADR 0030)."""
+    """Income and spending of the twelve months up to ``month`` (ADR 0030)."""
     if account_id is not None:
         scope.check_read(account_id)
-    return jsonable(trend(db, _month(month), months, scope.readable, account_id))
+    return jsonable(trend(db, _month(month), scope.readable, account_id))
 
 
 @router.get("/recurring")

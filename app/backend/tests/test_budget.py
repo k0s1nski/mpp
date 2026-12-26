@@ -118,6 +118,9 @@ def test_trend_covers_twelve_months_without_transfers(client, bank, add):
     add(bank[0], date(2026, 12, 2), "-40", "COURSES", category="groceries")
     add(bank[0], date(2026, 12, 3), "-300", "LIVRET", category="savings")
     rows = client.get("/api/cash-movements/trend", params={"month": "2026-12"}).json()
+    for month in ("0001-01", "9999-12", "2026-13"):  # no month before, no month after, no such month
+        for path in ("trend", "summary"):
+            assert client.get(f"/api/cash-movements/{path}", params={"month": month}).status_code == 422
     assert len(rows) == 12
     assert rows[0] == {"month": "2026-01", "income": "1000.00", "spending": "0.00"}
     assert rows[-1] == {"month": "2026-12", "income": "0.00", "spending": "-40.00"}

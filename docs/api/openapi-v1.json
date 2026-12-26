@@ -3001,7 +3001,7 @@
     },
     "/api/v1/cash-movements/trend": {
       "get": {
-        "description": "Income and spending of each month up to ``month`` (ADR 0030).",
+        "description": "Income and spending of the twelve months up to ``month`` (ADR 0030).",
         "operationId": "read_trend_api_cash_movements_trend_get",
         "parameters": [
           {
@@ -3012,18 +3012,6 @@
               "pattern": "^\\d{4}-\\d{2}$",
               "title": "Month",
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "months",
-            "required": false,
-            "schema": {
-              "default": 12,
-              "maximum": 36,
-              "minimum": 2,
-              "title": "Months",
-              "type": "integer"
             }
           },
           {
