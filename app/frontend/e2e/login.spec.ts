@@ -53,7 +53,7 @@ test.describe("Connexion", () => {
   test("success lands on Accueil", async ({ page }) => {
     await page.goto("/");
     await fill(page, "owner", "123456");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Votre portefeuille");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Votre patrimoine");
     await expect(page).toHaveURL(/#\/$/);
   });
 
@@ -121,7 +121,7 @@ test.describe("Connexion", () => {
   test("logout returns to the login screen", async ({ page, api }) => {
     api.override("GET", "/api/auth/me", (route) => route.fulfill({ json: owner }));
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Votre portefeuille");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Votre patrimoine");
     api.override("GET", "/api/auth/me", (route) => route.fulfill({ status: 401, json: unauthenticated }));
     await page.getByRole("button", { name: "Se déconnecter" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Connexion" })).toBeVisible();

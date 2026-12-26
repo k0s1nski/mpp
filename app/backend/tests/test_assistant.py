@@ -100,7 +100,7 @@ def test_movements_never_carry_labels_or_counterparties(app_db, book):
     assert result["movements"] == [{"id": result["movements"][0]["id"], "date": "2026-11-04", "amount": "-42.10", "kind": "card", "category": None,
                                     "account": "Courant"}]
     assert "RESTO" not in dumped and "Resto" not in dumped
-    assert ctx.links == [("Mouvements", "#/cashflow")]
+    assert ctx.links == [("Budget", "#/cashflow")]
 
 
 def test_holding_tool_finds_a_value_by_name_and_hides_others(app_db, book):

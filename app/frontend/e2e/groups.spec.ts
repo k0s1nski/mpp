@@ -4,7 +4,7 @@ test("home shows net worth per grouping, pockets taken off their parent", async 
   await page.goto("/");
   const totals = page.getByRole("region", { name: "Patrimoine par regroupement" });
   await expect(totals.getByRole("article", { name: "Liquidités" })).toContainText("1 000,00");
-  await expect(totals.getByText("Patrimoine net").locator("..")).toContainText("5 150,00");
+  await expect(page.getByRole("region", { name: "Patrimoine net" })).toContainText("5 150,00");
   await expectNoHorizontalScroll(page);
 });
 
@@ -28,7 +28,7 @@ test("rename Liquidités, move a Revolut pocket to a new group, home totals upda
   const totals = page.getByRole("region", { name: "Patrimoine par regroupement" });
   await expect(totals.getByRole("article", { name: "Trésorerie" })).toContainText("700,00");
   await expect(totals.getByRole("article", { name: "Projets" })).toContainText("300,00");
-  await expect(totals.getByText("Patrimoine net").locator("..")).toContainText("5 150,00");
+  await expect(page.getByRole("region", { name: "Patrimoine net" })).toContainText("5 150,00");
 });
 
 test("a grouping that still holds accounts cannot be deleted", async ({ page }) => {

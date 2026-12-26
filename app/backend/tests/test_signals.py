@@ -220,6 +220,16 @@ def test_holdings_endpoint_shape(client, monkeypatch):
     assert test_client.get("/api/holdings/999").status_code == 404
 
 
+def test_the_dashboard_chart_goes_back_further_than_other_readers(client, monkeypatch):
+    import services.holdings as holdings
+
+    monkeypatch.setattr(holdings, "_today", lambda: TODAY)
+    monkeypatch.setattr(holdings, "CHART_PRICE_POINTS", 5)
+    test_client, ids = client
+    prices = test_client.get(f"/api/holdings/{ids['fund']}").json()["prices"]
+    assert len(prices) == 5 and prices[-1]["date"] == TODAY.isoformat()
+
+
 def test_saving_a_rule_recomputes_the_signal(client, monkeypatch):
     import services.holdings as holdings
 

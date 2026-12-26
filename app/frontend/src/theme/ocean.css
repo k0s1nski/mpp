@@ -83,9 +83,7 @@ h1 { font-size: clamp(28px, 3.4vw, 40px); }
 .sidebar-link { border: 0; border-radius: 999px; color: var(--text); }
 .sidebar-link:hover { background: var(--panel-muted); }
 .sidebar-link[aria-current="page"] { color: var(--nav-on-ink); background: var(--nav-on); }
-.sidebar-section-label { padding-top: 6px; }
 .topbar { border-bottom: 0; }
-.topbar-label { color: var(--muted); }
 
 /* Buttons */
 .button, .icon-button { border-radius: 999px; }

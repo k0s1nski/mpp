@@ -129,3 +129,6 @@ built once, directly in the Océan look.
 - 2026-12-26: ADR 0029 lot 1 (owner chose "Les quatre lots à la suite" after a review of every screen): evolution of
   each account and of the net worth (`/api/accounts/history`), typed balances recorded (revision `20261226_0014`),
   Comptes reworked (« Ajouter un compte », account detail, Synchroniser, Délier). Next: lot 2 (Accueil and menu).
+- 2026-12-26: PR #32 (lot 1) merged. ADR 0029 lot 2: Accueil on the net worth, Placements page (`#/portfolio`) with
+  Opérations, Revenus et frais and Actualités as sections, five menu entries, « Ajouter » menu, one to-do list, holding
+  chart with periods, trades and average cost. No migration. Next: lot 3 (Budget and Bilan).

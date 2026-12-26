@@ -74,7 +74,7 @@ export default function CashflowPage() {
     <>
       <section className="page-heading">
         <div>
-          <h1>Mouvements</h1>
+          <h1>Budget</h1>
           <p className="subtitle">Carte, virements et prélèvements de vos banques reliées, classés automatiquement.</p>
         </div>
       </section>

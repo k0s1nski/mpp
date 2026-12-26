@@ -4,7 +4,8 @@ import { expect, test } from "./fixtures";
 test.skip(!process.env.SCREENSHOTS, "set SCREENSHOTS=1 to capture review screenshots");
 
 const views = [
-  { name: "portfolio", hash: "#/", ready: "Positions" },
+  { name: "portfolio", hash: "#/portfolio", ready: "Positions" },
+  { name: "home", hash: "#/", ready: "Patrimoine net" },
   { name: "transactions", hash: "#/transactions", ready: "Historique" },
 ];
 

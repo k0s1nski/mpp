@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 export type Route =
+  | { page: "home" }
   | { page: "portfolio" }
   | { page: "holding"; instrumentId: number }
   | { page: "transactions" }
@@ -18,13 +19,13 @@ export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#\/?/, "").split("?")[0];
   const holding = /^holding\/(\d+)$/.exec(path);
   if (holding) return { page: "holding", instrumentId: Number(holding[1]) };
-  if (["transactions", "news", "settings", "import", "accounts", "cashflow", "income", "report", "assistant"].includes(path)) return { page: path } as Route;
-  return { page: "portfolio" };
+  if (["portfolio", "transactions", "news", "settings", "import", "accounts", "cashflow", "income", "report", "assistant"].includes(path)) return { page: path } as Route;
+  return { page: "home" };
 }
 
 export function routeHref(route: Route): string {
   if (route.page === "holding") return `#/holding/${route.instrumentId}`;
-  if (route.page === "portfolio") return "#/";
+  if (route.page === "home") return "#/";
   return `#/${route.page}`;
 }
 

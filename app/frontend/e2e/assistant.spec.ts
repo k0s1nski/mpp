@@ -9,7 +9,7 @@ test("asking a question shows the answer with the screen it comes from", async (
   const messages = page.getByRole("list", { name: "Messages" });
   await expect(messages).toContainText("Quel est mon patrimoine ?");
   await expect(messages).toContainText("Ton patrimoine net est de 5 150,00 €.");
-  await expect(messages.getByRole("link", { name: "Portefeuille" })).toHaveAttribute("href", "#/");
+  await expect(messages.getByRole("link", { name: "Placements" })).toHaveAttribute("href", "#/portfolio");
   await expect(page.getByText("chiffres issus de vos données")).toBeVisible();
   expect(api.bodies["POST /api/assistant/conversations"]).toEqual([{ question: "Quel est mon patrimoine ?" }]);
   expect(api.bodies["POST /api/assistant/conversations/2/messages"]).toEqual([{ question: "Quel est mon patrimoine ?" }]);
@@ -38,7 +38,7 @@ test("an earlier conversation opens and can be deleted", async ({ page, api }) =
 test("a discarded answer is shown as such, and a refused question keeps its text", async ({ page, api }) => {
   api.override("POST", /\/messages$/, (route) => route.fulfill({
     status: 200, contentType: "text/event-stream",
-    body: `data: ${JSON.stringify({ type: "answer", message: { id: 50, role: "assistant", content: "Je n'ai pas pu rédiger une réponse dont chaque chiffre vient de tes données.", tools: ["portefeuille"], links: [{ label: "Portefeuille", href: "#/" }], outcome: "fallback", created_at: "2026-11-27T09:00:00+00:00" } })}\n\n`,
+    body: `data: ${JSON.stringify({ type: "answer", message: { id: 50, role: "assistant", content: "Je n'ai pas pu rédiger une réponse dont chaque chiffre vient de tes données.", tools: ["portefeuille"], links: [{ label: "Placements", href: "#/portfolio" }], outcome: "fallback", created_at: "2026-11-27T09:00:00+00:00" } })}\n\n`,
   }));
   await page.goto("/#/assistant");
   await page.getByLabel("Votre question").fill("Et demain ?");

@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { errorMessage, request, sortSignals, type Account, type Instrument, type Performance, type Portfolio, type SignalItem, SECURITIES_ACCOUNT_KINDS } from "./api";
+import AddMenu from "./components/AddMenu";
 import NavDialog from "./components/NavDialog";
+import PlacementsNav, { PLACEMENT_PAGES } from "./components/PlacementsNav";
 import TransactionDialog, { type DialogTarget } from "./components/TransactionDialog";
 import AccountsPage from "./pages/AccountsPage";
 import AssistantPage from "./pages/AssistantPage";
 import CashflowPage from "./pages/CashflowPage";
+import HomePage from "./pages/HomePage";
 import HoldingPage from "./pages/HoldingPage";
 import ImportPage from "./pages/ImportPage";
 import IncomePage from "./pages/IncomePage";
@@ -18,17 +21,22 @@ import { useCanEdit, useCurrentUser } from "./auth/currentUser";
 import { useTheme } from "./theme/useTheme";
 
 const tabs: { route: Route; label: string; icon: string }[] = [
-  { route: { page: "portfolio" }, label: "Portefeuille", icon: "▦" },
-  { route: { page: "assistant" }, label: "Assistant", icon: "✦" },
+  { route: { page: "home" }, label: "Accueil", icon: "⌂" },
   { route: { page: "accounts" }, label: "Comptes", icon: "◫" },
-  { route: { page: "cashflow" }, label: "Mouvements", icon: "≋" },
-  { route: { page: "income" }, label: "Revenus et frais", icon: "€" },
+  { route: { page: "cashflow" }, label: "Budget", icon: "≋" },
+  { route: { page: "portfolio" }, label: "Placements", icon: "▦" },
   { route: { page: "report" }, label: "Bilan", icon: "☰" },
-  { route: { page: "transactions" }, label: "Opérations", icon: "⇄" },
-  { route: { page: "import" }, label: "Importer", icon: "⇪" },
-  { route: { page: "news" }, label: "Actualités", icon: "▤" },
+];
+const tools: { route: Route; label: string; icon: string }[] = [
+  { route: { page: "assistant" }, label: "Assistant", icon: "✦" },
   { route: { page: "settings" }, label: "Réglages", icon: "⚙" },
 ];
+
+/** Menu entry a page belongs to: a holding is a placement, imports feed the accounts. */
+function menuEntry(page: Route["page"]): Route["page"] {
+  if (page === "holding" || PLACEMENT_PAGES.includes(page)) return "portfolio";
+  return page === "import" ? "accounts" : page;
+}
 
 export type AppState = {
   portfolio: Portfolio | null;
@@ -91,17 +99,16 @@ export default function App({ onLogout }: { onLogout: () => Promise<void> }) {
   }, [reload]);
 
   const state: AppState = { portfolio, performance, accounts, instruments, signals, loading, version, reload, openDialog: setDialog, openNavDialog: setNavFund, setError };
-  const activeTab = route.page === "holding" ? "portfolio" : route.page;
+  const activeTab = menuEntry(route.page);
 
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <a className="brand" href={routeHref({ page: "portfolio" })}>
+        <a className="brand" href={routeHref({ page: "home" })}>
           <img className="brand-mark" src="/favicon.svg" alt="" />
           <span>Mon Pti’Pécule</span>
         </a>
         <nav className="sidebar-nav" aria-label="Principale">
-          <span className="sidebar-section-label">Espace</span>
           {tabs.map((tab) => (
             <a key={tab.route.page} href={routeHref(tab.route)} className="sidebar-link" aria-current={activeTab === tab.route.page ? "page" : undefined}>
               <span className="sidebar-icon" aria-hidden="true">{tab.icon}</span>
@@ -114,12 +121,16 @@ export default function App({ onLogout }: { onLogout: () => Promise<void> }) {
 
       <div className="workspace-main">
         <header className="topbar">
-          <div className="topbar-context"><span className="topbar-label">TERMINAL</span><span>Portefeuille personnel</span></div>
           <div className="top-actions">
+            {tools.map((tool) => (
+              <a key={tool.route.page} className="tool-link" href={routeHref(tool.route)} aria-current={route.page === tool.route.page ? "page" : undefined}>
+                <span aria-hidden="true">{tool.icon}</span><span className="tool-label">{tool.label}</span>
+              </a>
+            ))}
             <button className="icon-button" onClick={() => theme.choose(darkMode ? "light" : "dark")} aria-label={darkMode ? "Passer au thème clair" : "Passer au thème sombre"}>
               {darkMode ? "☼" : "◐"}
             </button>
-            {canEdit && <button className="button button-primary" onClick={() => setDialog({ mode: "create" })}>Ajouter une opération</button>}
+            {canEdit && <AddMenu onAddOperation={() => setDialog({ mode: "create" })} />}
             <button className="icon-button" onClick={() => void onLogout()} aria-label="Se déconnecter" title={user ? `Se déconnecter (${user.display_name})` : "Se déconnecter"}>⏻</button>
           </div>
         </header>
@@ -128,6 +139,8 @@ export default function App({ onLogout }: { onLogout: () => Promise<void> }) {
           {error && route.page !== "settings" && (
             <div className="alert" role="alert"><span>{error}</span><button onClick={() => setError("")} aria-label="Fermer le message">×</button></div>
           )}
+          {PLACEMENT_PAGES.includes(route.page) && <PlacementsNav current={route.page} />}
+          {route.page === "home" && <HomePage {...state} />}
           {route.page === "portfolio" && <PortfolioPage {...state} />}
           {route.page === "holding" && <HoldingPage {...state} instrumentId={route.instrumentId} />}
           {route.page === "transactions" && <TransactionsPage {...state} />}

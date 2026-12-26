@@ -189,7 +189,7 @@ def portfolio_tool(ctx: ToolContext, _args: NoArgs) -> dict:
     result["accounts"] = _named_positions(result["accounts"], names)
     for group in result["groups"]:
         group["accounts"] = [names.get(account_id) for account_id in group["accounts"]]
-    ctx.link("Portefeuille", "#/")
+    ctx.link("Placements", "#/portfolio")
     return result
 
 
@@ -217,14 +217,14 @@ def performance_tool(ctx: ToolContext, args: AccountArgs) -> dict:
     result["last_value"] = series[-1]["value"] if series else None
     result["last_invested"] = series[-1]["invested"] if series else None
     result["note"] = "xirr et twr sont des fractions : 0.08 = 8 %."
-    ctx.link("Portefeuille", "#/")
+    ctx.link("Placements", "#/portfolio")
     return result
 
 
 def signals_tool(ctx: ToolContext, _args: NoArgs) -> list[dict]:
     from services.holdings import signals
 
-    ctx.link("Portefeuille", "#/")
+    ctx.link("Placements", "#/portfolio")
     return signals(ctx.db, ctx.today, ctx.scope.readable)
 
 
@@ -238,7 +238,7 @@ def spending_tool(ctx: ToolContext, args: MonthArgs) -> dict:
         line.pop("category_id", None)
         line["name"] = line["name"] or "Sans catégorie"
     result["note"] = "Montants négatifs = dépenses. Les catégories is_transfer sont hors dépenses."
-    ctx.link("Mouvements", "#/cashflow")
+    ctx.link("Budget", "#/cashflow")
     return result
 
 
@@ -264,7 +264,7 @@ def movements_tool(ctx: ToolContext, args: MovementArgs) -> dict:
     if args.non_classes:
         statement = statement.where(CashMovement.category_id.is_(None))
     names = _account_names(ctx)
-    ctx.link("Mouvements", "#/cashflow")
+    ctx.link("Budget", "#/cashflow")
     # No label, counterparty or reference: they never leave the server (ADR 0028).
     return {"movements": [{
         "id": row.id, "date": row.booking_date.isoformat(), "amount": str(row.amount), "kind": row.kind,
@@ -302,7 +302,7 @@ def allocation_tool(ctx: ToolContext, args: AllocationArgs) -> dict:
     from services.allocation import allocation
     from services.serialize import jsonable
 
-    ctx.link("Portefeuille", "#/")
+    ctx.link("Accueil", "#/")
     return jsonable(allocation(ctx.db, ctx.today, ctx.scope.readable, Decimal(str(args.apport)).quantize(Decimal("0.01"))))
 
 

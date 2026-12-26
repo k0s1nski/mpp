@@ -7,9 +7,7 @@ import {
   type Account,
   type AccountBalance,
   type AssetGroup,
-  type BalanceHistory,
   type BankConnection,
-  type HistoryPoint,
 } from "../api";
 import { useCanEdit } from "../auth/currentUser";
 import { useSensitiveAction } from "../auth/useSensitiveAction";
@@ -17,11 +15,11 @@ import AccountDetail from "../components/AccountDetail";
 import AddAccountDialog from "../components/AddAccountDialog";
 import { connectErrors } from "../components/bankErrors";
 import ConfirmDialog from "../components/ConfirmDialog";
-import HistoryChart from "../components/HistoryChart";
-import PeriodPicker, { type Period } from "../components/PeriodPicker";
+import NetWorthPanel, { change, useBalanceHistory } from "../components/NetWorthPanel";
 import Sparkline from "../components/Sparkline";
 import { dateTime, money, shortDay, signedMoney, trendClass } from "../format";
 import { useBackgroundTask } from "../hooks/useBackgroundTask";
+import { routeHref } from "../router";
 
 const RETURN_NOTICES: Record<string, { kind: "notice" | "alert"; text: string }> = {
   liee: { kind: "notice", text: "Banque reliée : vos comptes apparaissent ci-dessous. Les mouvements arrivent à la prochaine collecte." },
@@ -40,11 +38,6 @@ const STATUS_LABELS: Record<BankConnection["status"], string> = {
   active: "Active", expired: "Expirée", revoked: "Déliée", error: "En erreur",
 };
 
-/** Change between the first and last known points; null when there is nothing to compare. */
-function change(points: HistoryPoint[]): number | null {
-  return points.length < 2 ? null : Number(points[points.length - 1].amount) - Number(points[0].amount);
-}
-
 function sourceLabel(balance: AccountBalance | undefined): string {
   if (!balance) return "";
   if (balance.source === "reported") return balance.reported_on ? `Banque · ${shortDay(balance.reported_on)}` : "Banque · en attente";
@@ -58,9 +51,8 @@ export default function AccountsPage({ onChanged }: { onChanged: () => Promise<v
   const [balances, setBalances] = useState<Record<number, AccountBalance>>({});
   const [groups, setGroups] = useState<AssetGroup[]>([]);
   const [connections, setConnections] = useState<BankConnection[]>([]);
-  const [period, setPeriod] = useState<Period>("90");
-  const [history, setHistory] = useState<BalanceHistory | null>(null);
-  const [historyFailed, setHistoryFailed] = useState(false);
+  const evolution = useBalanceHistory();
+  const { history, load: loadHistory } = evolution;
   const [opened, setOpened] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
   const [connectError, setConnectError] = useState("");
@@ -92,17 +84,7 @@ export default function AccountsPage({ onChanged }: { onChanged: () => Promise<v
     }
   }, []);
 
-  const loadHistory = useCallback(async () => {
-    try {
-      setHistory(await request<BalanceHistory>(`/api/accounts/history${period === "all" ? "" : `?days=${period}`}`));
-      setHistoryFailed(false);
-    } catch {
-      setHistoryFailed(true);
-    }
-  }, [period]);
-
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => { void loadHistory(); }, [loadHistory]);
 
   const refresh = useCallback(async () => { await Promise.all([load(), loadHistory(), onChanged()]); }, [load, loadHistory, onChanged]);
   const sync = useBackgroundTask({
@@ -111,6 +93,18 @@ export default function AccountsPage({ onChanged }: { onChanged: () => Promise<v
     describeSuccess: () => "Synchronisation terminée.",
     onFinished: refresh,
   });
+  // « Ajouter › Un compte » in the top bar opens the dialog here ("#/accounts?ajouter=1").
+  useEffect(() => {
+    const openIfAsked = () => {
+      if (!canEdit || new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("ajouter") !== "1") return;
+      window.history.replaceState(null, "", routeHref({ page: "accounts" }));
+      setAdding(true);
+    };
+    openIfAsked();
+    window.addEventListener("hashchange", openIfAsked);
+    return () => window.removeEventListener("hashchange", openIfAsked);
+  }, [canEdit]);
+
   const closeDialog = useCallback(() => { setAdding(false); setConnectError(""); setError(""); }, []);
 
   async function unlink(connection: BankConnection) {
@@ -151,7 +145,6 @@ export default function AccountsPage({ onChanged }: { onChanged: () => Promise<v
   const netWorth = shownGroups.filter((entry) => entry.group.in_net_worth).reduce((sum, entry) => sum + groupTotal(entry.members), 0);
   const incomplete = visible.some((account) => balances[account.id] && balances[account.id].amount === null);
   const pointsOf = (account: Account) => history?.accounts.find((item) => item.account_id === account.id)?.points ?? [];
-  const netWorthChange = change(history?.net_worth ?? []);
   const linked = connections.filter((connection) => connection.status !== "revoked");
   const attention = connections.filter((c) => c.status === "expired" || (c.status === "active" && c.days_left !== null && c.days_left <= WARNING_DAYS));
 
@@ -180,24 +173,7 @@ export default function AccountsPage({ onChanged }: { onChanged: () => Promise<v
         </div>
       ))}
 
-      <section className="panel net-worth-panel" aria-labelledby="net-worth-title">
-        <div className="panel-heading net-worth-heading">
-          <div>
-            <h2 id="net-worth-title">Patrimoine net</h2>
-            <strong className="net-worth-amount">{loading ? "…" : money(netWorth)}</strong>
-            {netWorthChange !== null && (
-              <span className="net-worth-change">
-                <strong className={trendClass(netWorthChange)}>{signedMoney(netWorthChange)}</strong> depuis le {shortDay(history!.net_worth[0].date)}
-              </span>
-            )}
-          </div>
-          <PeriodPicker value={period} onChange={setPeriod} />
-        </div>
-        {incomplete && <p className="muted-line">Certains soldes sont inconnus : le total est partiel.</p>}
-        {historyFailed ? <p className="muted-line">L'évolution n'a pas pu être chargée.</p>
-          : history === null ? <div className="chart-empty">Chargement…</div>
-          : <HistoryChart points={history.net_worth} label="Évolution du patrimoine net" />}
-      </section>
+      <NetWorthPanel amount={loading ? null : netWorth} incomplete={incomplete} evolution={evolution} />
 
       <section className="panel" aria-labelledby="accounts-title">
         <div className="panel-heading"><h2 id="accounts-title">Vos comptes</h2></div>

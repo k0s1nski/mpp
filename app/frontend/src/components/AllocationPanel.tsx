@@ -43,7 +43,7 @@ export default function AllocationPanel({ version }: { version: number }) {
 
   return (
     <section className="panel allocation-panel" aria-labelledby="allocation-title">
-      <div className="panel-heading holdings-heading">
+      <div className="panel-heading">
         <div>
           <h2 id="allocation-title">Allocation cible</h2>
           <p className="panel-note">
@@ -61,7 +61,7 @@ export default function AllocationPanel({ version }: { version: number }) {
       </div>
       {error && <div className="alert" role="alert"><span>{error}</span><button type="button" onClick={() => setError("")} aria-label="Fermer le message">×</button></div>}
       {allocation.incomplete && <p className="muted-line"><span className="status-pill warn">Incomplet</span> Un montant manque dans un regroupement : les écarts sont approximatifs.</p>}
-      <div className="table-scroll flat scroll-x">
+      <div className="table-scroll flat scroll-x" tabIndex={0} role="region" aria-label="Répartition par regroupement">
         <table className="users-table">
           <thead>
             <tr><th scope="col">Regroupement</th><th scope="col">Montant</th><th scope="col">Actuel</th><th scope="col">Cible</th><th scope="col">Écart</th><th scope="col">Pour revenir à la cible</th>{num(allocation.contribution) ? <th scope="col">Apport de {money(allocation.contribution)}</th> : null}</tr>
