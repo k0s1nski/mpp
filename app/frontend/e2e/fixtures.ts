@@ -111,6 +111,17 @@ export function weekdays(lastDay: string, start: number, drift: number) {
   return rows;
 }
 
+/** Evolution (ADR 0029): each account gained 1 € a day; the first half is estimated. */
+export function balanceHistory(amounts: Map<number, number>, days: number) {
+  const points = (amount: number) => Array.from({ length: days + 1 }, (_, index) => {
+    const day = new Date(`${TODAY}T00:00:00Z`);
+    day.setUTCDate(day.getUTCDate() - (days - index));
+    return { date: day.toISOString().slice(0, 10), amount: (amount - (days - index)).toFixed(2), estimated: index < days / 2 };
+  });
+  const total = [...amounts.values()].reduce((sum, amount) => sum + amount, 0);
+  return { net_worth: points(total), incomplete: false, accounts: [...amounts].map(([account_id, amount]) => ({ account_id, points: points(amount) })) };
+}
+
 export const performance = {
   start: "2026-07-01",
   series: weekdays("2026-11-26", 3500, 3).map((row) => ({ date: row.date, value: row.value, invested: 3500 })),
@@ -357,6 +368,8 @@ export async function mockApi(page: Page): Promise<ApiMock> {
         source: account.balance_source ?? "computed", reported_on: account.balance_source === "reported" ? "2026-11-26" : null,
       })));
     }
+    if (method === "GET" && path === "/api/accounts/history") return json(route, balanceHistory(accountAmounts(), Number(url.searchParams.get("days") ?? 120)));
+    if (method === "POST" && path === "/api/collection/banks") return json(route, { task_id: "banks-1" }, 202);
     if (method === "GET" && path === "/api/banking/connections") return json(route, []);
     if (method === "GET" && path === "/api/banking/institutions") {
       const country = url.searchParams.get("country") ?? "FR";

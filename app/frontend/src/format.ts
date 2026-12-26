@@ -8,6 +8,12 @@ export function num(value: string | number | null | undefined): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+/** "1 234,50" or "1234.5" typed by the owner, as the API's "1234.50"; null when it is not an amount. */
+export function parseAmount(text: string): string | null {
+  const cleaned = text.replace(/[\s\u202f€]/g, "").replace(",", ".");
+  return /^-?\d+(\.\d{1,2})?$/.test(cleaned) ? cleaned : null;
+}
+
 export function money(value: string | number | null | undefined, currency = "EUR"): string {
   const parsed = num(value);
   if (parsed === null) return "—";

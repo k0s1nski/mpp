@@ -28,6 +28,12 @@ export function routeHref(route: Route): string {
   return `#/${route.page}`;
 }
 
+/** Account asked for in the address ("#/cashflow?compte=3"), as a select value. */
+export function askedAccount(): string {
+  const id = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("compte") ?? "";
+  return /^\d+$/.test(id) ? id : "";
+}
+
 export function navigate(route: Route): void {
   window.location.hash = routeHref(route);
 }

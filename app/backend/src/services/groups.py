@@ -19,6 +19,8 @@ from sqlalchemy.orm import Session
 from models.schema import Account, AssetGroup, BalanceSnapshot
 from services.accounting import ZERO, account_summary
 
+# ``balance_snapshot.source`` of a balance the owner typed; banks report the others.
+MANUAL_SNAPSHOT = "manual"
 SECURITIES_KINDS = ("cto", "pea", "employee_savings")
 # seed_key, name, role, position (same rows as revision 20261219_0006).
 SEEDS = (
@@ -64,6 +66,38 @@ def default_group_id(session: Session, kind: str, plan: str | None = None,
     return None
 
 
+def record_manual_balance(session: Session, account: Account, day: date | None = None) -> None:
+    """Keep the balance typed by hand as that day's value, so its evolution can be shown (ADR 0029)."""
+    if account.balance_source != "manual" or account.manual_balance is None:
+        return
+    day = day or date.today()
+    session.flush()
+    snapshot = session.scalar(select(BalanceSnapshot).where(
+        BalanceSnapshot.account_id == account.id, BalanceSnapshot.date == day,
+        BalanceSnapshot.source == MANUAL_SNAPSHOT))
+    if snapshot is None:
+        snapshot = BalanceSnapshot(account_id=account.id, date=day, source=MANUAL_SNAPSHOT,
+                                   currency=account.currency or "EUR")
+        session.add(snapshot)
+    snapshot.amount = account.manual_balance
+
+
+def _manual_balance(session: Session, account: Account, as_of: date) -> Decimal | None:
+    """The balance typed by hand; for a past day the value recorded then, else the oldest one known."""
+    if account.manual_balance is None:
+        return None
+    if as_of < date.today():
+        recorded = select(BalanceSnapshot.amount).where(BalanceSnapshot.account_id == account.id,
+                                                        BalanceSnapshot.source == MANUAL_SNAPSHOT)
+        amount = session.scalar(recorded.where(BalanceSnapshot.date <= as_of)
+                                .order_by(BalanceSnapshot.date.desc()).limit(1))
+        if amount is None:
+            amount = session.scalar(recorded.order_by(BalanceSnapshot.date).limit(1))
+        if amount is not None:
+            return Decimal(amount)
+    return Decimal(account.manual_balance)
+
+
 def account_balances(session: Session, as_of: date, account_ids: set[int] | None = None) -> dict[int, Decimal | None]:
     """Each account's own amount: securities value plus known cash, or its manual balance; None when unknown.
 
@@ -84,11 +118,12 @@ def account_balances(session: Session, as_of: date, account_ids: set[int] | None
         elif account.balance_source == "reported":
             # Linked through Enable Banking: the latest balance the bank reported up to that day.
             reported = session.scalar(select(BalanceSnapshot.amount).where(
-                BalanceSnapshot.account_id == account.id, BalanceSnapshot.date <= as_of)
+                BalanceSnapshot.account_id == account.id, BalanceSnapshot.date <= as_of,
+                BalanceSnapshot.source != MANUAL_SNAPSHOT)
                 .order_by(BalanceSnapshot.date.desc(), BalanceSnapshot.id.desc()).limit(1))
             balances[account.id] = None if reported is None else Decimal(reported)
         else:
-            balances[account.id] = None if account.manual_balance is None else Decimal(account.manual_balance)
+            balances[account.id] = _manual_balance(session, account, as_of)
     for account in accounts:
         # Only a pocket the owner keeps by hand is carved out of its parent; a pocket the bank reports
         # is already outside the parent's balance.

@@ -176,6 +176,9 @@ PSD2 exposes is checked when the account is first linked.
 | amount | numeric(18,2) | as reported |
 | source | text | `enable_banking`, `trade_republic_pdf`, `manual` |
 
+A balance typed by hand is recorded too (`source = manual`, one row per account and day, ADR 0029); it never
+stands in for a bank-reported one. Revision `20261226_0014` starts that history with the balances already typed.
+
 ### `employee_savings_position` (new): Amundi snapshot
 
 | Column | Type | Notes |

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { cashKindLabels, CASH_ACCOUNT_KINDS, errorMessage, request, type Account, type CashMovement, type Category, type CategorySummary } from "../api";
 import { useCanEdit } from "../auth/currentUser";
 import { money, today } from "../format";
+import { askedAccount } from "../router";
 
 function monthLabel(month: string): string {
   const [year, number] = month.split("-").map(Number);
@@ -23,7 +24,7 @@ export default function CashflowPage() {
   const canEdit = useCanEdit();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [accountId, setAccountId] = useState("");
+  const [accountId, setAccountId] = useState(askedAccount);
   const [month, setMonth] = useState(() => today().slice(0, 7));
   const [rows, setRows] = useState<CashMovement[] | null>(null);
   const [summary, setSummary] = useState<CategorySummary | null>(null);

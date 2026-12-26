@@ -510,7 +510,28 @@ a.article-title:hover { color: var(--accent); }
 .account-list li > div { min-width: 0; overflow-wrap: anywhere; }
 .account-amount { text-align: right; white-space: nowrap; }
 .consent-banner { flex-wrap: wrap; }
-.bank-connect { align-items: end; margin-top: 12px; }
+.main-content > .panel + .panel { margin-top: 16px; }
+.net-worth-heading .net-worth-amount { display: block; margin-top: 4px; }
+.net-worth-change { color: var(--muted); font-size: 13px; }
+.account-list li.account-item { display: block; padding: 0; }
+.account-row { display: grid; grid-template-columns: minmax(0, 1fr) 120px minmax(130px, auto); gap: 16px; align-items: center; width: 100%; padding: 10px 8px; border: 0; border-radius: var(--radius-sm); color: inherit; background: none; text-align: left; }
+.account-row:hover { background: var(--panel-muted); }
+.account-name { min-width: 0; overflow-wrap: anywhere; }
+.account-row .account-amount strong { display: block; }
+.sparkline { display: block; width: 100%; height: 32px; }
+.sparkline polyline { fill: none; stroke: var(--accent); stroke-width: 1.75; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.account-detail { display: grid; gap: 18px; margin: 4px 0 14px; padding: 18px; border-radius: var(--radius-md); background: var(--panel-muted); }
+.account-detail h4 { margin: 0 0 4px; font-size: 14px; }
+.account-detail a { color: var(--accent); font-size: 13px; font-weight: 600; }
+.account-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.account-form label { display: grid; flex: 1 1 170px; gap: 6px; font-size: 13px; font-weight: 600; }
+.account-form :is(input, select) { width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid var(--border); color: var(--text); background: var(--panel); font-size: 14px; }
+.account-form .job-feedback { flex-basis: 100%; margin: 0; }
+.choice-list { display: grid; gap: 10px; }
+.choice-list > * { display: grid; gap: 3px; padding: 14px 16px; border: 1px solid transparent; border-radius: var(--radius-md); color: var(--text); background: var(--panel-muted); text-align: left; text-decoration: none; }
+.choice-list > :hover { border-color: var(--accent); }
+.choice-list small { color: var(--muted); font-size: 13px; }
+@media (max-width: 560px) { .account-row { grid-template-columns: minmax(0, 1fr) auto; } .account-row .sparkline { display: none; } .account-detail { padding: 14px; } }
 .cash-summary { margin: 0 0 12px; color: var(--muted); }
 .cash-label { overflow-wrap: anywhere; }
 
@@ -557,3 +578,5 @@ a.article-title:hover { color: var(--accent); }
   .workspace-main { margin: 0; }
 }
 .table-scroll.scroll-x { overflow-x: auto; }
+/* The amount is already the panel's title: the chart readout only names the point under the cursor. */
+:is(.net-worth-panel, .account-detail) .chart-readout strong { font-size: 15px; }

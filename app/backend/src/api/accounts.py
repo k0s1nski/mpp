@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
@@ -15,7 +15,8 @@ from auth.service import AuthError, record_event
 from database.init_db import get_session
 from models.auth import AccountAccess, AppUser
 from models.schema import Account, AssetGroup, BalanceSnapshot
-from services.groups import SECURITIES_KINDS, account_balances, default_group_id
+from services.balance_history import balance_history
+from services.groups import MANUAL_SNAPSHOT, SECURITIES_KINDS, account_balances, default_group_id, record_manual_balance
 from services.serialize import money
 
 router = APIRouter(prefix="/api/accounts", tags=["accounts"])
@@ -100,12 +101,38 @@ def list_balances(as_of: date | None = None, db: Session = Depends(get_session),
     balances = account_balances(db, as_of, scope.readable)
     latest = {}
     for account_id, day in db.execute(select(BalanceSnapshot.account_id, func.max(BalanceSnapshot.date))
-                                      .where(BalanceSnapshot.date <= as_of).group_by(BalanceSnapshot.account_id)):
+                                      .where(BalanceSnapshot.date <= as_of, BalanceSnapshot.source != MANUAL_SNAPSHOT)
+                                      .group_by(BalanceSnapshot.account_id)):
         latest[account_id] = day
     accounts = {a.id: a for a in db.scalars(select(Account).where(Account.id.in_(balances)))}
     return [{"account_id": account_id, "amount": money(amount), "source": accounts[account_id].balance_source,
              "reported_on": latest[account_id].isoformat() if account_id in latest else None}
             for account_id, amount in sorted(balances.items())]
+
+
+@router.get("/history")
+def read_history(days: int | None = Query(None, ge=7, le=3660), as_of: date | None = None,
+                 db: Session = Depends(get_session), scope: AccountScope = Depends(account_scope)) -> dict:
+    """Each readable account's amount over time and the net worth (ADR 0029).
+
+    ``days`` limits the period; without it, everything known. Daily points, weekly beyond 400 days.
+    """
+    history = balance_history(db, as_of or date.today(), days, scope.readable)
+
+    def points(series) -> list[dict]:
+        if series.shown_from is None:
+            return []
+        return [{"date": day.isoformat(), "amount": money(amount), "estimated": estimated}
+                for day, amount, estimated in zip(history.days, series.amounts, series.estimated, strict=True)
+                if amount is not None and day >= series.shown_from]
+
+    return {
+        "net_worth": [{"date": day.isoformat(), "amount": money(amount), "estimated": estimated}
+                      for day, amount, estimated in history.net_worth],
+        "incomplete": history.incomplete,
+        "accounts": [{"account_id": account_id, "points": points(series)}
+                     for account_id, series in history.accounts.items()],
+    }
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_same_origin)])
@@ -130,6 +157,7 @@ def create_account(payload: AccountIn, db: Session = Depends(get_session),
                       owner_user_id=scope.user.id, asset_group_id=group_id, parent_account_id=payload.parent_account_id,
                       balance_source="manual" if manual else "computed", manual_balance=payload.manual_balance)
     db.add(account)
+    record_manual_balance(db, account)
     db.commit()
     return serialize_account(account)
 
@@ -153,6 +181,7 @@ def update_account(account_id: int, payload: AccountPatch, db: Session = Depends
             raise HTTPException(status_code=422, detail="Le solde d'un compte-titres se calcule à partir des opérations.")
         account.manual_balance = changes["manual_balance"]
         account.balance_source = "manual" if changes["manual_balance"] is not None or account.kind == "pocket" else "computed"
+        record_manual_balance(db, account)
     db.commit()
     return serialize_account(account)
 

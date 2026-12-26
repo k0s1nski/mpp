@@ -1,8 +1,8 @@
 """The month in one page (ADR 0027): net worth, holdings, income, spending, fees. No LLM.
 
 Every figure comes from stored rows. Net worth uses each account's amount on the first and
-last day of the month: a manual balance has no history, so it counts the same on both
-days (``manual_balances`` says when that is the case).
+last day of the month: a manual balance is recorded at each change (ADR 0029), and its first
+recorded value stands in for the time before (``manual_balances`` says when one is counted).
 """
 
 from __future__ import annotations

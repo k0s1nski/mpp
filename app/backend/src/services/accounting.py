@@ -187,27 +187,28 @@ def positions(session: Session, as_of: date, include_closed: bool = False,
     return result
 
 
+def cash_effect(tx: Transaction) -> Decimal:
+    """What one transaction adds to (or takes from) the account's cash."""
+    fees, tax = _d(tx.fees), _d(tx.tax)
+    if tx.kind == "deposit":
+        return _d(tx.amount)
+    if tx.kind in ("withdrawal", "fee"):
+        return -_d(tx.amount)
+    if tx.kind == "buy":
+        return -(_d(tx.quantity) * _d(tx.unit_price) + fees + tax)
+    if tx.kind == "sell":
+        return _d(tx.quantity) * _d(tx.unit_price) - fees - tax
+    if tx.kind == "dividend":
+        return _d(tx.amount) - tax
+    return ZERO
+
+
 def _cash(session: Session, account_id: int, as_of: date) -> Decimal | None:
     rows = list(session.scalars(select(Transaction).where(Transaction.account_id == account_id,
                                                           Transaction.date <= as_of)))
     if not any(tx.kind == "deposit" for tx in rows):
         return None
-    cash = ZERO
-    for tx in rows:
-        fees = _d(tx.fees)
-        if tx.kind == "deposit":
-            cash += _d(tx.amount)
-        elif tx.kind == "withdrawal":
-            cash -= _d(tx.amount)
-        elif tx.kind == "buy":
-            cash -= _d(tx.quantity) * _d(tx.unit_price) + fees + _d(tx.tax)
-        elif tx.kind == "sell":
-            cash += _d(tx.quantity) * _d(tx.unit_price) - fees - _d(tx.tax)
-        elif tx.kind == "dividend":
-            cash += _d(tx.amount) - _d(tx.tax)
-        elif tx.kind == "fee":
-            cash -= _d(tx.amount)
-    return cash
+    return sum((cash_effect(tx) for tx in rows), ZERO)
 
 
 def summarise(items: list[Position]) -> dict:

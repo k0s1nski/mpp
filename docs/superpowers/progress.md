@@ -126,3 +126,6 @@ built once, directly in the Océan look.
 - 2026-12-20: ADR 0028 phase 2: action tools that only propose (`assistant_action`, 10 minutes, encrypted), a card per
   proposal under the answer, Confirmer runs the same route function with the caller's scope (claimed once), Annuler.
   Transaction, filing movements, fund NAV, holding levels, grouping target (admins), collection. Revision `20261220_0013`.
+- 2026-12-26: ADR 0029 lot 1 (owner chose "Les quatre lots à la suite" after a review of every screen): evolution of
+  each account and of the net worth (`/api/accounts/history`), typed balances recorded (revision `20261226_0014`),
+  Comptes reworked (« Ajouter un compte », account detail, Synchroniser, Délier). Next: lot 2 (Accueil and menu).

@@ -133,7 +133,7 @@ export default function App({ onLogout }: { onLogout: () => Promise<void> }) {
           {route.page === "transactions" && <TransactionsPage {...state} />}
           {route.page === "news" && <NewsPage {...state} />}
           {route.page === "import" && <ImportPage {...state} />}
-          {route.page === "accounts" && <AccountsPage />}
+          {route.page === "accounts" && <AccountsPage onChanged={reload} />}
           {route.page === "cashflow" && <CashflowPage />}
           {route.page === "income" && <IncomePage version={version} onChanged={reload} />}
           {route.page === "report" && <ReportPage version={version} />}

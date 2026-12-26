@@ -295,6 +295,11 @@ export type GeneratedText = { text: string; date: string; model: string };
 
 /** GET /api/accounts/balances: each account's amount and where it comes from. */
 export type AccountBalance = { account_id: number; amount: Dec; source: "computed" | "reported" | "manual"; reported_on: string | null };
+/** GET /api/accounts/history (ADR 0029): `estimated` marks an amount worked out, not reported. */
+export type HistoryPoint = { date: string; amount: string; estimated: boolean };
+export type BalanceHistory = {
+  net_worth: HistoryPoint[]; incomplete: boolean; accounts: { account_id: number; points: HistoryPoint[] }[];
+};
 export type BankChoice = { name: string; country: string };
 /** GET /api/banking/institutions: Enable Banking's list for a country, or the known banks when it cannot be reached. */
 export type BankList = { countries: string[]; source: "enable_banking" | "known"; error_code?: string; banks: BankChoice[] };

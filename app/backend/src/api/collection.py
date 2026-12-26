@@ -68,6 +68,12 @@ def start_collection(payload: CollectionRequest | None = None) -> dict:
     return _start(payload.instrument_id if payload else None)
 
 
+@router.post("/banks", status_code=status.HTTP_202_ACCEPTED, dependencies=[Depends(require_same_origin)])
+def start_bank_sync() -> dict:
+    """Fetch the linked banks' balances and movements now (Comptes › Synchroniser)."""
+    return _start(None, stages=("banks",), job="bank_sync")
+
+
 @router.post("/explanations", status_code=status.HTTP_202_ACCEPTED, dependencies=[Depends(require_same_origin)])
 def regenerate_explanations(payload: CollectionRequest | None = None) -> dict:
     """Rewrite the AI texts now, even when their inputs have not changed.
