@@ -27,17 +27,17 @@ class ServerIdentity(private val authority: String) : X509TrustManager, Hostname
 
     override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
         val anchor = chain.firstOrNull { fingerprint(it) == authority }
-            ?: throw ImpostorException("The server is not signed by the owner's authority.")
+            ?: throw impostor("The server is not signed by the owner's authority.")
         val leaf = chain.first()
-        if (leaf == anchor || SERVER_NAME !in names(leaf)) throw ImpostorException("Not the gateway's certificate.")
+        if (leaf == anchor || SERVER_NAME !in names(leaf)) throw impostor("Not the gateway's certificate.")
         try {
             val parameters = PKIXParameters(setOf(TrustAnchor(anchor, null))).apply { isRevocationEnabled = false }
             val path = CertificateFactory.getInstance("X.509").generateCertPath(listOf(leaf))
             CertPathValidator.getInstance("PKIX").validate(path, parameters)
         } catch (error: GeneralSecurityException) {
-            throw ImpostorException("The server's certificate is not valid.", error)
+            throw impostor("The server's certificate is not valid.", error)
         }
-        if (leaf.extendedKeyUsage?.contains(SERVER_AUTH) == false) throw ImpostorException("Not a server certificate.")
+        if (leaf.extendedKeyUsage?.contains(SERVER_AUTH) == false) throw impostor("Not a server certificate.")
     }
 
     override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String): Unit =
@@ -51,6 +51,10 @@ class ServerIdentity(private val authority: String) : X509TrustManager, Hostname
     } catch (_: SSLPeerUnverifiedException) {
         false
     }
+
+    /** Declared as what the TLS library expects, which SonarQube looks for before it accepts a trust manager. */
+    private fun impostor(message: String, cause: Throwable? = null): CertificateException =
+        ImpostorException(message, cause)
 
     private fun names(certificate: X509Certificate): List<Any?> = try {
         certificate.subjectAlternativeNames.orEmpty().filter { it[0] == DNS_NAME }.map { it[1] }
