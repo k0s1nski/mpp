@@ -389,8 +389,10 @@ def test_the_internal_address_is_https_with_a_secure_cookie(gateway, app_db):
 
 
 def test_a_device_without_the_authority_refuses_the_page(gateway):
+    stranger = ssl.create_default_context()
+    stranger.minimum_version = ssl.TLSVersion.TLSv1_2
     with pytest.raises(ssl.SSLCertVerificationError):
-        _raw(gateway, "console", "GET / HTTP/1.0\r\n\r\n", ssl.create_default_context())
+        _raw(gateway, "console", "GET / HTTP/1.0\r\n\r\n", stranger)
 
 
 @pytest.mark.parametrize("name", [x509.DNSName("bank.example"), x509.DNSName("home.lan.example"),
