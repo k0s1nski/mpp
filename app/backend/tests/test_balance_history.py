@@ -11,7 +11,6 @@ from sqlalchemy import create_engine, text
 import api.collection as collection_api
 import api.settings as settings_api
 from api.accounts import router as accounts_router
-from api.collection import router as collection_router
 from auth_helpers import as_owner
 from models.schema import Account, AssetGroup, BalanceSnapshot, CashMovement, FundNav, Instrument, PriceDaily, Transaction
 from services.balance_history import balance_history
@@ -30,7 +29,7 @@ def client(app_db, monkeypatch):
     monkeypatch.setattr(settings_api, "TRUSTED_SETTINGS_ORIGINS", ("http://testserver",))
     app = as_owner(FastAPI())
     app.include_router(accounts_router)
-    app.include_router(collection_router)
+    app.include_router(collection_api.router)
     return TestClient(app, headers={"Origin": "http://testserver"})
 
 
