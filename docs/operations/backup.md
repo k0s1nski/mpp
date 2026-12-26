@@ -48,7 +48,7 @@ after each rotation, or older backups will not decrypt.
 ## Set up (Helm)
 
 ```sh
-helm upgrade mpp deploy/helm --reuse-values \
+helm upgrade mpp deploy/helm --reset-then-reuse-values \
   --set backup.enabled=true \
   --set backup.ageRecipients[0]="$(age-keygen -y ~/mpp-backup.key)"
 ```

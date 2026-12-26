@@ -71,7 +71,7 @@ certificate into the `<release>-trading-back-tls` Secret (or `ingress.tls.secret
 
 ```sh
 helm upgrade --install mpp deploy/helm -n mpp \
-  --reuse-values \
+  --reset-then-reuse-values \
   --set ingress.tls.enabled=true \
   --set ingress.tls.clusterIssuer=letsencrypt-prod
 ```
@@ -164,7 +164,10 @@ Mistral is not used.
 - **Run a collection now:** **Actualiser les données** in the app, or with `collector.enabled=true`:
   `kubectl -n mpp create job --from=cronjob/mpp-trading-back-collector manual-$(date +%s)`
 - **Logs:** `kubectl -n mpp logs deploy/mpp-trading-back-backend`
-- **Upgrade:** `helm upgrade mpp deploy/helm -n mpp --reuse-values`. The
+- **Upgrade:** back up the database, then
+  `helm upgrade mpp deploy/helm -n mpp --reset-then-reuse-values --wait --timeout 10m`
+  (Helm 3.14+). It takes the chart's new image tags and keeps your own values; plain
+  `--reuse-values` keeps the old images, so the version would not change. The
   backend uses the `Recreate` strategy, so a new version migrates the schema alone.
 - **Rollback:** `helm rollback mpp -n mpp`. Alembic does not downgrade the schema on
   rollback; take a backup before upgrading across migrations.
