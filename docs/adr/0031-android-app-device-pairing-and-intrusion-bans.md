@@ -50,6 +50,10 @@ phone ══TLS 1.3, both sides prove who they are══▶ gateway (cluster) �
 - Two listeners: one for the home network, one for the edge. The second takes
   the real client address from the PROXY protocol, believed only from the
   edge's address.
+- The gateway has its own load-balancer address with `externalTrafficPolicy:
+  Local`, so it sees real client addresses. The shared ingress controller does
+  not: with the `Cluster` policy the source may be a node's address, which
+  would make both the internal check and the bans unreliable.
 
 ### 2. Pairing
 
@@ -72,9 +76,11 @@ the acceptance.
 
 Opening and accepting a pairing need all of these; any doubt refuses:
 
-- the request came through the frontend's internal listener, which proves it to
-  the API with a secret shared inside the cluster. A header sent by a client is
-  overwritten;
+- the request came through the gateway's internal web listener, not through the
+  ingress controller. The internal name must therefore resolve to the gateway's
+  address. The gateway proves itself to the API with a secret that only the two
+  hold, because the cluster's network does not filter traffic between pods; a
+  header sent by a client is overwritten;
 - the host name is exactly the configured internal one, and `Origin` matches;
 - no address in the connection chain is the edge proxy's, and the client is in
   the configured home networks. The host name alone is not enough: anyone can
@@ -148,7 +154,8 @@ Google documents a free account for up to 50 personal devices.
 ## Migration or rollout plan
 
 1. API: device authority, pairing, bans, alerts, contract, migration.
-2. Gateway and internal listener in the Helm chart, edge samples.
+2. Gateway in the Helm chart, edge samples; the owner points the internal DNS
+   name to the gateway's address.
 3. Réglages › Appareils and Sécurité.
 4. Android app, signed APK.
 5. Security reviews and attack tests, then the outside port.
