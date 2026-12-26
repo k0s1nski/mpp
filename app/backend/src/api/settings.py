@@ -112,11 +112,13 @@ class TestRequest(BaseModel):
 def require_same_origin(request: HTTPConnection) -> None:
     """Reject requests whose Origin is not in TRUSTED_SETTINGS_ORIGINS (not authentication).
 
-    Works for HTTP requests and WebSocket handshakes alike. Bearer-token requests
-    (the mobile app) skip it: no browser attaches that header on its own, so they
-    cannot be forged cross-site; ``require_user`` still validates the token.
+    Works for HTTP requests and WebSocket handshakes alike. Requests on the phones'
+    door (ADR 0031) skip it: no browser holds a phone's certificate, so they cannot
+    be forged cross-site; ``require_user`` accepts no cookie there.
     """
-    if request.headers.get("authorization", "").lower().startswith("bearer "):
+    from auth.gateway import MOBILE_ZONES, door
+
+    if door(request).zone in MOBILE_ZONES:
         return
     host = request.headers.get("host")
     if not host or "/" in host or "@" in host:

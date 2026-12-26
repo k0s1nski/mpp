@@ -17,6 +17,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
 )
 
 from sqlalchemy.orm import relationship
@@ -41,6 +42,21 @@ AUTH_EVENT_KINDS = (
     "access_granted",
     "access_revoked",
     "setting_secret_changed",
+    "pairing_opened",
+    "pairing_refused",
+    "device_paired",
+    "device_unlocked",
+)
+PAIRING_STATES = ("open", "enrolled", "accepted", "refused", "closed")
+INTRUSION_KINDS = (
+    "no_certificate",  # reached the phones' door without an accepted certificate
+    "bad_certificate",  # a certificate from another authority, expired or altered
+    "revoked_device",
+    "bad_pairing_proof",
+    "bad_unlock",
+    "forbidden_route",  # an accepted phone asked for something the app never asks
+    "console_refused",  # pairing attempted from outside the internal address
+    "login_failed",
 )
 
 
@@ -72,6 +88,8 @@ class AppUser(Base):
     locked_until = Column(DateTime(timezone=True), nullable=True)
     disabled_at = Column(DateTime(timezone=True), nullable=True)
     theme = Column(String(8), nullable=False, default="system")
+    # Last TOTP step used, so a code that already served cannot accept a phone (ADR 0031).
+    last_totp_step = Column(BigInteger, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
     last_login_at = Column(DateTime(timezone=True), nullable=True)
 
@@ -104,6 +122,8 @@ class WebSession(Base):
 
 
 class Device(Base):
+    """An accepted phone (ADR 0031). Only public keys are here: the private ones never leave the phone."""
+
     __tablename__ = "device"
 
     id = Column(Integer, primary_key=True)
@@ -112,6 +132,79 @@ class Device(Base):
     created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
     last_seen_at = Column(DateTime(timezone=True), nullable=True)
     revoked_at = Column(DateTime(timezone=True), nullable=True)
+    accepted_by = Column(Integer, ForeignKey("app_user.id", ondelete="SET NULL"), nullable=True)
+    # SHA-256 of the connection key (SubjectPublicKeyInfo): what a certificate is matched on.
+    transport_key_hash = Column(String(64), nullable=True, unique=True)
+    # Base64 SubjectPublicKeyInfo of the key that asks for the owner's fingerprint or face.
+    unlock_key = Column(Text, nullable=True)
+    certificate_expires_at = Column(DateTime(timezone=True), nullable=True)
+    challenge_hash = Column(String(64), nullable=True)
+    challenge_expires_at = Column(DateTime(timezone=True), nullable=True)
+    last_address = Column(String(45), nullable=True)
+
+
+class DeviceSession(Base):
+    """A 15-minute access token given to a phone after an unlock (hash only)."""
+
+    __tablename__ = "device_session"
+
+    token_hash = Column(String(64), primary_key=True)
+    device_id = Column(Integer, ForeignKey("device.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+
+
+class DevicePairing(Base):
+    """One attempt to link a phone, opened from the internal address (ADR 0031)."""
+
+    __tablename__ = "device_pairing"
+    __table_args__ = (CheckConstraint(_in("state", PAIRING_STATES), name="ck_device_pairing_state"),)
+
+    id = Column(String(32), primary_key=True)
+    created_by = Column(Integer, ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False, index=True)
+    state = Column(String(12), nullable=False, default="open")
+    secret = Column(EncryptedText("device_pairing.secret"), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    failures = Column(Integer, nullable=False, default=0)
+    device_name = Column(String(128), nullable=True)
+    transport_key = Column(Text, nullable=True)
+    unlock_key = Column(Text, nullable=True)
+    address = Column(String(45), nullable=True)
+    certificate = Column(Text, nullable=True)
+    device_id = Column(Integer, ForeignKey("device.id", ondelete="SET NULL"), nullable=True)
+
+
+class Intrusion(Base):
+    """Refused attempts, one row per address, kind and hour so a flood cannot fill the table."""
+
+    __tablename__ = "intrusion"
+    __table_args__ = (
+        CheckConstraint(_in("kind", INTRUSION_KINDS), name="ck_intrusion_kind"),
+        UniqueConstraint("address", "kind", "zone", "hour", name="uq_intrusion_address_kind_zone_hour"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    address = Column(String(45), nullable=False)
+    kind = Column(String(24), nullable=False)
+    zone = Column(String(8), nullable=False)
+    hour = Column(DateTime(timezone=True), nullable=False)
+    first_at = Column(DateTime(timezone=True), nullable=False)
+    last_at = Column(DateTime(timezone=True), nullable=False, index=True)
+    count = Column(Integer, nullable=False, default=1)
+
+
+class AddressWatch(Base):
+    """Failures and ban of one address (an IPv6 address counts with its /64)."""
+
+    __tablename__ = "address_watch"
+
+    address = Column(String(45), primary_key=True)
+    window_start = Column(DateTime(timezone=True), nullable=False)
+    failures = Column(Integer, nullable=False, default=0)
+    bans = Column(Integer, nullable=False, default=0)
+    banned_until = Column(DateTime(timezone=True), nullable=True, index=True)
+    updated_at = Column(DateTime(timezone=True), nullable=False)
 
 
 class AccountAccess(Base):
@@ -123,22 +216,6 @@ class AccountAccess(Base):
     permission = Column(String(8), nullable=False)
     granted_by = Column(Integer, ForeignKey("app_user.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
-
-
-class RefreshToken(Base):
-    __tablename__ = "refresh_token"
-
-    id = Column(Integer, primary_key=True)
-    device_id = Column(Integer, ForeignKey("device.id", ondelete="CASCADE"), nullable=False, index=True)
-    token_hash = Column(String(64), nullable=False, unique=True)
-    # The 15-minute opaque access token issued with this refresh token (hash only).
-    access_token_hash = Column(String(64), nullable=True, unique=True)
-    access_expires_at = Column(DateTime(timezone=True), nullable=True)
-    family_id = Column(String(36), nullable=False, index=True)
-    issued_at = Column(DateTime(timezone=True), nullable=False, default=_now)
-    expires_at = Column(DateTime(timezone=True), nullable=False)
-    used_at = Column(DateTime(timezone=True), nullable=True)
-    revoked_at = Column(DateTime(timezone=True), nullable=True)
 
 
 class AuthEvent(Base):

@@ -9,6 +9,7 @@ from fastapi import Depends, FastAPI
 
 from api.accounts import router as accounts_router
 from api.assistant import router as assistant_router
+from api.devices import gate_router, pairing_router, phone_router, security_router
 from api.groups import router as groups_router
 from api.auth import router as auth_router
 from api.banking import public_router as banking_callback_router
@@ -33,6 +34,7 @@ from api.todo import router as todo_router
 from api.push import router as push_router
 from api_version import ApiVersionMiddleware
 from auth.dependency import require_user
+from auth.mobile_door import MobileDoorMiddleware
 from config import TRUSTED_PROXIES, WEBSOCKET_HOST, WEBSOCKET_PORT
 from database.init_db import init_database
 from utils.logger import get_logger
@@ -71,14 +73,20 @@ app.include_router(health_router)
 app.include_router(auth_router)
 # The bank's redirect back after consent: no session cookie arrives with it (api/banking.py).
 app.include_router(banking_callback_router)
+# Phones (ADR 0031): each route checks the gateway, the certificate or the pairing secret by itself.
+for _router in (gate_router, pairing_router, phone_router):
+    app.include_router(_router)
 # Everything else needs a signed-in user (ADR 0021); tests/test_routes_protected.py walks app.routes.
 _signed_in = [Depends(require_user)]
 for _router in (users_router, settings_router, collection_router, accounts_router, groups_router, instruments_router,
                 transactions_router, portfolio_router, holdings_router, signals_router, news_router, history_imports_router, imports_router,
-                banking_router, cash_router, categories_router, runs_router, todo_router, push_router, insights_router, assistant_router):
+                banking_router, cash_router, categories_router, runs_router, todo_router, push_router, insights_router, assistant_router,
+                security_router):
     app.include_router(_router, dependencies=_signed_in)
 
 
+# What a phone may ask at all, whatever the route decides (ADR 0031). Added first, so it sees unversioned paths.
+app.add_middleware(MobileDoorMiddleware)
 # /api/v1/... is served by the same routes (ADR 0022); /api stays as its alias.
 app.add_middleware(ApiVersionMiddleware)
 

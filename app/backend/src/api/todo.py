@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from auth.dependency import AccountScope, account_scope
 from database.init_db import get_session
 from models.schema import BankConnection, ImportBatch, Institution, Instrument, JobExecution, PriceDaily
+from services import intrusion
 from services.accounting import positions
 from services.budget import overspent
 from services.banking.sync import EXPIRY_WARNING_DAYS, consent_days_left
@@ -132,6 +133,16 @@ def _signal_items(db: Session, scope: AccountScope, today: date) -> list[dict]:
             for item in signals(db, today, scope.readable) if item["status"] in labels]
 
 
+def _intrusion_items(db: Session, now: datetime) -> list[dict]:
+    """Refused attempts of the last 24 hours, for admins (ADR 0031)."""
+    count = intrusion.count_since(db, now - timedelta(days=1))
+    if not count:
+        return []
+    return [{"code": "intrusion", "severity": "alert",
+             "title": f"{count} tentative{'s' if count > 1 else ''} d'accès refusée{'s' if count > 1 else ''}",
+             "detail": "Au cours des dernières 24 heures.", "href": "#/settings?partie=compte", "action": "Voir"}]
+
+
 @router.get("")
 def todo(db: Session = Depends(get_session), scope: AccountScope = Depends(account_scope)) -> dict:
     now = datetime.now(timezone.utc)
@@ -150,6 +161,7 @@ def todo(db: Session = Depends(get_session), scope: AccountScope = Depends(accou
             items.append({"code": "collection_late", "severity": "warn", "title": "Données en retard",
                           "detail": "La collecte du soir n'a pas tourné ; elle sera rattrapée au prochain passage.",
                           "href": "#/settings?partie=donnees", "action": "Voir le journal"})
+        items += _intrusion_items(db, now)
     items += _signal_items(db, scope, today)
     order = {"alert": 0, "warn": 1, "info": 2}
     items.sort(key=lambda item: order[item["severity"]])

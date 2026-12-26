@@ -11,11 +11,11 @@ import datetime
 import hashlib
 import secrets
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
 from auth import clock, passwords, totp
 from models.schema import Account
-from models.auth import USER_ROLES, AppUser, AuthEvent, Device, Invitation, RefreshToken, WebSession
+from models.auth import USER_ROLES, AppUser, AuthEvent, Device, DeviceSession, Invitation, WebSession
 
 INVITATION_LIFETIME = datetime.timedelta(hours=48)
 LOCKOUT_FAILURES = 5
@@ -81,12 +81,11 @@ def active_admin_exists(session) -> bool:
 
 
 def revoke_everything(session, user: AppUser, now: datetime.datetime) -> None:
-    """Revoke every web session, device and refresh token of ``user``."""
+    """Revoke every web session and phone of ``user``, and end the phones' access tokens."""
     session.execute(update(WebSession).where(WebSession.user_id == user.id, WebSession.revoked_at.is_(None))
                     .values(revoked_at=now))
     device_ids = select(Device.id).where(Device.user_id == user.id).scalar_subquery()
-    session.execute(update(RefreshToken).where(RefreshToken.device_id.in_(device_ids), RefreshToken.revoked_at.is_(None))
-                    .values(revoked_at=now))
+    session.execute(delete(DeviceSession).where(DeviceSession.device_id.in_(device_ids)))
     session.execute(update(Device).where(Device.user_id == user.id, Device.revoked_at.is_(None)).values(revoked_at=now))
 
 
@@ -268,7 +267,10 @@ def authenticate(session, username: str, password: str, code: str, ip: str | Non
     user = check_password_only(session, username, password, ip, now=now)
     if user.totp_enrolled_at is None:
         raise AuthError("totp_not_enrolled")
-    if not totp.verify_code(user.totp_secret, code, now):
+    step = totp.matching_step(user.totp_secret, code, now)
+    if step is not None:
+        user.last_totp_step = max(step, user.last_totp_step or 0)
+    else:
         remaining = totp.use_recovery_code(user.recovery_codes, code)
         if remaining is None:
             raise _fail(session, user, "totp_failed", ip, now)
@@ -281,6 +283,30 @@ def authenticate(session, username: str, password: str, code: str, ip: str | Non
     record_event(session, "login_ok", user_id=user.id, ip=ip, now=now)
     session.commit()
     return user
+
+
+def spend_totp(session, user: AppUser, code: str | None, ip: str | None, *, now=None) -> None:
+    """A code typed for one action (accepting a phone): required every time and never accepted twice.
+
+    A code already used to sign in is refused too; failures count towards the login lockout.
+    """
+    now = now or _utcnow()
+    if user.locked_until is not None and _aware(user.locked_until) > now:
+        raise AuthError("locked")
+    if not code:
+        raise AuthError("totp_required")
+    step = totp.matching_step(user.totp_secret, code, now)
+    if step is None:
+        _fail(session, user, "totp_failed", ip, now)
+        raise AuthError("totp_required")
+    # The condition in SQL lets one of two simultaneous requests win.
+    spent = session.execute(update(AppUser).where(
+        AppUser.id == user.id, (AppUser.last_totp_step.is_(None)) | (AppUser.last_totp_step < step),
+    ).values(last_totp_step=step).execution_options(synchronize_session=False))
+    if spent.rowcount != 1:
+        session.rollback()
+        raise AuthError("totp_reused")
+    session.commit()
 
 
 def disable_user(session, actor: AppUser, user: AppUser, *, now=None) -> None:

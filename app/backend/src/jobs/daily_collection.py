@@ -229,7 +229,13 @@ def _months_before(day: date, months: int) -> date:
 
 
 def purge_stage(session, _provider, _instrument_id, today):
-    """Drop run history older than 24 months (ADR 0024); returns how many rows went."""
+    """Drop run history older than 24 months (ADR 0024); returns how many rows went.
+
+    Also ends old pairings and phone tokens, and forgets refused attempts after a year (ADR 0031).
+    """
+    from auth import devices
+    from services import intrusion
+
     cutoff = datetime.combine(_months_before(today, RUN_HISTORY_MONTHS), datetime.min.time(), tzinfo=timezone.utc)
     old = select(JobExecution.id).where(JobExecution.started_at < cutoff)
     syncs = session.execute(delete(BankSyncRun).where(or_(
@@ -237,6 +243,9 @@ def purge_stage(session, _provider, _instrument_id, today):
     runs = session.execute(delete(JobRun).where(or_(JobRun.execution_id.in_(old), JobRun.started_at < cutoff))).rowcount
     executions = session.execute(delete(JobExecution).where(JobExecution.started_at < cutoff)).rowcount
     conversations = purge_conversations(session, today)
+    now = datetime.now(timezone.utc)
+    devices.purge(session, now)
+    intrusion.purge(session, now)
     return {"executions": executions, "job_runs": runs, "bank_sync_runs": syncs, "conversations": conversations}
 
 
