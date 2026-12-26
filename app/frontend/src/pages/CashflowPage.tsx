@@ -45,7 +45,8 @@ export default function CashflowPage() {
     return () => window.clearTimeout(timer);
   }, [text]);
 
-  const account = accountId ? `&account_id=${accountId}` : "";
+  const chosen = accountId ? `account_id=${encodeURIComponent(accountId)}` : "";
+  const account = chosen && `&${chosen}`;
   const loadRows = useCallback(async (offset: number, limit: number) => {
     const turn = ++asked.current;
     try {
@@ -138,7 +139,7 @@ export default function CashflowPage() {
           <h2 id="cash-title">{query ? `Recherche « ${query} »` : `Mouvements de ${monthLabel(month)}`}</h2>
           <div className="panel-actions">
             <a className="button button-quiet button-small" download href={`/api/cash-movements/export?date_from=${month}-01&date_to=${lastDay(month)}${account}`}>Exporter le mois</a>
-            <a className="button button-quiet button-small" download href={`/api/cash-movements/export${account.replace("&", "?")}`}>Tout exporter</a>
+            <a className="button button-quiet button-small" download href={`/api/cash-movements/export${chosen && `?${chosen}`}`}>Tout exporter</a>
           </div>
         </div>
         <div className="movement-filters">
