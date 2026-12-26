@@ -149,3 +149,5 @@ built once, directly in the Océan look.
 - 2026-12-26: ADR 0031 lot 2: the Android app in `app/android/` (pairing, fingerprint, net worth, accounts, holdings,
   movements, alerts), checksums of every build dependency, tests on virtual phones, signed releases by
   `.github/workflows/android.yml` (needs the owner's key in the `android-release` environment).
+- 2026-12-26: PRs #38 and #39 merged. Default image tags moved from `sha-9b40db3` to `sha-983ae16`, which brings
+  revision `20261226_0016` (phones and bans). Next: turn the gateway on in the owner's cluster.
