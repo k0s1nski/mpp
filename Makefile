@@ -72,11 +72,13 @@ android-link-test:
 	@# The app's link code against the chart's nginx and the real API: pairing, unlock, reads, renewal, revocation.
 	PECULE_ANDROID_TEST="./gradlew --console=plain :link:test --tests *RealGatewayTest" $(ANDROID_HARNESS)
 
+ANDROID_LOCK_HOME ?= $(CURDIR)/app/android/build/lock-home
 android-lock:
 	@# After changing a version: records the exact versions in the APK and the checksum of every build dependency.
-	rm -f app/android/gradle/verification-metadata.xml
-	$(GRADLE) :app:dependencies --write-locks -q > /dev/null
-	$(GRADLE) --write-verification-metadata sha256 :link:test :app:lintRelease :app:testDebugUnitTest :app:assembleRelease :app:assembleDebugAndroidTest koverXmlReport
+	@# An empty Gradle home: a file that Gradle already knows would be left out, and refused on another computer.
+	rm -rf $(ANDROID_LOCK_HOME)/caches app/android/gradle/verification-metadata.xml
+	GRADLE_USER_HOME=$(ANDROID_LOCK_HOME) $(GRADLE) :app:dependencies --write-locks -q > /dev/null
+	GRADLE_USER_HOME=$(ANDROID_LOCK_HOME) $(GRADLE) --write-verification-metadata sha256 --no-build-cache --rerun-tasks :link:test :app:lintRelease :app:testDebugUnitTest :app:assembleRelease :app:assembleDebugAndroidTest koverXmlReport
 
 android-smoke:
 	@# The release build, shrunk as the owner installs it, starts on the connected virtual phone.
