@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   askAssistant, errorMessage, request,
-  type AssistantConversation, type AssistantConversationDetail, type AssistantMessage, type AssistantStatus,
+  type AssistantAction, type AssistantConversation, type AssistantConversationDetail, type AssistantDecision,
+  type AssistantMessage, type AssistantStatus,
 } from "../api";
 
 const SUGGESTIONS = [
@@ -13,12 +14,38 @@ const SUGGESTIONS = [
 
 const dateTime = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-function MessageBubble({ message }: { message: AssistantMessage }) {
+const STATUS_LABELS: Record<AssistantAction["status"], string> = {
+  proposed: "En attente de votre confirmation",
+  confirmed: "Confirmée",
+  cancelled: "Annulée",
+  failed: "Refusée",
+  expired: "Expirée : redemandez-la à l'assistant",
+};
+
+type Decide = (action: AssistantAction, decision: "confirm" | "cancel") => void;
+
+function ActionCard({ action, onDecide, busy }: { action: AssistantAction; onDecide: Decide; busy: boolean }) {
+  return (
+    <div className={`assistant-action status-${action.status}`} role="group" aria-label={`Action proposée : ${action.summary}`}>
+      <p className="assistant-action-summary">{action.summary}</p>
+      <p className="assistant-action-status">{STATUS_LABELS[action.status]}{action.result ? ` · ${action.result}` : ""}</p>
+      {action.status === "proposed" && (
+        <div className="panel-actions">
+          <button type="button" className="button button-quiet button-small" onClick={() => onDecide(action, "cancel")} disabled={busy}>Annuler</button>
+          <button type="button" className="button button-primary button-small" onClick={() => onDecide(action, "confirm")} disabled={busy}>Confirmer</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MessageBubble({ message, onDecide, busy }: { message: AssistantMessage; onDecide: Decide; busy: boolean }) {
   const mine = message.role === "user";
   return (
     <li className={`assistant-message ${mine ? "from-user" : "from-assistant"}${message.outcome && message.outcome !== "ok" ? " degraded" : ""}`}>
       <span className="sr-only">{mine ? "Vous :" : "Assistant :"}</span>
       <p className="assistant-text">{message.content}</p>
+      {(message.actions ?? []).map((action) => <ActionCard key={action.id} action={action} onDecide={onDecide} busy={busy} />)}
       {!mine && message.links.length > 0 && (
         <nav className="assistant-links" aria-label="Écrans consultés">
           {message.links.map((link) => <a key={link.href} className="assistant-link" href={link.href}>{link.label}</a>)}
@@ -84,7 +111,7 @@ export default function AssistantPage() {
       setCurrent(conversation);
       setStep("Je réfléchis…");
       await askAssistant(conversationId, asked, (event) => {
-        if (event.type === "step") setStep(`Je consulte ${event.label}…`);
+        if (event.type === "step") setStep(`${event.writes ? "Je prépare" : "Je consulte"} ${event.label}…`);
         else if (event.type === "answer") setCurrent((shown) => shown && shown.id === conversationId ? { ...shown, messages: [...shown.messages, event.message] } : shown);
         else setError(event.message);
       });
@@ -95,6 +122,27 @@ export default function AssistantPage() {
     } finally {
       setBusy(false);
       setStep("");
+    }
+  }
+
+  async function decide(action: AssistantAction, decision: "confirm" | "cancel") {
+    if (!current || busy) return;
+    const conversationId = current.id;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await request<AssistantDecision>(`/api/assistant/actions/${action.id}/${decision}`, { method: "POST" });
+      setCurrent((shown) => shown && shown.id === conversationId ? {
+        ...shown,
+        messages: [...shown.messages.map((message) => ({
+          ...message, actions: message.actions?.map((item) => item.id === action.id ? result.action : item),
+        })), result.message],
+      } : shown);
+    } catch (failure) {
+      setError(errorMessage(failure, "L'action n'a pas pu être traitée."));
+      await open(conversationId);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -175,7 +223,7 @@ export default function AssistantPage() {
               </div>
             ) : (
               <ol className="assistant-messages" aria-label="Messages" aria-live="polite">
-                {current.messages.map((message) => <MessageBubble key={message.id} message={message} />)}
+                {current.messages.map((message) => <MessageBubble key={message.id} message={message} onDecide={(action, decision) => void decide(action, decision)} busy={busy} />)}
                 {step && <li className="assistant-step" role="status">{step}</li>}
                 <li ref={listEnd} aria-hidden="true" className="assistant-end" />
               </ol>
@@ -186,7 +234,7 @@ export default function AssistantPage() {
                 onChange={(event) => setQuestion(event.target.value)} onKeyDown={onKeyDown} disabled={busy} />
               <button type="submit" className="button button-primary" disabled={busy || !question.trim()}>Envoyer</button>
             </form>
-            <p className="panel-note">L'assistant lit vos données sans les modifier et ne reçoit jamais les libellés bancaires. Ses réponses sont une aide, pas un conseil en investissement.</p>
+            <p className="panel-note">L'assistant ne modifie rien sans votre confirmation sur une carte et ne reçoit jamais les libellés bancaires. Ses réponses sont une aide, pas un conseil en investissement.</p>
           </section>
         </div>
       )}

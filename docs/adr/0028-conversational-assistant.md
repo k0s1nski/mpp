@@ -1,6 +1,6 @@
 # ADR 0028: Conversational assistant
 
-- Status: accepted (owner, 2026-12-20: proposal validated with four decisions, below); phase 1 implemented
+- Status: accepted (owner, 2026-12-20: proposal validated with four decisions, below); phases 1 and 2 implemented
 - Date: 2026-12-20
 - Related: ADR 0013 (LLM providers), ADR 0014 and the read-only MCP server, ADR 0021 (roles, account scope),
   ADR 0023 (settings in the app), ADR 0027 (income, fees, allocation, monthly report)
@@ -48,10 +48,19 @@ the user may not read, leak bank labels to a cloud provider, or change data on i
    passed the guard, so the text is never streamed word by word. Limits: 2,000 characters per question,
    30 questions per user per hour (429), 6 tool calls per question, 600 words per answer. Viewers may
    hold conversations (the tools only read).
-8. **Actions come in phase 2** (list approved by the owner): add a transaction, file a movement, enter a
-   fund NAV, set a holding's levels, set a grouping's target, run the collection. An action tool will only
-   record an `assistant_action` (10 minutes) shown as a card; the user's click runs the same code as the
-   REST route, with the rights checked again at that moment.
+8. **Actions (phase 2, list approved by the owner)** (`services/assistant/actions.py`): `ajouter_transaction`
+   (securities accounts only), `classer_mouvements` (ids from `mouvements`, optional learned rule),
+   `saisir_vl` (a fund held by the caller), `regler_niveaux` (merged with the levels already set),
+   `cible_regroupement` (admins, as on its screen), `lancer_collecte`. Viewers get none. An action tool
+   resolves names, validates with the route's own checks (`_normalise` for transactions, the 100 % cap
+   for targets), and records an `assistant_action` (`proposed`, 10 minutes, payload and summary
+   encrypted); it writes nothing else. The answer shows it as a card. `POST /api/assistant/actions/{id}/confirm`
+   (same origin, not viewers) first claims the action (`proposed` → `confirmed` in one UPDATE, so a double
+   click runs it once), then calls the same route function as the screen with the confirmer's scope taken
+   now; a refusal (for example a sale beyond the units held) marks it `failed` with the route's message and
+   writes nothing. `.../cancel` marks it `cancelled`. Each decision adds a line to the conversation so the
+   next answer knows. If the number guard discards an answer that proposed an action, the text becomes
+   « vérifie chaque valeur sur la carte » and the card stays.
 
 ## Alternatives considered
 
@@ -70,25 +79,26 @@ the user may not read, leak bank labels to a cloud provider, or change data on i
 
 ## Risks
 
-- Prompt injection through news titles: tool text is labelled as data, and in phase 1 no tool writes; in
-  phase 2 every write needs a human click.
+- Prompt injection through news titles: tool text is labelled as data, and every write needs a human click
+  on a card that states exactly what will change.
 - Data sent to a cloud provider: positions, amounts, categories and account names are sent; labels,
   counterparties, IBANs, secrets and settings never are. Ollama keeps everything local.
 - Cost: bounded by the hourly limit and the tool-call cap.
 
 ## Migration or rollout plan
 
-Revision `20261220_0012` creates the two tables. Phase 1 (this change): read tools, guard, conversations,
-settings, page `#/assistant`. Phase 2: actions with confirmation. Phase 3: suggestions per screen and the
-optional MCP reuse.
+Revision `20261220_0012` creates the conversation tables (phase 1: read tools, guard, conversations,
+settings, page `#/assistant`). Revision `20261220_0013` adds `assistant_action` (phase 2: actions with
+confirmation). Phase 3: suggestions per screen and the optional MCP reuse.
 
 ## Validation plan
 
 `tests/test_assistant.py` (tools under scope, no labels, guard pass/retry/fallback, tool-call limit,
-provider failure, API round trip, privacy, viewers, rate limit, disabled, purge, model per usage) and
-`e2e/assistant.spec.ts`.
+provider failure, API round trip, privacy, viewers, rate limit, disabled, purge, model per usage),
+`tests/test_assistant_actions.py` (no write before confirmation, route checks, every action confirmed,
+refusal recorded, double click, cancel, expiry, viewers, deletion) and `e2e/assistant.spec.ts`.
 
 ## Related code
 
-`services/assistant/{tools,agent,store}.py`, `api/assistant.py`, `utils/llm.py`, `api/settings.py`,
+`services/assistant/{tools,actions,registry,agent,store}.py`, `api/assistant.py`, `utils/llm.py`, `api/settings.py`,
 `jobs/daily_collection.py` (`purge_conversations`), `app/frontend/src/pages/AssistantPage.tsx`.

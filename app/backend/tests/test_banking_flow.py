@@ -156,7 +156,9 @@ def test_connect_then_callback_links_accounts(api):
         assert (account.kind, account.external_account_uid, account.iban_masked) == ("current", "uid-1", "FR76 •••• 0143")
         assert account.iban_hash == blind_index(IBAN_MAIN) and account.balance_source == "reported"
     listed = api.get("/api/banking/connections").json()
-    assert listed[0]["institution"] == "BNP Paribas" and listed[0]["days_left"] >= 89
+    # The listing counts from the real clock; the fake consent ends 90 days after the fixed NOW.
+    expected_days = (NOW + timedelta(days=90) - datetime.now(timezone.utc)).days
+    assert listed[0]["institution"] == "BNP Paribas" and listed[0]["days_left"] in {expected_days, expected_days + 1}
     assert "sess-secret" not in api.get("/api/banking/connections").text and "uid-1" not in listed.__repr__()
 
 

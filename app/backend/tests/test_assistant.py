@@ -18,7 +18,8 @@ from auth_helpers import ORIGIN, login, make_user
 from models.auth import AppUser
 from models.schema import (Account, AssistantConversation, AssistantMessage, CashMovement, Instrument, Transaction)
 from services.assistant import agent, store
-from services.assistant.tools import READ_TOOLS, ToolContext, ToolError, run_tool, tool_schema
+from services.assistant.registry import run_tool
+from services.assistant.tools import READ_TOOLS, ToolContext, ToolError, tool_schema
 from services.groups import default_group_id
 
 TODAY = date(2026, 12, 19)
@@ -96,7 +97,7 @@ def test_movements_never_carry_labels_or_counterparties(app_db, book):
         ctx = _ctx(db)
         result = run_tool(ctx, "mouvements", {"compte": "Courant"})
     dumped = json.dumps(result, ensure_ascii=False)
-    assert result["movements"] == [{"date": "2026-11-04", "amount": "-42.10", "kind": "card", "category": None,
+    assert result["movements"] == [{"id": result["movements"][0]["id"], "date": "2026-11-04", "amount": "-42.10", "kind": "card", "category": None,
                                     "account": "Courant"}]
     assert "RESTO" not in dumped and "Resto" not in dumped
     assert ctx.links == [("Mouvements", "#/cashflow")]
@@ -138,10 +139,10 @@ def test_answer_citing_tool_figures_passes(app_db, book):
     model = FakeModel(call("comptes"), AIMessage(content="Ton compte Courant affiche 1 500,00 €."))
     with app_db() as db:
         steps, turn = _turn(db, model)
-    assert steps == [{"type": "step", "tool": "comptes", "label": "les comptes"}]
+    assert steps == [{"type": "step", "tool": "comptes", "label": "les comptes", "writes": False}]
     assert (turn.outcome, turn.text, turn.tools) == ("ok", "Ton compte Courant affiche 1 500,00 €.", ["comptes"])
     assert turn.links == [{"label": "Comptes", "href": "#/accounts"}]
-    assert {tool["function"]["name"] for tool in model.tools} == {tool.name for tool in READ_TOOLS}
+    assert {tool.name for tool in READ_TOOLS} < {tool["function"]["name"] for tool in model.tools}
     assert "1500.00" in model.calls[1][-1].content  # the tool result went back to the model
 
 

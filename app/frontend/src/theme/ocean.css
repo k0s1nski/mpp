@@ -216,3 +216,9 @@ th { background: var(--panel-muted); }
   .assistant-chat { order: -1; }
   .assistant-messages { max-height: none; }
 }
+.assistant-action { margin-top: 10px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--panel); display: grid; gap: 8px; }
+.assistant-action-summary { margin: 0; font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.assistant-action-status { margin: 0; color: var(--muted); font-size: 12px; }
+.assistant-action.status-confirmed .assistant-action-status { color: var(--positive); }
+.assistant-action.status-failed .assistant-action-status { color: var(--negative); }
+.assistant-action .panel-actions { justify-content: start; }

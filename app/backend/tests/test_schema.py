@@ -23,7 +23,7 @@ EXPECTED_TABLES = {
     "job_run",
 }
 AUTH_TABLES = {"app_user", "invitation", "web_session", "device", "refresh_token", "auth_event", "account_access"}
-HEAD = "20261220_0012"
+HEAD = "20261220_0013"
 
 
 @pytest.fixture

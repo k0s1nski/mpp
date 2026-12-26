@@ -60,6 +60,7 @@ BANK_SYNC_STATUSES = ("success", "partial", "failed", "consent_expired", "rate_l
 ASSISTANT_ROLES = ("user", "assistant")
 # "ok": the answer passed the number guard; "fallback": its text was discarded (ADR 0028).
 ASSISTANT_OUTCOMES = ("ok", "fallback", "error")
+ASSISTANT_ACTION_STATUSES = ("proposed", "confirmed", "cancelled", "failed")
 
 
 class Instrument(Base):
@@ -573,3 +574,27 @@ class AssistantMessage(Base):
     tools = Column(JSON, nullable=True)
     outcome = Column(String(16), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
+
+
+class AssistantAction(Base):
+    """A change the assistant proposed (ADR 0028, phase 2); nothing is written until its user confirms it.
+
+    ``payload`` holds the validated arguments of the matching route and ``summary`` the sentence shown
+    on the card; both encrypted. ``result`` is the confirmation or the route's refusal, in French.
+    """
+
+    __tablename__ = "assistant_action"
+    __table_args__ = (CheckConstraint(_in("status", ASSISTANT_ACTION_STATUSES), name="ck_assistant_action_status"),)
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False, index=True)
+    conversation_id = Column(Integer, ForeignKey("assistant_conversation.id", ondelete="CASCADE"), nullable=False, index=True)
+    message_id = Column(Integer, ForeignKey("assistant_message.id", ondelete="CASCADE"), nullable=True, index=True)
+    tool = Column(String(40), nullable=False)
+    payload = Column(EncryptedText("assistant_action.payload"), nullable=False)
+    summary = Column(EncryptedText("assistant_action.summary"), nullable=False)
+    status = Column(String(16), nullable=False, default="proposed")
+    result = Column(EncryptedText("assistant_action.result"), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_now)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    decided_at = Column(DateTime(timezone=True), nullable=True)
