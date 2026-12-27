@@ -70,3 +70,12 @@ Gradle refuses any file whose checksum is not in `app/android/gradle/verificatio
 and Trivy reads the exact versions of `app/android/app/gradle.lockfile`. After a version change,
 Dependabot's included, run `make android-lock` on the branch, read the difference and commit it. It checks files, not their
 descriptions (`verification-seed.xml` says why).
+
+Kotlin waits for CodeQL, which reads the code while it compiles and stops on a version it does not know:
+`.github/dependabot.yml` leaves out Kotlin 2.5 until CodeQL supports it.
+
+## Playwright
+
+`@playwright/test` and its Docker image go together: when Dependabot updates the package, put the same version
+and its digest (`docker buildx imagetools inspect mcr.microsoft.com/playwright:v<version>-noble`) in `ci.yml`
+and `quality.yml`, and the version in the `Makefile`. Otherwise every browser test fails at start.

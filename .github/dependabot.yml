@@ -45,6 +45,13 @@ updates:
     groups:
       android:
         patterns: ["*"]
+    # CodeQL refuses a Kotlin it does not know yet: its latest release reads up to 2.4.2x.
+    # Once its list has 2.5, remove this: https://codeql.github.com/docs/codeql-overview/supported-languages-and-frameworks/
+    ignore:
+      - dependency-name: "org.jetbrains.kotlin:*"
+        versions: [">=2.5.0"]
+      - dependency-name: "org.jetbrains.kotlin.*"
+        versions: [">=2.5.0"]
     cooldown:
       default-days: 7
 
